@@ -20,4 +20,4 @@ pub mod settings;
 
 pub use graph::{build_graph, resolve_include_argument, Chapter, IncludeGraph, Node, Unresolved};
 pub use scan::{scan_includes, Directive};
-pub use settings::{read_settings, Class, Place, Settings};
+pub use settings::{read_settings, AddAt, Class, Package, Place, Settings, Side};
