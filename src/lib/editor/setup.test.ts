@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { searchKeymap } from '@codemirror/search';
 import { SHORTCUTS } from '../shortcuts';
-import { baseKeymap, editorSearchKeymap } from './setup';
+import { formatKeymap } from './format/run';
+import { baseKeymap, editorKeymap, editorSearchKeymap } from './setup';
 
 describe('the editor search keymap', () => {
   it('does not bind find-next on Mod-g, which carries Ctrl Shift G, the app’s Source Control chord', () => {
@@ -47,5 +48,27 @@ describe('the base keymap', () => {
     for (const binding of baseKeymap()) {
       if (binding.key) expect(chords).not.toContain(binding.key.toLowerCase());
     }
+  });
+});
+
+describe('the formatting keys', () => {
+  const format = { press: () => {} };
+
+  it('come before the default ones, whose Ctrl I selects what is round the cursor', () => {
+    const keys = editorKeymap(format).map((binding) => binding.key);
+    expect(keys.filter((key) => key === 'Mod-i')).toHaveLength(2);
+    expect(editorKeymap(format).find((binding) => binding.key === 'Mod-i')?.run).not.toBe(
+      baseKeymap().find((binding) => binding.key === 'Mod-i')?.run,
+    );
+    expect(keys.indexOf('Mod-z')).toBe(0);
+  });
+
+  it('are the editor’s own: no app shortcut has them', () => {
+    const chords = SHORTCUTS.map((shortcut) => shortcut.keys.toLowerCase());
+    for (const binding of formatKeymap(format)) expect(chords).not.toContain(binding.key!.toLowerCase());
+  });
+
+  it('are not there where nothing is formatted', () => {
+    expect(editorKeymap().map((binding) => binding.key)).not.toContain('Mod-b');
   });
 });

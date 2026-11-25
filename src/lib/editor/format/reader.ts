@@ -414,7 +414,7 @@ export function tree(text: string, formula = false): Node[] {
     const made = node('command', word.from, word.to, { name, star: word.star ?? false });
     for (;;) {
       const next = list[k];
-      if (!next) break;
+      if (!next || (ONE.has(name) && made.parts.length === 1)) break;
       if (next.kind === 'text' && next.from === made.to && (text[next.from] === '[' || text[next.from] === '<')) {
         const past = text[next.from] === '['
           ? pastPartner(text, next.from, '[', ']')
@@ -432,7 +432,6 @@ export function tree(text: string, formula = false): Node[] {
         if (made.parts.length === 0) made.headTo = past;
         continue;
       }
-      if (ONE.has(name) && made.parts.length === 1) break;
       const spaced = next.kind === 'space' && next.from === made.to && made.parts.length === 0
         && list[k + 1]?.kind === 'open' && (ONE.has(name) || isLiteral(name));
       const opening = spaced ? list[k + 1]! : next;
@@ -569,7 +568,15 @@ function nest(nodes: (Node & Begins)[]): Node[] {
 // ---------------------------------------------------------------------------
 
 /** Why a press changed nothing. `words.format.reasons` has the sentence for each. */
-export type Reason = 'selectWords' | 'noWords' | 'formula' | 'comment' | 'verbatim' | 'name' | 'settings';
+export type Reason =
+  | 'selectWords'
+  | 'noWords'
+  | 'formula'
+  | 'comment'
+  | 'verbatim'
+  | 'name'
+  | 'settings'
+  | 'nothingToClear';
 
 export interface Piece {
   from: number;
@@ -705,7 +712,6 @@ export function pieces(nodes: Node[], from: number, to: number, kind: Inline, fo
           flush();
           break;
         case 'script': {
-          if (n.open) decline('selectWords');
           const inside = n.parts.find((part) => from >= part.from && to <= part.to);
           if (whole) hold(n);
           else if (inside) enter([inside]);
@@ -719,7 +725,7 @@ export function pieces(nodes: Node[], from: number, to: number, kind: Inline, fo
           break;
         }
         case 'group':
-          if (n.open) decline('selectWords');
+          if (n.open && from < n.parts[0]!.from) decline('selectWords');
           if (whole && !cannotHold(n)) hold(n);
           else enter(n.parts);
           break;
@@ -731,7 +737,12 @@ export function pieces(nodes: Node[], from: number, to: number, kind: Inline, fo
 
   const walkCommand = (n: Node, whole: boolean): void => {
     const name = n.name!;
-    if (n.open) decline('selectWords');
+    if (n.open) {
+      // Its end is not in the window, or not written yet. Its inside may be formatted, it may not be held.
+      const last = n.parts[n.parts.length - 1]!;
+      if (from < last.from || names.includes(name) || isLiteral(name)) decline('selectWords');
+      return enter([last]);
+    }
     if (isKind(n, names)) {
       under++;
       walk(n.parts[0]!.nodes);
@@ -953,7 +964,7 @@ export function placeIn(
 }
 
 /** Above `\begin{document}`, or after `\documentclass` in a window that has not reached it. */
-function inSettings(text: string, nodes: readonly Node[], at: number): boolean {
+export function inSettings(text: string, nodes: readonly Node[], at: number): boolean {
   const body = nodes.find((n) => n.type === 'env' && n.name === 'document');
   if (body) return at < body.parts[0]!.from;
   // A `\begin{document}` the tree did not close up is still in the text as a token.

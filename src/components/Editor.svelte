@@ -17,6 +17,8 @@
   } from '../lib/controller.svelte';
   import { live } from '../lib/live.svelte';
   import { startScreen } from '../lib/start.svelte';
+  import { activeEditor } from '../lib/editor/active-view.svelte';
+  import { format } from '../lib/format-controller.svelte';
   import { createEditor, goToLine, setFocusMode, setTypewriterMode } from '../lib/editor/setup';
   import { applyDiagnostics, applyLspDiagnostics } from '../lib/editor/diagnostics';
   import { diagnosticsForFile } from '../lib/drawer';
@@ -91,12 +93,17 @@
       (from, to) => reportSelection(path, from, to),
       awareness,
       isCitingSource(path) ? toldOfWordPaste : undefined,
+      { press: format },
     );
     view = created;
+    activeEditor.view = created;
+    activeEditor.path = path;
     created.focus();
     return () => {
       created.destroy();
       view = null;
+      activeEditor.view = null;
+      activeEditor.path = null;
       // A new view reports its selection only when the cursor moves, so what the last view reported
       // would otherwise stand for the next tab (R7.1; the controller also files it under its path).
       assistant.selection = null;

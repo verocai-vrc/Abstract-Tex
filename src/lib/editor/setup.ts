@@ -33,6 +33,7 @@ import type { OpenDocument } from '../document';
 import { definitionClickHandler, definitionKeymap, type DefinitionRequester } from './definition';
 import { diagnosticGutter } from './diagnostics';
 import { focusModeExtension } from './focus';
+import { formatKeymap, type FormatRequests } from './format/run';
 import { lspHoverSource, type HoverRequester } from './hover';
 import { mathPreview } from './math-preview';
 import { selectionReporter } from './selection';
@@ -78,7 +79,19 @@ export const editorSearchKeymap = searchKeymap.filter((binding) => binding.key !
  * fire the native event is not asked to undo twice.
  */
 export function baseKeymap(): KeyBinding[] {
-  return [...yUndoManagerKeymap, ...closeBracketsKeymap, ...defaultKeymap, ...editorSearchKeymap];
+  return editorKeymap();
+}
+
+/** With the formatting keys (S18.4), which come before the default ones: `Ctrl I` is otherwise "select
+ * what is round the cursor". */
+export function editorKeymap(format?: FormatRequests): KeyBinding[] {
+  return [
+    ...yUndoManagerKeymap,
+    ...(format ? formatKeymap(format) : []),
+    ...closeBracketsKeymap,
+    ...defaultKeymap,
+    ...editorSearchKeymap,
+  ];
 }
 
 const theme = EditorView.theme({
@@ -152,6 +165,8 @@ export function createEditor(
   awareness: Awareness | null = null,
   // S17.18: where prose is written, text from a word processor is pasted as LaTeX; called when it was.
   onWordPaste?: () => void,
+  // S18.4: Ctrl B, I and U. Set for every file, since the webview's own bold must run in none.
+  format?: FormatRequests,
 ): EditorView {
   const state = EditorState.create({
     // y-codemirror requires the initial CodeMirror document to equal the Y.Text content.
@@ -194,7 +209,7 @@ export function createEditor(
       // App.svelte (S2.4). A binding in this keymap does not stop propagation, so a
       // copy here would fire the action twice for a keypress inside the editor.
       keymap.of([
-        ...baseKeymap(),
+        ...editorKeymap(format),
         ...(definitionRequest ? definitionKeymap(definitionRequest) : []),
         ...(forwardSearchRequest ? forwardSearchKeymap(forwardSearchRequest) : []),
         indentWithTab,

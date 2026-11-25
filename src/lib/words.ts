@@ -5,6 +5,8 @@
 // Who reads these: people who have only used Word. The thing they work on is a *document*; the folder
 // it is kept in is small print. Nothing here says project, repository or compile.
 
+import type { Reason } from './editor/format/reader';
+import type { FormatId } from './format-controller.svelte';
 import type { Colours, UnpackRefusal } from './ipc';
 
 export const words = {
@@ -17,6 +19,31 @@ export const words = {
   // The two buttons at the end of the top bar (S18.2), and what the key and the palette call them.
   updatePdf: 'Update PDF',
   problems: 'Problems',
+
+  // The toolbar (S18.4). A button, its tooltip and its line in the palette have one name.
+  format: {
+    names: {
+      bold: 'Bold',
+      italic: 'Italics',
+      underline: 'Underline',
+      superscript: 'Superscript',
+      subscript: 'Subscript',
+      smallCaps: 'Small capitals',
+      typewriter: 'Typewriter',
+      clear: 'Clear formatting',
+    } satisfies Record<FormatId, string> as Record<FormatId, string>,
+    /** Why a press did nothing, or why its button is grey. */
+    reasons: {
+      selectWords: 'Select whole words inside one paragraph.',
+      noWords: 'There are no words in the selection.',
+      formula: 'This cannot be done inside a formula.',
+      comment: 'This is a comment, which is not printed. Put the cursor in the text.',
+      verbatim: 'This is printed letter by letter, without formatting. Put the cursor in the text.',
+      name: 'This is part of a command. Put the cursor in the words it is for.',
+      settings: 'Put the cursor below \\begin{document}.',
+      nothingToClear: 'There is no formatting here to take off.',
+    } satisfies Record<Reason, string> as Record<Reason, string>,
+  },
 
   helpTitle: 'Help',
   help: [
