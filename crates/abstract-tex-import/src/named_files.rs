@@ -9,6 +9,8 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
+use icu_normalizer::ComposingNormalizerBorrowed;
+
 use crate::staged::Staged;
 
 /// Why a copy was not made.
@@ -49,8 +51,17 @@ pub fn files_named_by(file: &Path) -> Vec<PathBuf> {
     found.iter().skip(1).map(|name| folder.join(name)).collect()
 }
 
-/// A folder's ordinary files: no folder, no link, no pipe. By their names without regard to case, which is
-/// how Windows and macOS find them; on Linux more than one can have the same.
+/// How a name is looked up: without regard to case, as Windows and macOS do, and with every accent in one
+/// piece with its letter ("NFC"), because a Mac may keep `ç` as a `c` and a cedilla.
+fn key_of(name: &str) -> String {
+    let lowered = name.to_lowercase();
+    ComposingNormalizerBorrowed::new_nfc()
+        .normalize(&lowered)
+        .into_owned()
+}
+
+/// A folder's ordinary files: no folder, no link, no pipe. By the [`key_of`] their names; on Linux more than
+/// one can have the same.
 fn ordinary_files_in(folder: &Path) -> HashMap<String, Vec<String>> {
     let mut files: HashMap<String, Vec<String>> = HashMap::new();
     let Ok(entries) = fs::read_dir(folder) else {
@@ -61,7 +72,7 @@ fn ordinary_files_in(folder: &Path) -> HashMap<String, Vec<String>> {
         let is_ordinary = entry.file_type().is_ok_and(|kind| kind.is_file());
         // A name that is not Unicode is not one a document can have.
         if let (true, Ok(name)) = (is_ordinary, entry.file_name().into_string()) {
-            let key = name.to_lowercase();
+            let key = key_of(&name);
             // Either of these can say that the folder it is in is part of a repository somewhere else.
             if !matches!(key.as_str(), ".git" | "commondir") {
                 files.entry(key).or_default().push(name);
@@ -180,7 +191,7 @@ fn matching<'a>(beside: &'a HashMap<String, Vec<String>>, wanted: &Wanted) -> Ve
     spellings.extend(wanted.endings.iter().map(|ending| format!("{name}.{ending}")));
     let mut found = Vec::new();
     for spelling in spellings {
-        let Some(files) = beside.get(&spelling.to_lowercase()) else {
+        let Some(files) = beside.get(&key_of(&spelling)) else {
             continue;
         };
         // As it is spelled, if one is.
@@ -379,6 +390,33 @@ mod tests {
             .collect();
         names.sort();
         names
+    }
+
+    /// Macs have long kept `ç` as `c` and a cedilla after it; a keyboard types one letter. They look the
+    /// same, and a Mac takes them for the same.
+    #[test]
+    fn a_name_whose_accents_are_kept_apart_is_the_same_name() {
+        let (together, apart) = ("a\u{e7}\u{e3}o", "ac\u{327}a\u{303}o");
+        for (written, on_disk) in [(together, apart), (apart, together)] {
+            let text = format!("\\includegraphics{{{written}}}");
+            let picture = format!("{on_disk}.png");
+            assert_eq!(named(&[("paper.tex", &text), (&picture, "")]), [picture.as_str()]);
+        }
+    }
+
+    /// Where a disk has both, the one that is spelled as in the document is meant.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn of_two_names_that_look_the_same_the_one_that_is_written_travels() {
+        for wanted in ["\u{e7}.png", "c\u{327}.png"] {
+            let text = format!("\\includegraphics{{{wanted}}}");
+            let files = [
+                ("paper.tex", text.as_str()),
+                ("\u{e7}.png", ""),
+                ("c\u{327}.png", ""),
+            ];
+            assert_eq!(named(&files), [wanted]);
+        }
     }
 
     #[test]
