@@ -51,6 +51,7 @@ const calls = {
   /** S17.2: every folder `openProject` was asked for, and how often it was asked to stop. */
   opened: [] as string[],
   openingsStopped: 0,
+  parentsPicked: 0,
   reads: [] as string[],
   /** Every `textDocument/*` message the controller sent the language server. */
   lsp: [] as Array<{ method: string; params: any }>,
@@ -381,7 +382,10 @@ vi.mock('./ipc', () => ({
       if (listAnswer instanceof Error) throw listAnswer;
       return listAnswer;
     },
-    pickParentFolder: async () => parentFolderAnswer,
+    pickParentFolder: async () => {
+      calls.parentsPicked += 1;
+      return parentFolderAnswer;
+    },
     gitClone: async (url: string, parent: string, name: string | null) => {
       clones.asked.push([url, parent, name]);
       if (cloneAnswer instanceof Error) throw cloneAnswer;
@@ -849,6 +853,7 @@ const { LiveSession } = await import('./relay/live-session');
 const { github } = await import('./github.svelte');
 const { allCommands, paletteCommands } = await import('./commands');
 const { savedPdfSentence, startScreen } = await import('./start.svelte');
+const { newProject } = await import('./templates.svelte');
 const { words } = await import('./words');
 
 /** Pretend the watcher saw `path` change, and let the controller finish reacting. */
@@ -3698,6 +3703,21 @@ describe('cloning a repository (S11.5b)', () => {
     expect([clones.asked, clone.visible]).toEqual([[], false]);
   });
 
+  it('given up while the open document is being saved, asks for no folder', async () => {
+    const saved = deferred<void>();
+    ipcWriteFile = () => saved.promise;
+    type('x');
+    showCloneWindow();
+    clone.url = 'https://github.com/ada/thesis.git';
+    const asked = calls.parentsPicked;
+    const cloning = cloneRepository();
+    await vi.advanceTimersByTimeAsync(0);
+    closeCloneWindow();
+    saved.resolve();
+    await cloning;
+    expect(calls.parentsPicked).toBe(asked);
+  });
+
   it('one that arrives while another document is being opened says where it is', async () => {
     let arrive!: (folder: string) => void;
     cloneAnswer = new Promise((resolve) => (arrive = resolve));
@@ -4838,6 +4858,99 @@ describe('pasting a DOI while the answer is on its way (R6.19)', () => {
   });
 });
 
+describe('a disk that takes its time', () => {
+  /** Saves that are answered by hand, oldest first. */
+  let waiting: Array<{ contents: string; answer: () => void }> = [];
+  // One left waiting would hold up every test after it.
+  afterEach(() => waiting.forEach((save) => save.answer()));
+
+  function slowSaves() {
+    waiting = [];
+    ipcWriteFile = (path, contents) =>
+      new Promise((resolve) => {
+        waiting.push({
+          contents,
+          answer: () => {
+            disk.set(path, contents);
+            resolve();
+          },
+        });
+      });
+    return waiting;
+  }
+
+  it('gets the saves of a file one at a time, so that the newest is the last', async () => {
+    const waiting = slowSaves();
+    type(' one');
+    await vi.advanceTimersByTimeAsync(700);
+    type(' two');
+    await vi.advanceTimersByTimeAsync(700);
+    expect(waiting.map((save) => save.contents)).toEqual(['hello one']);
+    waiting[0]!.answer();
+    await vi.advanceTimersByTimeAsync(0);
+    waiting[1]!.answer();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([disk.get('main.tex'), app.dirty]).toEqual(['hello one two', false]);
+  });
+
+  it('is not asked for a file that is being saved until that is done', async () => {
+    const waiting = slowSaves();
+    type(' one');
+    await vi.advanceTimersByTimeAsync(700);
+    calls.reads.length = 0;
+    disk.set('main.tex', 'what was there before');
+    const changed = fileChanged('main.tex');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls.reads).toEqual([]);
+    waiting[0]!.answer();
+    await changed;
+    await vi.advanceTimersByTimeAsync(0);
+    expect([calls.reads, app.conflict]).toEqual([['main.tex'], null]);
+  });
+
+  it('has the save that is under way before Git is asked to do anything with the file', async () => {
+    gitOnDisk = { staged: [], unstaged: [], conflicted: [] };
+    discardAnswer = true;
+    calls.gitVerbs.length = 0;
+    const waiting = slowSaves();
+    type(' one');
+    await vi.advanceTimersByTimeAsync(700);
+    const discarding = discardChange('main.tex', false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls.gitVerbs).toEqual([]);
+    waiting[0]!.answer();
+    await discarding;
+    expect(calls.gitVerbs).toEqual(['discard main.tex']);
+  });
+
+  it('has the save that is under way before an earlier version is put back', async () => {
+    const waiting = slowSaves();
+    type(' one');
+    await vi.advanceTimersByTimeAsync(700);
+    restores.length = 0;
+    Object.assign(snapshots, { selected: { id: 's1' }, filePath: 'main.tex', text: 'older', restoring: false });
+    const restoring = restoreSnapshotFile();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(restores).toEqual([]);
+    waiting[0]!.answer();
+    await restoring;
+    expect(restores).toEqual([['s1', 'main.tex']]);
+    closeSnapshot();
+  });
+
+  it('is spoken of when a save has had no answer, until it has', async () => {
+    const waiting = slowSaves();
+    type(' one');
+    await vi.advanceTimersByTimeAsync(700 + 4999);
+    expect(app.notice).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(app.notice).toContain(words.diskNotAnswering);
+    waiting[0]!.answer();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.notice).toBeNull();
+  });
+});
+
 describe('what happens to the open document while Home is up', () => {
   beforeEach(() => {
     startScreen.visible = true;
@@ -5640,6 +5753,39 @@ describe('opening a folder leaves the window alive, and can be stopped (S17.2)',
       await vi.advanceTimersByTimeAsync(0);
       saved.resolve();
       expect([await opening, calls.opened, startScreen.message]).toEqual([false, [], null]);
+      startScreen.visible = false;
+    });
+
+    it('ends although the disk never answers, and says what is not saved; that is built when it is', async () => {
+      const saved = deferred<void>();
+      const opening = stopDuringSave(() => saved.promise);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect([await opening, calls.opened, startScreen.message?.text]).toEqual([false, [], words.stillBeingSaved('main.tex')]);
+      const builds = calls.compiles;
+      saved.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect([calls.compiles, app.dirty]).toEqual([builds + 1, false]);
+      startScreen.visible = false;
+    });
+
+    it('takes back what it said once everything typed since is saved too', async () => {
+      const saved = deferred<void>();
+      startScreen.visible = true;
+      ipcWriteFile = () => saved.promise;
+      type('x');
+      await vi.advanceTimersByTimeAsync(8000);
+      type('y');
+      await vi.advanceTimersByTimeAsync(2000);
+      const opening = openFolder('/other/essay');
+      await vi.advanceTimersByTimeAsync(5000);
+      await stopOpening();
+      await vi.advanceTimersByTimeAsync(1000);
+      await opening;
+      expect(startScreen.message?.text).toBe(words.stillBeingSaved('main.tex'));
+      newProject.error = words.stillBeingSaved('main.tex'); // where *Create* was pressed, it is said there
+      saved.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect([startScreen.message, newProject.error, app.notice, app.dirty]).toEqual([null, null, null, false]);
       startScreen.visible = false;
     });
 

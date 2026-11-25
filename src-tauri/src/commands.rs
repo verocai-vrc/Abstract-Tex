@@ -25,7 +25,7 @@ use crate::git;
 use crate::latexdiff::{self, ComparisonRequest, ComparisonStarted};
 use crate::lsp::LspEvent;
 use crate::opening::Opening;
-use crate::project::{write_atomically, Project, ProjectInfo};
+use crate::project::{resolve_for_write_in, resolve_in, write_atomically, Project, ProjectInfo};
 use crate::recents::RecentDocuments;
 use crate::synctex::{self, ForwardQuery, ForwardResult, InverseQuery, InverseResult};
 use crate::watcher::{self, remember_write, Change};
@@ -220,42 +220,67 @@ pub fn refresh_tree(state: State<'_, AppState>) -> CommandResult<ProjectInfo> {
     with_project(&state, |project| Ok(project.info()))
 }
 
+/// Do something with a file of the open document, on a thread that may wait for a disk (S17.22).
+///
+/// A drive that was unplugged, or a network folder that went away, may never answer. On the window's own
+/// thread that wait froze the app, and under the project lock it stopped every other command, opening
+/// another document among them. So the lock is held only to copy the folder's path.
+async fn with_folder_blocking<T: Send + 'static>(
+    state: &AppState,
+    f: impl FnOnce(&Path) -> anyhow::Result<T> + Send + 'static,
+) -> CommandResult<T> {
+    let root_dir = with_project(state, |project| Ok(project.root_dir.clone()))?;
+    tauri::async_runtime::spawn_blocking(move || f(&root_dir))
+        .await
+        .map_err(to_message)?
+        .map_err(to_message)
+}
+
 #[tauri::command]
-pub fn read_file(state: State<'_, AppState>, path: String) -> CommandResult<String> {
-    with_project(&state, |project| {
-        let absolute = project.resolve(&path)?;
+pub async fn read_file(state: State<'_, AppState>, path: String) -> CommandResult<String> {
+    with_folder_blocking(&state, move |root_dir| {
         // `project::read_text` refuses what is not UTF-8 text: a Latin-1 file opened with its
         // letters replaced would lose them on the first save (R7.8).
-        crate::project::read_text(&absolute)
+        crate::project::read_text(&resolve_in(root_dir, &path)?)
     })
+    .await
 }
 
 /// Write a file the author edited. Atomic, and remembered so the watcher ignores the echo.
+///
+/// Two writes of one file at once could land in either order, so the window asks for the second when
+/// the first has been answered (`OpenDocument.save`).
 #[tauri::command]
-pub fn write_file(
-    app: AppHandle,
+pub async fn write_file<R: Runtime>(
+    app: AppHandle<R>,
     state: State<'_, AppState>,
     path: String,
     contents: String,
 ) -> CommandResult<()> {
-    with_project(&state, |project| {
-        let absolute = project.resolve_for_write(&path)?;
-        remember_write(&state.written, &absolute, contents.as_bytes());
+    let written = Arc::clone(&state.written);
+    with_folder_blocking(&state, move |root_dir| {
+        let absolute = resolve_for_write_in(root_dir, &path)?;
+        remember_write(&written, &absolute, contents.as_bytes());
         write_atomically(&absolute, &contents)?;
+        tell_of_write(&app, &path);
         Ok(())
-    })?;
+    })
+    .await
+}
+
+/// What the watcher would have told of a file that we wrote ourselves.
+fn tell_of_write<R: Runtime>(app: &AppHandle<R>, path: &str) {
     // The watcher will ignore this write (that is what `remember_write` is for), so an edit to
     // a `.bib` or a new `\cite` in a `.tex` made in our own editor would never reach the
     // index unless it is rebuilt here. Outside `with_project`: the rebuild reads files and
     // must not run under the project lock.
-    if bibliography::affects_index(Path::new(&path)) {
-        emit_bibliography(&app);
+    if bibliography::affects_index(Path::new(path)) {
+        emit_bibliography(app);
     }
     // And for the same reason the Source Control view has to be told here rather than by the
     // watcher: a save from our own editor is exactly the write the echo filter drops, and it is
     // also the commonest way a file becomes a row in *Changes* (S10.3a).
-    git::emit_status_changed(&app);
-    Ok(())
+    git::emit_status_changed(app);
 }
 
 #[tauri::command]
@@ -2021,6 +2046,113 @@ mod tests {
             *reads,
             vec![false, false, false],
             "the token was read on an async worker (clone, comments, helper in that order)"
+        );
+    }
+
+    /// A window whose open document is `folder`, or that has none.
+    fn window_with(
+        folder: Option<&Path>,
+    ) -> (
+        tauri::App<tauri::test::MockRuntime>,
+        tauri::WebviewWindow<tauri::test::MockRuntime>,
+    ) {
+        let state = AppState {
+            project: std::sync::Mutex::new(folder.map(|folder| Project::open(folder).unwrap())),
+            ..AppState::new()
+        };
+        let app = tauri::test::mock_builder()
+            .manage(state)
+            .invoke_handler(tauri::generate_handler![read_file, write_file])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        (app, window)
+    }
+
+    fn request(command: &str, body: serde_json::Value) -> tauri::webview::InvokeRequest {
+        tauri::webview::InvokeRequest {
+            cmd: command.into(),
+            callback: tauri::ipc::CallbackFn(0),
+            error: tauri::ipc::CallbackFn(1),
+            url: "tauri://localhost".parse().unwrap(),
+            body: tauri::ipc::InvokeBody::Json(body),
+            headers: Default::default(),
+            invoke_key: tauri::test::INVOKE_KEY.to_string(),
+        }
+    }
+
+    #[test]
+    fn what_is_written_is_what_is_read_and_only_inside_the_document() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("main.tex"), "old").unwrap();
+        let (_app, window) = window_with(Some(folder.path()));
+        let ask = |command: &str, path: &str| {
+            let body = serde_json::json!({ "path": path, "contents": "new" });
+            tauri::test::get_ipc_response(&window, request(command, body))
+                .map(|answer| answer.deserialize::<serde_json::Value>().unwrap())
+                .map_err(|error| error.to_string())
+        };
+        ask("write_file", "main.tex").unwrap();
+        assert_eq!(ask("read_file", "main.tex").unwrap(), "new");
+        for command in ["read_file", "write_file"] {
+            let refusal = ask(command, "../outside.tex").unwrap_err();
+            assert!(refusal.contains("not inside"), "{refusal}");
+        }
+    }
+
+    #[test]
+    fn nothing_is_read_or_written_when_no_document_is_open() {
+        let (_app, window) = window_with(None);
+        for command in ["read_file", "write_file"] {
+            let body = serde_json::json!({ "path": "main.tex", "contents": "" });
+            let refusal = tauri::test::get_ipc_response(&window, request(command, body)).unwrap_err();
+            assert!(refusal.to_string().contains("No document is open"), "{refusal}");
+        }
+    }
+
+    // A drive that was unplugged may never answer. Holding the list of written files here stands in for
+    // that: the write stops at it, on whatever thread and under whatever lock it has got to by then.
+    #[test]
+    fn a_save_the_disk_does_not_answer_holds_up_neither_the_window_nor_the_open_document() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("main.tex"), "old").unwrap();
+        let (app, window) = window_with(Some(folder.path()));
+        let written = Arc::clone(&app.state::<AppState>().written);
+        let not_answering = written.lock().unwrap();
+
+        let soon = std::time::Duration::from_secs(5);
+        let (say_returned, returned) = std::sync::mpsc::channel();
+        let (say_answered, answered) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let body = serde_json::json!({ "path": "main.tex", "contents": "new" });
+            let answer = Box::new(move |_: tauri::Webview<_>, _, response, _, _| {
+                let _ = say_answered.send(matches!(response, tauri::ipc::InvokeResponse::Ok(_)));
+            });
+            window
+                .as_ref()
+                .clone()
+                .on_message(request("write_file", body), answer);
+            let _ = say_returned.send(());
+        });
+        returned
+            .recv_timeout(soon)
+            .expect("the window waited for the disk");
+        // Long enough for the save to have got to the disk.
+        assert!(answered
+            .recv_timeout(std::time::Duration::from_millis(300))
+            .is_err());
+        assert!(
+            app.state::<AppState>().project.try_lock().is_ok(),
+            "the save keeps the open document to itself"
+        );
+
+        drop(not_answering);
+        assert!(answered.recv_timeout(soon).unwrap());
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("main.tex")).unwrap(),
+            "new"
         );
     }
 }

@@ -81,6 +81,11 @@ export const words = {
   /** Of the open document, whose own question is out of sight. */
   changedElsewhere: (file: string) =>
     `Something else changed ${file} while it had words of yours that are not saved. Go back to the document and choose which of the two to keep.`,
+  /** Where the reason goes in "Could not save main.tex: …". */
+  diskNotAnswering: 'the disk it is on is not answering',
+  /** *Stop* was pressed while the open document was being saved. */
+  stillBeingSaved: (files: string) =>
+    `Nothing was opened. ${files} could not be saved yet: the disk is not answering. Your words are still in the document and will be saved when it does.`,
   openNow: 'Open now',
 
   savePdf: 'Save PDF…',

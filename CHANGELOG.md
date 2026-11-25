@@ -3,6 +3,19 @@
 Versions name the last milestone whose features are all in (see [README → Versions](https://github.com/verocai-vrc/Abstract-Tex/blob/main/README.md#versions)),
 with one exception, v0.9.0, explained in its entry.
 
+## Unreleased
+
+- **A disk that stops answering no longer freezes the window while a file is read or saved.** After five
+  seconds it is said that the text is not on disk, and taken back once it is. *Stop* ends an opening that
+  waits for such a save: nothing is opened, and the text stays in the document.
+- Typing that was taken back while it was being saved is saved as it is now. It could stay on disk with
+  no sign of it.
+- A document copied out of a crowded folder brings the files whose accented names a Mac spells in two
+  characters. On Linux the copy keeps that spelling, which the engine there may still not match.
+- A first build with no internet says so even when a log of an earlier build is left in the folder.
+- A snapshot leaves out files over 100 MB, and of a folder with more than 20,000 files or 1 GB it keeps
+  the writing only.
+
 ## v0.9.1 — 25 November 2026
 
 **Source only and pre-release.** There are still no installers; build it as described in the

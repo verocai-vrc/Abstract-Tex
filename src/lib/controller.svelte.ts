@@ -49,6 +49,7 @@ import { PagePictures } from './page-picture';
 import { mergeOutline, scanOutline, type OutlineItem } from './outline';
 import { shouldCompileFor, toRelative } from './paths';
 import { startScreen } from './start.svelte';
+import { newProject } from './templates.svelte';
 import { words } from './words';
 import { app, type ActivityView, type Conflict, type Pane } from './state.svelte';
 
@@ -1048,6 +1049,7 @@ export async function restoreSnapshotFile(): Promise<void> {
   snapshots.restoring = true;
   snapshots.viewError = null;
   try {
+    await manager.whenWritten();
     await ipc.snapshotRestore(row.id, path);
     snapshots.restored = `Restored ${path}. The version it replaced is kept in this list.`;
     await refreshSnapshots();
@@ -1120,6 +1122,7 @@ export async function cloneRepository(): Promise<void> {
       clone.error = staying;
       return;
     }
+    if (cloneIsGivenUp) return buildWhatChanged();
     const parent = await ipc.pickParentFolder();
     if (!parent || cloneIsGivenUp) return buildWhatChanged();
     clone.cloning = true;
@@ -1869,6 +1872,7 @@ async function runGitVerb<T>(verb: () => Promise<T>): Promise<T | null> {
   git.lastDiscard = null;
   git.lastSync = null;
   try {
+    await manager.whenWritten();
     return await verb();
   } catch (error) {
     git.error = String(error);
@@ -2103,19 +2107,40 @@ async function probeEngine(): Promise<void> {
  * still unanswered. Answers `null` when it is safe to go on, and otherwise the sentence that says
  * why not, for the caller to show where the author is looking (R6.9: a window that is about to make
  * or download a project asks first, so nothing is made that cannot then be opened).
+ *
+ * A disk may never answer a save, so `stopped` ends the waiting, a moment after it: the save is then
+ * most likely a slow one that has just landed, and there is nothing to tell.
  */
-export async function whyNotToLeaveProject(): Promise<string | null> {
+async function whyNotToLeaveProject(stopped?: Promise<void>): Promise<string | null> {
   if (app.conflict) {
     return `Answer the question about ${app.conflict.path} first: keep your version, or load the one on disk.`;
   }
   let reason = '';
-  try {
-    await manager.saveAll();
-  } catch (error) {
-    reason = ` (${String(error)})`;
-  }
+  let isAnswered = false;
+  const saving = manager
+    .saveAll()
+    .catch((error) => {
+      reason = ` (${String(error)})`;
+    })
+    .finally(() => {
+      isAnswered = true;
+    });
+  const given = stopped?.then(() => new Promise((resolve) => setTimeout(resolve, STOPPED_SAVE_MS)));
+  await Promise.race(given ? [saving, given] : [saving]);
   const unsaved = manager.dirtyPaths();
   if (unsaved.length === 0) return null;
+  if (!isAnswered) {
+    const sentence = words.stillBeingSaved(unsaved.join(', '));
+    const epoch = projectEpoch;
+    void saving.then(() => {
+      if (epoch !== projectEpoch || reason) return;
+      if (startScreen.message?.text === sentence) startScreen.message = null;
+      if (app.notice === sentence) app.notice = null;
+      if (newProject.error === sentence) newProject.error = null;
+      buildWhatChanged();
+    });
+    return sentence;
+  }
   return `${unsaved.join(', ')} could not be saved${reason}, so the folder was not changed. The text is still in the editor.`;
 }
 
@@ -2153,6 +2178,10 @@ function folderName(path: string): string {
 /** Whether *Stop* was pressed for the opening now being read, so that its refusal is not reported: the
  * person asked for it and knows. */
 let stopAsked = false;
+/** Says so to whoever is waiting for the save that comes before the reading. */
+let endTheWait = () => {};
+/** How long a save may still take once *Stop* was pressed. */
+const STOPPED_SAVE_MS = 500;
 /** Whether a build was asked for while a folder was being opened. It is made if the opening is refused. */
 let buildAskedWhileOpening = false;
 
@@ -2160,6 +2189,7 @@ let buildAskedWhileOpening = false;
 export async function stopOpening(): Promise<void> {
   if (app.opening === null) return;
   stopAsked = true;
+  endTheWait();
   // Nothing to say if this fails: the opening itself goes on and reports how it ended.
   await ipc.stopOpening().catch(() => false);
 }
@@ -2199,7 +2229,8 @@ async function openFolderNow(
   startScreen.message = null;
   let info: ProjectInfo;
   try {
-    const staying = await whyNotToLeaveProject();
+    const stopped = new Promise<void>((resolve) => (endTheWait = resolve));
+    const staying = await whyNotToLeaveProject(stopped);
     // No `await` between that answer and this line: an edit in the gap would be saved by the 700 ms
     // timer whenever it liked.
     manager.holdSaves('opening');
@@ -3446,6 +3477,7 @@ async function reconcileOpenDocument(relative: string, existsOnDisk: boolean): P
     let diskText: string | null = null;
     if (existsOnDisk) {
       try {
+        await doc.whenWritten();
         diskText = await ipc.readFile(relative);
       } catch (error) {
         // A transient read failure is not an answer; the next event will bring another. A file that
