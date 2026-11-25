@@ -53,6 +53,14 @@ describe('shortcutFor', () => {
     expect(shortcutFor(press('F8', { ctrlKey: true }))).toBeNull();
   });
 
+  it('F10 and Alt F10 go to the toolbar, and Ctrl Alt stays the keyboard’s own (AltGr)', () => {
+    expect(shortcutFor(press('F10'))).toBe('toolbar');
+    expect(shortcutFor(press('F10', { altKey: true }))).toBe('toolbar');
+    expect(shortcutFor(press('F10', { shiftKey: true }))).toBeNull();
+    expect(shortcutFor(press('F10', { ctrlKey: true }))).toBeNull();
+    expect(shortcutFor(press('s', { ctrlKey: true, altKey: true }))).toBeNull();
+  });
+
   it('opens the search of the PDF with Ctrl Shift F', () => {
     expect(shortcutFor(press('F', { ctrlKey: true, shiftKey: true }))).toBe('find-in-pdf');
     // Plain Ctrl F belongs to whatever has focus: the editor's own search, and the PDF pane's.
@@ -78,9 +86,8 @@ describe('shortcutFor', () => {
     for (const shortcut of SHORTCUTS) {
       const parts = shortcut.keys.split('-');
       const key = parts.pop()!;
-      expect(shortcutFor(press(key, { ctrlKey: parts.includes('Mod'), shiftKey: parts.includes('Shift') }))).toBe(
-        shortcut.action,
-      );
+      const mods = { ctrlKey: parts.includes('Mod'), shiftKey: parts.includes('Shift'), altKey: parts.includes('Alt') };
+      expect(shortcutFor(press(key, mods))).toBe(shortcut.action);
     }
   });
 });

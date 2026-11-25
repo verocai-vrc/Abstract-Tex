@@ -576,7 +576,10 @@ export type Reason =
   | 'verbatim'
   | 'name'
   | 'settings'
-  | 'nothingToClear';
+  | 'nothingToClear'
+  | 'noDocument'
+  | 'onlyTex'
+  | 'conflict';
 
 export interface Piece {
   from: number;

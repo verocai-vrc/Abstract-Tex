@@ -1,6 +1,6 @@
 <script lang="ts">
   // Text and colours (S17.11): how the window looks on this computer. Every choice is made at once.
-  import { COLOURS, look, setColours, setTextSize, TEXT_SIZES } from '../lib/look.svelte';
+  import { COLOURS, look, setColours, setTextSize, setToolbar, TEXT_SIZES } from '../lib/look.svelte';
   import { words } from '../lib/words';
 </script>
 
@@ -26,6 +26,15 @@
         {words.colours[colours]}
       </label>
     {/each}
+  </div>
+</section>
+<section>
+  <h2 id="start-look-toolbar">{words.toolbarTitle}</h2>
+  <div class="choices" role="group" aria-labelledby="start-look-toolbar">
+    <label>
+      <input type="checkbox" checked={look.toolbar} onchange={(event) => void setToolbar(event.currentTarget.checked)} />
+      {words.toolbarShown}
+    </label>
   </div>
 </section>
 
@@ -76,6 +85,20 @@
   }
   label input:checked {
     border: 7px solid var(--accent);
+  }
+  label input[type='checkbox'] {
+    border-radius: 5px;
+  }
+  label input[type='checkbox']:checked {
+    border: 2px solid var(--accent);
+    background: var(--accent);
+  }
+  label input[type='checkbox']:checked::after {
+    content: '✓';
+    display: block;
+    font: 700 16px/18px var(--font-ui);
+    text-align: center;
+    color: var(--accent-fg);
   }
   label input:focus-visible {
     outline: none;

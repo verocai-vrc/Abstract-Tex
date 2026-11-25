@@ -373,6 +373,7 @@ pub struct PreferencesView {
     author: String,
     text_size: u16,
     colours: Colours,
+    toolbar: bool,
 }
 
 /// Only what is to change; the rest is left out.
@@ -383,6 +384,7 @@ pub struct PreferencesChange {
     author: Option<String>,
     text_size: Option<u16>,
     colours: Option<Colours>,
+    toolbar: Option<bool>,
 }
 
 impl PreferencesChange {
@@ -411,6 +413,9 @@ impl PreferencesChange {
                 }
                 if let Some(colours) = self.colours {
                     kept.colours = colours;
+                }
+                if let Some(toolbar) = self.toolbar {
+                    kept.toolbar = toolbar;
                 }
             })
             .map_err(to_message)
@@ -450,6 +455,7 @@ fn view<R: Runtime>(app: &AppHandle<R>, preferences: Preferences) -> Preferences
         author: preferences.author,
         text_size: preferences.text_size,
         colours: preferences.colours,
+        toolbar: preferences.toolbar,
     }
 }
 
@@ -1026,6 +1032,7 @@ mod tests {
         change(r#"{"textSize": 150}"#).unwrap();
         let kept = change(r#"{"colours": "contrast-light"}"#).unwrap();
         assert_eq!((kept.text_size, kept.colours), (150, Colours::ContrastLight));
+        assert!(!change(r#"{"toolbar": false}"#).unwrap().toolbar);
     }
 
     #[test]

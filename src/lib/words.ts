@@ -22,7 +22,17 @@ export const words = {
 
   // The toolbar (S18.4). A button, its tooltip and its line in the palette have one name.
   format: {
+    toolbar: 'Formatting',
+    more: 'More',
+    hide: 'Hide the toolbar',
+    goTo: 'Go to the toolbar',
+    showOrHide: 'Show or hide the toolbar',
+    /** A button's tooltip: its name, with its key or with why it is grey. */
+    tooltip: (name: string, key: string | undefined) => (key ? `${name} (${key})` : name),
+    greyTooltip: (name: string, why: string) => `${name}. ${why}`,
     names: {
+      undo: 'Undo',
+      redo: 'Redo',
       bold: 'Bold',
       italic: 'Italics',
       underline: 'Underline',
@@ -34,6 +44,9 @@ export const words = {
     } satisfies Record<FormatId, string> as Record<FormatId, string>,
     /** Why a press did nothing, or why its button is grey. */
     reasons: {
+      noDocument: 'Open a document first.',
+      onlyTex: 'This works in the text of a document, which is in a .tex file.',
+      conflict: 'First choose which version of this file to keep.',
       selectWords: 'Select whole words inside one paragraph.',
       noWords: 'There are no words in the selection.',
       formula: 'This cannot be done inside a formula.',
@@ -251,6 +264,8 @@ export const words = {
   pdfShowsAnother: (main: string, chosen: string) =>
     `The PDF shows ${main}. ${chosen} is in the same folder, but is not part of that document.`,
 
+  toolbarTitle: 'Toolbar',
+  toolbarShown: 'Show the toolbar above the text',
   lookTitle: 'Text and colours',
   textSize: 'Text size',
   textSizeHint: 'Everything in the window gets larger. The PDF you save stays as it is.',

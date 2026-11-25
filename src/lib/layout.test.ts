@@ -42,6 +42,10 @@ describe('the panes fold', () => {
     }
   });
 
+  it('and the toolbar is there with what is written, and takes no room from the others', () => {
+    expect(foldRules).toMatch(/\.app:not\(\[data-pane='write'\]\) > \.format-bar \{\s*display: none/);
+  });
+
   it('and what the window has to say is seen whichever pane is', () => {
     expect(foldRules).toMatch(/\.editor-column > \.messages \{[^}]*visibility: visible/);
   });
@@ -56,5 +60,26 @@ describe('the panes fold', () => {
       const component = readFileSync(new URL(`../components/${name}.svelte`, import.meta.url), 'utf8');
       expect(component, name).not.toMatch(/visibility: visible/);
     }
+  });
+});
+
+// With the toolbar (S18.5) there are four rows, and a child that names none of them is put in the first
+// free one: the whole window moves.
+describe('the rows of the window', () => {
+  const row = (selector: string, rules: string): string | undefined => {
+    const own = rules.split('}').find((rule) => rule.split('{')[0]!.split(',').some((one) => one.trim() === selector && /grid-(row|area)/.test(rule)));
+    const [, name, value] = /grid-(row|area):\s*(\d+)/.exec(own ?? '') ?? [];
+    return name && value;
+  };
+  const wide = css.slice(0, css.indexOf(`@media ${FOLDED}`));
+
+  it('are four, and each child of .app has its own, folded or not', () => {
+    expect(block('\n.app {')).toMatch(/grid-template-rows: auto auto minmax\(0, 1fr\) var\(--statusbar-height\)/);
+    const rows = { '.toolbar': '1', '.format-bar': '2', '.activity-bar': '3', '.left-pane': '3', '.editor-column': '3', '.pdf-column': '3', '.statusbar': '4' };
+    for (const [child, wanted] of Object.entries(rows)) {
+      expect(row(`.app > ${child}`, wide), child).toBe(wanted);
+      expect(row(`.app > ${child}`, block(`@media ${FOLDED}`)) ?? wanted, `${child} folded`).toBe(wanted);
+    }
+    expect(block(`@media ${FOLDED}`)).toMatch(/grid-template-rows: auto auto minmax\(0, 1fr\) minmax/);
   });
 });

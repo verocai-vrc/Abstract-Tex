@@ -84,7 +84,7 @@ export function baseKeymap(): KeyBinding[] {
 
 /** With the formatting keys (S18.4), which come before the default ones: `Ctrl I` is otherwise "select
  * what is round the cursor". */
-export function editorKeymap(format?: FormatRequests): KeyBinding[] {
+export function editorKeymap(format?: Pick<FormatRequests, 'press'>): KeyBinding[] {
   return [
     ...yUndoManagerKeymap,
     ...(format ? formatKeymap(format) : []),
@@ -165,7 +165,7 @@ export function createEditor(
   awareness: Awareness | null = null,
   // S17.18: where prose is written, text from a word processor is pasted as LaTeX; called when it was.
   onWordPaste?: () => void,
-  // S18.4: Ctrl B, I and U. Set for every file, since the webview's own bold must run in none.
+  // S18.4: Ctrl B, I and U, and what the toolbar shows of the cursor. Set for every file, since the webview's own bold must run in none.
   format?: FormatRequests,
 ): EditorView {
   const state = EditorState.create({
@@ -177,6 +177,13 @@ export function createEditor(
       // S11.12: a mark and a quiet highlight on `% FILL IN:` lines, from a template.
       placeholderMarks(onCursorLine),
       ...(onSelection ? [selectionReporter(onSelection)] : []),
+      ...(format
+        ? [
+            EditorView.updateListener.of((update) => {
+              if (update.docChanged || update.selectionSet) format.moved(update.view, update.docChanged);
+            }),
+          ]
+        : []),
       highlightActiveLineGutter(),
       highlightSpecialChars(),
       drawSelection(),

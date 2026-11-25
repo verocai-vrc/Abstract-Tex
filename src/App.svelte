@@ -16,7 +16,9 @@
   } from './lib/controller.svelte';
   import { backToDocument, showStart, startBack } from './lib/start-controller.svelte';
   import { chordOnStartScreen, startScreen } from './lib/start.svelte';
+  import { goToToolbar } from './lib/format-controller.svelte';
   import { handledByInputMethod } from './lib/keys';
+  import { look } from './lib/look.svelte';
   import { shortcutFor } from './lib/shortcuts';
   import { words } from './lib/words';
   import ActivityBar from './components/ActivityBar.svelte';
@@ -26,6 +28,7 @@
   import AssistantPayload from './components/AssistantPayload.svelte';
   import Sidebar from './components/Sidebar.svelte';
   import Editor from './components/Editor.svelte';
+  import FormatBar from './components/FormatBar.svelte';
   import PdfPane from './components/PdfPane.svelte';
   import StatusBar from './components/StatusBar.svelte';
   import QuickOpen from './components/QuickOpen.svelte';
@@ -117,6 +120,9 @@
       case 'find-in-pdf':
         openPdfFind();
         break;
+      case 'toolbar':
+        goToToolbar();
+        break;
     }
   }
 </script>
@@ -151,6 +157,8 @@
       {words.problems}
     </button>
   </header>
+
+  {#if look.toolbar}<FormatBar />{/if}
 
   <ActivityBar />
   <!-- One left pane, two tenants (S10.3a). Each renders its own `.left-pane`, so the grid column

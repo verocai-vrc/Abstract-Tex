@@ -1,0 +1,220 @@
+<script module lang="ts">
+  /** The last request for the focus that was answered. Outside the component: hiding the bar unmakes it. */
+  let answered = 0;
+</script>
+
+<script lang="ts">
+  // The toolbar (S18.5): one row over the panes, with what Word has in the same order. What does not fit
+  // goes into More, from the right. A press says nothing about LaTeX; the edits are in `lib/editor/format`.
+  import FormatMenu from './FormatMenu.svelte';
+  import { activeEditor } from '../lib/editor/active-view.svelte';
+  import { INLINE, type Inline } from '../lib/editor/format/reader';
+  import { rove, whatFits, whyGrey, type Entry, type MenuGroup } from '../lib/format-bar';
+  import { format, FORMAT_KEYS, toggleToolbar, type FormatId } from '../lib/format-controller.svelte';
+  import { handledByInputMethod } from '../lib/keys';
+  import { app } from '../lib/state.svelte';
+  import { words } from '../lib/words';
+
+  /** Drawn on a grid of 16, as lines. */
+  const ICONS: Partial<Record<FormatId, string>> = {
+    undo: 'M6 2.5 2.5 6 6 9.5M2.5 6h7a3.75 3.75 0 0 1 0 7.5H6',
+    redo: 'M10 2.5 13.5 6 10 9.5M13.5 6h-7a3.75 3.75 0 0 0 0 7.5H10',
+    bold: 'M4.5 2.5H8.5a2.6 2.6 0 0 1 0 5.2h-4zM4.5 7.7h4.75a2.9 2.9 0 0 1 0 5.8H4.5z',
+    italic: 'M7 2.5h5M4 13.5h5M9.5 2.5l-3 11',
+    underline: 'M4.5 2v5a3.5 3.5 0 0 0 7 0V2M3.5 14h9',
+  };
+  const GROUPS: FormatId[][] = [
+    ['undo', 'redo'],
+    ['bold', 'italic', 'underline'],
+  ];
+
+  const where = $derived({
+    path: app.activeDoc ? app.activePath : null,
+    facts: activeEditor.facts,
+    hasView: activeEditor.view !== null && app.conflict === null,
+  });
+  const greyOf = (id: FormatId): string | null => {
+    const reason = whyGrey(id, where);
+    return reason === null ? null : words.format.reasons[reason];
+  };
+  const pressedOf = (id: FormatId): boolean | undefined =>
+    id in INLINE ? activeEditor.facts.inline[id as Inline] : undefined;
+  const tooltip = (id: FormatId, grey: string | null): string =>
+    grey === null
+      ? words.format.tooltip(words.format.names[id], FORMAT_KEYS[id])
+      : words.format.greyTooltip(words.format.names[id], grey);
+  const entry = (id: FormatId): Entry => ({
+    label: words.format.names[id],
+    run: () => format(id),
+    grey: greyOf(id),
+    ...(FORMAT_KEYS[id] ? { key: FORMAT_KEYS[id] } : {}),
+    ...(pressedOf(id) === undefined ? {} : { checked: pressedOf(id)! }),
+  });
+
+  function hide(): void {
+    toggleToolbar();
+    activeEditor.view?.focus(); // the button that had the focus is gone
+  }
+
+  let bar: HTMLDivElement | undefined = $state();
+  let fitting = $state(GROUPS.length);
+  const more = $derived<MenuGroup[]>([
+    ...GROUPS.slice(fitting).map((group) => group.map(entry)),
+    (['superscript', 'subscript', 'smallCaps', 'typewriter'] as const).map(entry),
+    [entry('clear')],
+    [{ label: words.format.hide, run: hide, grey: null }],
+  ]);
+
+  // Measured, not fixed: a system's letters are as wide as they are, and the text can be at 200%. A group
+  // that does not fit is still laid out, out of sight, to be measured when there is room again.
+  $effect(() => {
+    if (!bar) return;
+    const row = bar;
+    const parts = [...row.querySelectorAll<HTMLElement>('[data-group]')];
+    const rest = row.querySelector<HTMLElement>('[data-more]')!;
+    const measure = (): void => {
+      if (row.clientWidth === 0) return; // not drawn, beside a pane that is not the text
+      const { paddingLeft, paddingRight } = getComputedStyle(row);
+      const room = row.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+      fitting = whatFits(parts.map((part) => part.offsetWidth), room, rest.offsetWidth);
+    };
+    const observer = new ResizeObserver(measure);
+    for (const each of [row, rest, ...parts]) observer.observe(each);
+    return () => observer.disconnect();
+  });
+
+  // One Tab stop, which the arrows move. What it was on can have gone into More.
+  let last = $state<string>(GROUPS[0]![0]!);
+  const stops = $derived<string[]>([...GROUPS.slice(0, fitting).flat(), 'more']);
+  const current = $derived(stops.includes(last) ? last : stops[0]!);
+  const focusOn = (stop: string): void => bar?.querySelector<HTMLElement>(`[data-stop="${stop}"]`)?.focus();
+
+  $effect(() => {
+    const request = app.toolbarFocusRequest;
+    if (request === answered) return;
+    answered = request;
+    // After what closed on the way here has given the focus back.
+    const frame = requestAnimationFrame(() => focusOn(current));
+    return () => cancelAnimationFrame(frame);
+  });
+
+  function onkeydown(event: KeyboardEvent): void {
+    if (handledByInputMethod(event)) return;
+    if (event.key === 'Escape') {
+      activeEditor.view?.focus();
+    } else if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+      focusOn(stops[rove(stops.length, stops.indexOf(current), event.key)]!);
+    } else {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function press(id: FormatId): void {
+    const grey = greyOf(id);
+    if (grey === null) format(id);
+    else app.notice = grey;
+  }
+</script>
+
+<div bind:this={bar} class="format-bar" role="toolbar" tabindex="-1" aria-label={words.format.toolbar} {onkeydown}>
+  {#each GROUPS as group, index (index)}
+    <div class="group" class:folded={index >= fitting} data-group>
+      {#each group as id (id)}
+        {@const grey = greyOf(id)}
+        <button
+          data-stop={id}
+          tabindex={current === id ? 0 : -1}
+          aria-label={words.format.names[id]}
+          aria-pressed={pressedOf(id)}
+          aria-disabled={grey !== null}
+          title={tooltip(id, grey)}
+          onfocus={() => (last = id)}
+          onmousedown={(event) => event.preventDefault()}
+          onclick={() => press(id)}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d={ICONS[id]} class:heavy={id === 'bold'} /></svg>
+        </button>
+      {/each}
+    </div>
+  {/each}
+  <div class="more" data-more>
+    <FormatMenu
+      label={words.format.more}
+      groups={more}
+      stop="more"
+      tabindex={current === 'more' ? 0 : -1}
+      onfocus={() => (last = 'more')}
+    >
+      {#snippet button()}{words.format.more}{/snippet}
+    </FormatMenu>
+  </div>
+</div>
+
+<style>
+  .format-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 4px 8px;
+    overflow: hidden;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .group,
+  .more {
+    flex: none;
+    display: flex;
+    gap: 2px;
+    width: max-content;
+    padding: 0 8px;
+    border-right: 1px solid var(--border);
+  }
+  .more {
+    border-right: none;
+  }
+  .folded {
+    position: absolute;
+    visibility: hidden;
+  }
+  .group button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 36px;
+    min-height: 32px;
+    padding: 0 6px;
+    border-color: transparent;
+  }
+  /* Not `:focus-visible`: the mouse never gives these the focus, and a key that brings it here after a
+     click elsewhere must be seen to. */
+  .group button:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .group [aria-pressed='true'] {
+    background: var(--bg-selected);
+    border-color: var(--accent);
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  .group [aria-disabled='true'] {
+    color: var(--fg-muted);
+    cursor: default;
+  }
+  svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .heavy {
+    stroke-width: 2.1;
+  }
+  [aria-disabled='true'] svg {
+    stroke-dasharray: 1.6 1.6;
+  }
+</style>

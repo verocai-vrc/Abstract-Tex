@@ -4,13 +4,19 @@ import { EditorState } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./controller.svelte', () => ({}));
+const panes: string[] = [];
+vi.mock('./controller.svelte', () => ({ showPane: (pane: string) => void panes.push(pane), tell: () => {} }));
+const remembered: unknown[] = [];
+vi.mock('./ipc', () => ({
+  ipc: { setPreferences: (change: unknown) => Promise.resolve(remembered.push(change) && change) },
+}));
 
 const { app } = await import('./state.svelte');
 const { activeEditor } = await import('./editor/active-view.svelte');
 const { allCommands } = await import('./commands');
 const { words } = await import('./words');
-const { format } = await import('./format-controller.svelte');
+const { look } = await import('./look.svelte');
+const { format, goToToolbar, toggleToolbar } = await import('./format-controller.svelte');
 
 const calls: string[] = [];
 
@@ -25,7 +31,13 @@ function open(doc: string, at: number, path = 'main.tex') {
   };
   activeEditor.view = view as unknown as EditorView;
   activeEditor.path = path;
-  app.activeDoc = { undo: { stopCapturing: () => void calls.push('stop') } } as unknown as typeof app.activeDoc;
+  app.activeDoc = {
+    undo: {
+      stopCapturing: () => void calls.push('stop'),
+      undo: () => void calls.push('undo'),
+      redo: () => void calls.push('redo'),
+    },
+  } as unknown as typeof app.activeDoc;
   return () => view.state.doc.toString();
 }
 
@@ -72,6 +84,13 @@ describe('format', () => {
     expect(app.notice).toBeNull();
   });
 
+  it('undoes and does again, in any file', () => {
+    open('a word', 4, 'references.bib');
+    format('undo');
+    format('redo');
+    expect(calls).toEqual(['undo', 'focus', 'redo', 'focus']);
+  });
+
   it('clears', () => {
     const text = open('a \\textbf{word}', 12);
     format('clear');
@@ -88,5 +107,25 @@ describe('the palette', () => {
     const text = open('a word', 4);
     entries.find((e) => e.id === 'format:italic')!.run();
     expect(text()).toBe('a \\emph{word}');
+  });
+});
+
+describe('the toolbar', () => {
+  it('is gone to by a key: shown if it was hidden, and with the text in sight', () => {
+    look.toolbar = false;
+    const before = app.toolbarFocusRequest;
+    goToToolbar();
+    expect([look.toolbar, app.toolbarFocusRequest, panes.at(-1)]).toEqual([true, before + 1, 'write']);
+  });
+
+  it('is shown and hidden from the palette', () => {
+    look.toolbar = true;
+    toggleToolbar();
+    expect(look.toolbar).toBe(false);
+    toggleToolbar();
+    expect(look.toolbar).toBe(true);
+    const titles = allCommands().map((command) => [command.title, command.shortcut]);
+    expect(titles).toContainEqual(['Go to the toolbar', 'F10']);
+    expect(titles).toContainEqual(['Show or hide the toolbar', undefined]);
   });
 });

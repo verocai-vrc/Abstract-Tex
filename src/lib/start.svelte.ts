@@ -115,6 +115,8 @@ export function chordOnStartScreen(action: Action, hasDocument: boolean): 'in-pl
       return 'in-place';
     case 'save':
       return hasDocument ? 'in-place' : 'nothing';
+    case 'toolbar':
+      return 'nothing';
     default:
       return hasDocument ? 'back-first' : 'nothing';
   }

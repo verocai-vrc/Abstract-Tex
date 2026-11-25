@@ -61,4 +61,5 @@ it('what a chord does while the start screen is up', () => {
   for (const action of ['compile', 'next-placeholder', 'quick-open', 'view-files', 'view-source-control', 'find-in-pdf'] as const)
     expect([chordOnStartScreen(action, true), chordOnStartScreen(action, false)]).toEqual(['back-first', 'nothing']);
   expect([chordOnStartScreen('save', true), chordOnStartScreen('save', false)]).toEqual(['in-place', 'nothing']);
+  expect([chordOnStartScreen('toolbar', true), chordOnStartScreen('toolbar', false)]).toEqual(['nothing', 'nothing']);
 });

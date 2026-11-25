@@ -1,5 +1,5 @@
 //! What the person chose for the app on this computer (S17.6): where new documents are kept, their
-//! name, how big the text is, and which colours.
+//! name, how big the text is, which colours, and whether the toolbar is shown.
 //!
 //! Kept in the app's own config folder (`preferences.toml`), never in a document. It must never be a
 //! reason that the app does not start: a file that cannot be read is the defaults, and one value that
@@ -41,6 +41,7 @@ pub struct Preferences {
     pub author: String,
     pub text_size: u16,
     pub colours: Colours,
+    pub toolbar: bool,
 }
 
 impl Default for Preferences {
@@ -50,6 +51,7 @@ impl Default for Preferences {
             author: String::new(),
             text_size: TEXT_SIZES[0],
             colours: Colours::default(),
+            toolbar: true,
         }
     }
 }
@@ -128,6 +130,10 @@ fn understood(table: toml::Table) -> Preferences {
             .get("colours")
             .and_then(|value| value.clone().try_into().ok())
             .unwrap_or_default(),
+        toolbar: table
+            .get("toolbar")
+            .and_then(|value| value.as_bool())
+            .unwrap_or(true),
     }
 }
 
@@ -161,6 +167,11 @@ mod tests {
         assert_eq!(kept("textSize = \"big\"").text_size, 100);
         assert_eq!(kept("colours = \"pink\"").colours, Colours::Match);
         assert_eq!(kept("place = \"\"").place, None);
+        // The toolbar is shown to whoever never said otherwise, and to a file that says nothing sensible.
+        assert!(Preferences::default().toolbar);
+        assert!(kept("author = \"Ana\"").toolbar);
+        assert!(kept("toolbar = \"no\"").toolbar);
+        assert!(!kept("toolbar = false").toolbar);
     }
 
     #[test]

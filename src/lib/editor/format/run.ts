@@ -66,11 +66,13 @@ export function pressIn(view: EditorView, undo: { stopCapturing(): void }, press
 
 export interface FormatRequests {
   press(id: FormatId): void;
+  /** The cursor moved, or the text changed. */
+  moved(view: EditorView, textChanged: boolean): void;
 }
 
 /** The keys Word has, only with the focus in the text. Each is taken whatever comes of it, so that the
  * webview's own bold never runs. */
-export function formatKeymap(requests: FormatRequests): KeyBinding[] {
+export function formatKeymap(requests: Pick<FormatRequests, 'press'>): KeyBinding[] {
   const key = (chord: string, id: FormatId): KeyBinding => ({
     key: chord,
     preventDefault: true,

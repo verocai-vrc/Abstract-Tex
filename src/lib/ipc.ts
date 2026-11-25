@@ -544,6 +544,7 @@ export interface Preferences {
   author: string;
   textSize: TextSize;
   colours: Colours;
+  toolbar: boolean;
 }
 
 /** One starter template as the New page draws it (`abstract_tex::templates::TemplateInfo`). */
@@ -884,7 +885,7 @@ export const ipc = {
   applyTextSize: (size: TextSize) => invoke<void>('apply_text_size', { size }),
   preferences: () => invoke<Preferences>('preferences'),
   /** Change what is given and leave the rest; answers with all of them. */
-  setPreferences: (change: Partial<{ place: string; author: string; textSize: TextSize; colours: Colours }>) =>
+  setPreferences: (change: Partial<Omit<Preferences, 'place'> & { place: string }>) =>
     invoke<Preferences>('set_preferences', { change }),
   /** S11.11: the starter templates, for the New page. */
   templateList: () => invoke<TemplateInfo[]>('template_list'),

@@ -222,19 +222,32 @@ kbd {
   height: 100%;
 }
 
-/* Application layout: toolbar / [activity bar | left pane | editor(+drawer) | pdf] / status bar.
+/* Application layout: top bar / toolbar / [activity bar | left pane | editor(+drawer) | pdf] / status bar.
+   Each child names its row: the toolbar can be hidden (S18.5), and what names none moves up.
    The left pane has two tenants since S10.3a — the file tree and Source Control — and the
    activity bar to its left chooses which one is in it. */
 .app {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) var(--statusbar-height);
+  grid-template-rows: auto auto minmax(0, 1fr) var(--statusbar-height);
   grid-template-columns: var(--activity-bar-width) var(--sidebar-width) minmax(320px, 1fr) minmax(320px, 1fr);
   height: 100%;
 }
 .app > .toolbar {
+  grid-row: 1;
   grid-column: 1 / -1;
 }
+.app > .format-bar {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+.app > .activity-bar,
+.app > .left-pane,
+.app > .editor-column,
+.app > .pdf-column {
+  grid-row: 3;
+}
 .app > .statusbar {
+  grid-row: 4;
   grid-column: 1 / -1;
 }
 
@@ -254,7 +267,7 @@ kbd {
    CodeMirror measure themselves, and the PDF keeps its place. */
 @media (max-width: 923px) {
   .app {
-    grid-template-rows: auto minmax(0, 1fr) minmax(var(--statusbar-height), auto);
+    grid-template-rows: auto auto minmax(0, 1fr) minmax(var(--statusbar-height), auto);
     grid-template-columns: var(--activity-bar-width) minmax(0, 1fr);
   }
   .app > .toolbar {
@@ -275,13 +288,16 @@ kbd {
   .app > .statusbar > .spacer {
     display: none;
   }
+  .app:not([data-pane='write']) > .format-bar {
+    display: none;
+  }
   .app > .activity-bar {
-    grid-area: 2 / 1;
+    grid-area: 3 / 1;
   }
   .app > .left-pane,
   .app > .editor-column,
   .app > .pdf-column {
-    grid-area: 2 / 2;
+    grid-area: 3 / 2;
     visibility: hidden;
   }
   .app[data-pane='files'] > .left-pane,

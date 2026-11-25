@@ -1,0 +1,90 @@
+// The toolbar's decisions (S18.5), as plain functions so that `format-bar.test.ts` exercises them with
+// literals: how many groups fit, why a button is grey, and where the arrows go.
+
+import { INLINE, type Facts, type Inline, type Reason } from './editor/format/reader';
+import type { FormatId } from './format-controller.svelte';
+import { isCitingSource } from './paths';
+
+/** How many groups fit, from the left: the rest fold into *More*, which is always there. */
+export function whatFits(widths: readonly number[], room: number, more: number): number {
+  let used = more;
+  let count = 0;
+  for (const width of widths) {
+    used += width;
+    if (used > room) break;
+    count++;
+  }
+  return count;
+}
+
+/** What a button needs to know about where someone is. */
+export interface Where {
+  /** The file in front, or `null` with no document open. */
+  path: string | null;
+  facts: Facts;
+  /** Its text can be written in: no conflict stands in front of it. */
+  hasView: boolean;
+}
+
+const isInline = (id: FormatId): id is FormatId & Inline => id in INLINE;
+
+/** Why a button does nothing here, or `null` when it does something. */
+export function whyGrey(id: FormatId, { path, facts, hasView }: Where): Reason | null {
+  if (path === null) return 'noDocument';
+  if (!hasView) return 'conflict';
+  if (id === 'undo' || id === 'redo') return null;
+  if (!isCitingSource(path)) return 'onlyTex';
+  if (facts.place === 'comment' || facts.place === 'verbatim') return facts.place;
+  if (facts.place === 'formula' && isInline(id) && !INLINE[id].inFormula) return 'formula';
+  return null;
+}
+
+/** Where a key goes in a row or a menu of `count`, round both ends. */
+export function rove(count: number, at: number, key: string): number {
+  if (count === 0) return 0;
+  switch (key) {
+    case 'ArrowRight':
+    case 'ArrowDown':
+      return (at + 1) % count;
+    case 'ArrowLeft':
+    case 'ArrowUp':
+      return (at + count - 1) % count;
+    case 'Home':
+      return 0;
+    case 'End':
+      return count - 1;
+    default:
+      return at;
+  }
+}
+
+const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** The line that begins with what was typed: for one letter the next one, for more the one it still fits. */
+export function typeahead(labels: readonly string[], at: number, typed: string): number {
+  const wanted = plain(typed);
+  const first = wanted.length === 1 ? 1 : 0;
+  for (let step = first; step < labels.length + first; step++) {
+    const index = (at + step) % labels.length;
+    if (plain(labels[index]!).startsWith(wanted)) return index;
+  }
+  return at;
+}
+
+/** One line of a menu. `grey` is why it does nothing here, in words. */
+export interface Entry {
+  label: string;
+  run: () => void;
+  grey: string | null;
+  key?: string;
+  checked?: boolean;
+}
+
+/** A menu inside a menu, opened in its place. */
+export interface Submenu {
+  label: string;
+  entries: Entry[];
+}
+
+/** What a menu shows, in groups with a line between them. */
+export type MenuGroup = (Entry | Submenu)[];

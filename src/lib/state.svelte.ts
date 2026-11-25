@@ -58,6 +58,8 @@ class AppState {
 
   /** A counter: bumped to ask the editor to take the keyboard focus, which an `inert` shell lost. */
   editorFocusRequest = $state(0);
+  /** The same, for the toolbar (S18.5). */
+  toolbarFocusRequest = $state(0);
 
   /** `undefined` = not probed yet; `null` = no engine found. */
   engine = $state<EngineInfo | null | undefined>(undefined);

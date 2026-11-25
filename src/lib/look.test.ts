@@ -17,7 +17,7 @@ vi.mock('./ipc', () => ({
 
 const { app } = await import('./state.svelte');
 const { startScreen } = await import('./start.svelte');
-const { applyRememberedLook, look, resolveLook, setColours, setTextSize, zoomMissingFromPixelRatio } = await import('./look.svelte');
+const { applyRememberedLook, look, resolveLook, setColours, setTextSize, setToolbar, zoomMissingFromPixelRatio } = await import('./look.svelte');
 const { allCommands } = await import('./commands');
 await import('./start-controller.svelte');
 
@@ -33,7 +33,7 @@ vi.stubGlobal('matchMedia', (query: string) => ({
   addEventListener: (_kind: string, listener: () => void) => listeners.push(listener),
 }));
 
-const kept: Preferences = { place: { path: '/d', parts: ['d'] }, author: '', textSize: 100, colours: 'match' };
+const kept: Preferences = { place: { path: '/d', parts: ['d'] }, author: '', textSize: 100, colours: 'match', toolbar: true };
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -44,6 +44,7 @@ beforeEach(() => {
   };
   look.textSize = 100;
   look.colours = 'match';
+  look.toolbar = true;
   root.dataset = {};
   system.dark = system.moreContrast = false;
   startScreen.preferences = null;
@@ -53,6 +54,31 @@ beforeEach(() => {
   app.opening = null;
 });
 afterEach(() => vi.useRealTimers());
+
+describe('the toolbar (S18.5)', () => {
+  it('is shown until someone hides it, and that is remembered', async () => {
+    expect(look.toolbar).toBe(true);
+    await setToolbar(false);
+    expect(ipcCalls).toEqual([['setPreferences', { toolbar: false }]]);
+    expect([look.toolbar, startScreen.preferences?.toolbar]).toEqual([false, false]);
+  });
+
+  it('is hidden at once, also when that cannot be remembered, and that is said', async () => {
+    answers.setPreferences = () => {
+      throw 'the disk is full';
+    };
+    const hiding = setToolbar(false);
+    expect(look.toolbar).toBe(false);
+    await hiding;
+    expect(startScreen.message?.text).toBe('the disk is full');
+  });
+
+  it('is as it was left when the window opens', async () => {
+    answers.preferences = () => ({ ...kept, toolbar: false });
+    await applyRememberedLook();
+    expect(look.toolbar).toBe(false);
+  });
+});
 
 describe('text size (S17.11)', () => {
   it('counts the zoom only where the pixel ratio has not', () => {

@@ -1,0 +1,72 @@
+// The bar's decisions (S18.5), with literals.
+
+import { describe, expect, it } from 'vitest';
+import { NO_FACTS, type Place } from './editor/format/reader';
+import { rove, typeahead, whatFits, whyGrey, type Where } from './format-bar';
+
+const given = (at: Partial<Omit<Where, 'facts'>> & { place?: Place }): Where => {
+  const { place, ...rest } = at;
+  return { path: 'a.tex', hasView: true, ...rest, facts: { ...NO_FACTS, place: place ?? 'text' } };
+};
+
+describe('what fits', () => {
+  it('folds from the right, with room kept for More', () => {
+    expect(whatFits([100, 100, 100], 340, 40)).toBe(3);
+    expect(whatFits([100, 100, 100], 339, 40)).toBe(2);
+    expect(whatFits([100, 100, 100], 0, 40)).toBe(0);
+    expect(whatFits([], 500, 40)).toBe(0);
+  });
+
+  it('never skips a group for a narrower one after it', () => expect(whatFits([100, 300, 10], 200, 40)).toBe(1));
+});
+
+describe('why a button is grey', () => {
+  it.each([
+    ['bold', { path: null, hasView: false }, 'noDocument'],
+    ['bold', { path: 'a.bib' }, 'onlyTex'],
+    ['bold', { path: 'a.tex', hasView: false }, 'conflict'],
+    ['bold', { place: 'comment' }, 'comment'],
+    ['bold', { place: 'verbatim' }, 'verbatim'],
+    ['bold', { place: 'formula' }, null],
+    ['underline', { place: 'formula' }, null],
+    ['italic', { place: 'formula' }, 'formula'],
+    ['smallCaps', { place: 'formula' }, 'formula'],
+    ['clear', { place: 'formula' }, null],
+    ['bold', { place: 'settings' }, null],
+    ['bold', { place: 'name' }, null],
+    ['bold', { path: 'a.ltx' }, null],
+    ['bold', {}, null],
+  ] as const)('%s %o', (id, at, reason) => expect(whyGrey(id, given(at))).toBe(reason));
+
+  it('undo is never grey for where the cursor is, or in what file', () => {
+    expect(whyGrey('undo', given({ place: 'verbatim' }))).toBeNull();
+    expect(whyGrey('redo', given({ path: 'a.bib' }))).toBeNull();
+    expect(whyGrey('undo', given({ path: null, hasView: false }))).toBe('noDocument');
+    expect(whyGrey('undo', given({ hasView: false }))).toBe('conflict');
+  });
+});
+
+describe('the keys in a row', () => {
+  it('arrows, Home and End, round both ends', () => {
+    expect(rove(3, 0, 'ArrowRight')).toBe(1);
+    expect(rove(3, 2, 'ArrowRight')).toBe(0);
+    expect(rove(3, 0, 'ArrowLeft')).toBe(2);
+    expect(rove(3, 1, 'ArrowDown')).toBe(2);
+    expect(rove(3, 0, 'ArrowUp')).toBe(2);
+    expect(rove(3, 1, 'Home')).toBe(0);
+    expect(rove(3, 1, 'End')).toBe(2);
+    expect(rove(3, 1, 'x')).toBe(1);
+    expect(rove(0, 0, 'ArrowRight')).toBe(0);
+  });
+
+  it('and a letter goes to the next that begins with it', () => {
+    const labels = ['Superscript', 'Subscript', 'Typewriter', 'Época'];
+    expect(typeahead(labels, 0, 's')).toBe(1);
+    expect(typeahead(labels, 1, 's')).toBe(0);
+    expect(typeahead(labels, 0, 'su')).toBe(0); // what was typed goes on fitting where it is
+    expect(typeahead(labels, 0, 'sub')).toBe(1);
+    expect(typeahead(labels, 0, 'T')).toBe(2);
+    expect(typeahead(labels, 0, 'e')).toBe(3);
+    expect(typeahead(labels, 2, 'z')).toBe(2);
+  });
+});
