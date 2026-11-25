@@ -94,6 +94,7 @@
       awareness,
       isCitingSource(path) ? toldOfWordPaste : undefined,
       { press: format, moved: factsMayHaveChanged },
+      isCitingSource(path),
     );
     view = created;
     setActiveView(created, path);

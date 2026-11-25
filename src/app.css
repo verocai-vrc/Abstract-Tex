@@ -33,6 +33,7 @@
   --syn-bracket: #8a5a00;
   --syn-number: #9c5b00;
   --syn-string: #2c784b;
+  --markup: #5d6570;
 
   --activity-bar-width: 44px;
   --sidebar-width: 240px;
@@ -68,6 +69,7 @@
   --syn-bracket: #e6b45c;
   --syn-number: #e6b45c;
   --syn-string: #6ccf8e;
+  --markup: #979fa9;
 }
 
 /* The two high-contrast palettes: 7:1 for every text colour, 3:1 for every line, also on a chosen row. */
@@ -99,6 +101,7 @@
   --syn-bracket: #523200;
   --syn-number: #5c3300;
   --syn-string: #0b4a24;
+  --markup: #33383e;
 }
 
 :root[data-look='contrast-dark'] {
@@ -129,6 +132,7 @@
   --syn-bracket: #ffd27a;
   --syn-number: #ffd27a;
   --syn-string: #8be8a8;
+  --markup: #cdd2d8;
 }
 
 /* Until `look.svelte.ts` has said: an empty window, and it must not be a white one on a dark screen. */

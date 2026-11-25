@@ -40,7 +40,7 @@ describe('paragraphs become items', () => {
     // On a line with something else.
     ['\\section{A} on‸e', '\\section{A} \n\\begin{itemize}\n  \\item on‸e\n\\end{itemize}'],
     ['\\begin{frame}o‸ne\\end{frame}', '\\begin{frame}\n\\begin{itemize}\n  \\item o‸ne\n\\end{itemize}\n\\end{frame}'],
-    ['x‸\\begin{itemize}\n\\item a\n\\end{itemize}', '\\begin{itemize}\n  \\item x‸\n\\end{itemize}\n\\begin{itemize}\n\\item a\n\\end{itemize}'],
+    ['x‸\\begin{enumerate}\n\\item a\n\\end{enumerate}', '\\begin{itemize}\n  \\item x‸\n\\end{itemize}\n\\begin{enumerate}\n\\item a\n\\end{enumerate}'],
     ['\\begin{quote}\no‸ne\n\\end{quote}', '\\begin{quote}\n\\begin{itemize}\n  \\item o‸ne\n\\end{itemize}\n\\end{quote}'],
   ])('%s', (before, after) => expect(bullets(before)).toBe(after));
 

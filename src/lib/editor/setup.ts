@@ -34,6 +34,7 @@ import { definitionClickHandler, definitionKeymap, type DefinitionRequester } fr
 import { diagnosticGutter } from './diagnostics';
 import { focusModeExtension } from './focus';
 import { formatKeymap, type FormatRequests } from './format/run';
+import { styled } from './styled';
 import { lspHoverSource, type HoverRequester } from './hover';
 import { mathPreview } from './math-preview';
 import { selectionReporter } from './selection';
@@ -167,6 +168,8 @@ export function createEditor(
   onWordPaste?: () => void,
   // S18.4: Ctrl B, I and U, and what the toolbar shows of the cursor. Set for every file, since the webview's own bold must run in none.
   format?: FormatRequests,
+  // S18.8: bold drawn bold, where prose is written.
+  styledSource = false,
 ): EditorView {
   const state = EditorState.create({
     // y-codemirror requires the initial CodeMirror document to equal the Y.Text content.
@@ -199,6 +202,7 @@ export function createEditor(
       EditorView.lineWrapping,
       StreamLanguage.define(stex),
       syntaxHighlighting(latexHighlight),
+      ...(styledSource ? [styled()] : []),
       // `override` replaces CodeMirror's built-in word-scanning source entirely rather than
       // running alongside it — once a language server can answer, its answers are what a LaTeX
       // author wants (real environment and command names), not words already in the buffer. With
