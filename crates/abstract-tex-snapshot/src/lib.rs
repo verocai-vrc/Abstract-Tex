@@ -62,8 +62,37 @@ const NEVER_WALKED: [&str; 6] = [
     ".hg",
 ];
 
+/// How much of a folder is kept. A document is far below all of these. A folder of other things (a whole
+/// Downloads, a disk of measurements) is not, and each good build would copy what changed in it.
+struct Limits {
+    /// Files and folders looked at. More, and there is no snapshot.
+    entries: usize,
+    /// Files, and their bytes together. More, and only what somebody wrote is kept.
+    files: usize,
+    bytes: u64,
+    /// A file longer than this is left out, whatever it is.
+    one_file: u64,
+    /// And a longer one than this is no writing.
+    one_source: u64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            entries: 200_000,
+            files: 20_000,
+            bytes: 1_000_000_000,
+            one_file: 100_000_000,
+            one_source: 10_000_000,
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum SnapshotError {
+    #[error("the folder has more files than a document has")]
+    TooManyFiles,
+
     #[error("the snapshot repository could not be opened or created: {0}")]
     Repository(#[source] git2::Error),
 
@@ -99,8 +128,12 @@ pub enum Snapshot {
 /// Called after a successful compile and after the app has already told the frontend the build
 /// finished, so nothing here is on the latency path §2 rule 2 protects.
 pub fn snapshot(project_dir: &Path) -> Result<Snapshot, SnapshotError> {
+    snapshot_within(project_dir, &Limits::default())
+}
+
+fn snapshot_within(project_dir: &Path, limits: &Limits) -> Result<Snapshot, SnapshotError> {
     let repository = open_or_create(project_dir)?;
-    let tree = build_tree(&repository, project_dir)?;
+    let tree = build_tree(&repository, project_dir, limits)?;
 
     // `find_reference` rather than `head`: the author's `HEAD` is theirs, and the parent of a
     // snapshot is always the snapshot before it, whatever branch they happen to be on.
@@ -148,30 +181,94 @@ fn open_existing(project_dir: &Path) -> Option<Repository> {
     repository_of(project_dir).or_else(|| Repository::open_bare(project_dir.join(OWN_REPOSITORY)).ok())
 }
 
-/// Every file under `project_dir`, as a Git tree, written straight into the object database.
+/// The files under `project_dir`, as a Git tree, written straight into the object database.
 ///
 /// Straight in, and never through `repository.index()`: the index *is* what `git status` reads,
 /// so staging the project's files to build a tree from them would silently stage the author's
 /// work-in-progress as a side effect of pressing compile. [`TreeBuilder`] writes the same objects
 /// with nothing observable in between.
-fn build_tree(repository: &Repository, project_dir: &Path) -> Result<Oid, SnapshotError> {
-    tree_for_folder(repository, project_dir)
+fn build_tree(repository: &Repository, project_dir: &Path, limits: &Limits) -> Result<Oid, SnapshotError> {
+    // Counted first, with nothing written: a tree that is given up half-way leaves its files behind in
+    // the repository.
+    let mut size = Size::default();
+    measure(repository, project_dir, limits, &mut size)?;
+    let only_sources = size.files > limits.files || size.bytes > limits.bytes;
+    if only_sources {
+        debug!(
+            files = size.files,
+            bytes = size.bytes,
+            "too big to keep whole: only its writing is kept"
+        );
+    }
+    let is_kept = |entry: &Entry| {
+        if only_sources {
+            is_source(&entry.name) && entry.length <= limits.one_source
+        } else {
+            entry.length <= limits.one_file
+        }
+    };
+    tree_for_folder(repository, project_dir, &is_kept)
 }
 
-/// One folder, recursively.
-fn tree_for_folder(repository: &Repository, folder: &Path) -> Result<Oid, SnapshotError> {
-    let mut builder = repository.treebuilder(None).map_err(SnapshotError::Write)?;
+/// What somebody writes, and what they write it with, by its ending.
+fn is_source(name: &str) -> bool {
+    const SOURCES: [&str; 11] = [
+        "tex", "ltx", "bib", "cls", "sty", "bst", "def", "cfg", "tikz", "md", "toml",
+    ];
+    let ending = Path::new(name).extension().and_then(|ending| ending.to_str());
+    ending.is_some_and(|ending| SOURCES.contains(&ending.to_ascii_lowercase().as_str()))
+}
 
+/// How much of a folder could be kept, as far as it has been looked through.
+#[derive(Default)]
+struct Size {
+    entries: usize,
+    files: usize,
+    bytes: u64,
+}
+
+fn measure(
+    repository: &Repository,
+    folder: &Path,
+    limits: &Limits,
+    size: &mut Size,
+) -> Result<(), SnapshotError> {
+    let entries = entries_of(repository, folder)?;
+    size.entries += entries.len();
+    if size.entries > limits.entries {
+        return Err(SnapshotError::TooManyFiles);
+    }
+    for entry in entries {
+        if entry.is_folder {
+            measure(repository, &entry.path, limits, size)?;
+        } else if entry.length <= limits.one_file {
+            size.files += 1;
+            size.bytes += entry.length;
+        }
+    }
+    Ok(())
+}
+
+/// One thing in a folder that could be in a snapshot: an ordinary file, or a folder to look through.
+struct Entry {
+    path: PathBuf,
+    name: String,
+    is_folder: bool,
+    length: u64,
+}
+
+fn entries_of(repository: &Repository, folder: &Path) -> Result<Vec<Entry>, SnapshotError> {
     // Sorted, because `read_dir` order is the filesystem's and a tree that depends on it would
     // hash differently on two machines with the same files — which would turn every first
     // snapshot after a clone into a spurious "everything changed".
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(folder)
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(folder)
         .map_err(SnapshotError::Read)?
         .filter_map(|entry| entry.ok().map(|e| e.path()))
         .collect();
-    entries.sort();
+    paths.sort();
 
-    for path in entries {
+    let mut entries = Vec::new();
+    for path in paths {
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue; // a name this platform cannot spell in UTF-8 is not something Git can store
         };
@@ -179,32 +276,55 @@ fn tree_for_folder(repository: &Repository, folder: &Path) -> Result<Oid, Snapsh
         // which is the opposite of what the last comment in this loop says it does: a link inside
         // the project copied whatever it pointed at into the history, and a link back up the tree
         // was walked some forty levels deep (review finding R3.6, reproduced).
-        let kind = match std::fs::symlink_metadata(&path) {
-            Ok(metadata) => metadata.file_type(),
+        let metadata = match std::fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
             Err(_) => continue, // gone since the listing, or unreadable: not part of this snapshot
         };
-        if kind.is_dir() {
-            if NEVER_WALKED.contains(&name) || is_ignored(repository, &path) {
-                continue;
-            }
-            let sub = tree_for_folder(repository, &path)?;
+        let is_folder = metadata.is_dir();
+        // Anything else — a symlink, a socket, a device — is skipped rather than followed: a
+        // symlink out of the project could pull an unbounded amount of somebody else's disk into
+        // the manuscript's history.
+        if !is_folder && !metadata.is_file() {
+            continue;
+        }
+        if (is_folder && NEVER_WALKED.contains(&name)) || is_ignored(repository, &path) {
+            continue;
+        }
+        entries.push(Entry {
+            name: name.to_string(),
+            is_folder,
+            length: metadata.len(),
+            path,
+        });
+    }
+    Ok(entries)
+}
+
+/// One folder, recursively. `&dyn Fn` (any closure, behind a pointer) and not a generic parameter: this
+/// calls itself, and nothing is gained from a copy of it for each closure.
+fn tree_for_folder(
+    repository: &Repository,
+    folder: &Path,
+    is_kept: &dyn Fn(&Entry) -> bool,
+) -> Result<Oid, SnapshotError> {
+    let mut builder = repository.treebuilder(None).map_err(SnapshotError::Write)?;
+    for entry in entries_of(repository, folder)? {
+        if entry.is_folder {
+            let sub = tree_for_folder(repository, &entry.path, is_kept)?;
             // An empty folder has no Git representation at all, and adding one produces a tree
             // that `git` itself would never write. Skipping keeps our trees ordinary.
             if !is_empty_tree(repository, sub) {
-                insert(&mut builder, name, sub, git2::FileMode::Tree)?;
+                insert(&mut builder, &entry.name, sub, git2::FileMode::Tree)?;
             }
-        } else if kind.is_file() && !is_ignored(repository, &path) {
-            let blob = repository.blob_path(&path).map_err(SnapshotError::Write)?;
-            let mode = if is_executable(&path) {
+        } else if is_kept(&entry) {
+            let blob = repository.blob_path(&entry.path).map_err(SnapshotError::Write)?;
+            let mode = if is_executable(&entry.path) {
                 git2::FileMode::BlobExecutable
             } else {
                 git2::FileMode::Blob
             };
-            insert(&mut builder, name, blob, mode)?;
+            insert(&mut builder, &entry.name, blob, mode)?;
         }
-        // Anything else — a symlink, a socket, a device — is skipped rather than followed: a
-        // symlink out of the project could pull an unbounded amount of somebody else's disk into
-        // the manuscript's history.
     }
     builder.write().map_err(SnapshotError::Write)
 }
@@ -477,6 +597,80 @@ mod tests {
         );
     }
 
+    /// Limits a test can reach.
+    const SMALL: Limits = Limits {
+        entries: 12,
+        files: 4,
+        bytes: 1_000,
+        one_file: 600,
+        one_source: 300,
+    };
+
+    /// What the snapshot of a folder with these files (and their lengths) has in it.
+    fn kept(files: &[(&str, usize)]) -> Result<Vec<String>, SnapshotError> {
+        let tmp = tempfile::tempdir().unwrap();
+        for (path, length) in files {
+            let path = tmp.path().join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "x".repeat(*length)).unwrap();
+        }
+        let Snapshot::Took(id) = snapshot_within(tmp.path(), &SMALL)? else {
+            panic!("there was none before")
+        };
+        super::files(tmp.path(), &id.to_string())
+    }
+
+    #[test]
+    fn a_document_of_ordinary_size_is_kept_whole() {
+        let files = [("a.png", 600), ("figures/b.pdf", 300), ("main.tex", 100)];
+        assert_eq!(kept(&files).unwrap(), ["a.png", "figures/b.pdf", "main.tex"]);
+    }
+
+    /// A film beside a thesis: the rest is what it would be without it.
+    #[test]
+    fn one_file_that_is_too_big_is_left_out_alone() {
+        let files = [("a.png", 600), ("film.mp4", 601), ("main.tex", 100)];
+        assert_eq!(kept(&files).unwrap(), ["a.png", "main.tex"]);
+    }
+
+    /// A whole Downloads folder, or one full of measurements. What somebody wrote is what must not be lost.
+    #[test]
+    fn of_a_folder_that_is_too_big_the_writing_is_kept() {
+        let written = [("main.TEX", 100), ("refs.bib", 100), ("chapters/own.sty", 10)];
+        let too_many_bytes = [("a.png", 500), ("b.png", 500)];
+        let too_many_files = [("a.png", 1), ("b.png", 1)];
+        for others in [too_many_bytes, too_many_files] {
+            let files: Vec<_> = written.iter().chain(&others).copied().collect();
+            assert_eq!(
+                kept(&files).unwrap(),
+                ["chapters/own.sty", "main.TEX", "refs.bib"]
+            );
+        }
+    }
+
+    /// A `.tex` of that size is a program's output.
+    #[test]
+    fn writing_that_is_too_big_counts_as_any_other_file_then() {
+        let files = [("a.png", 600), ("data.tex", 350), ("main.tex", 100)];
+        assert_eq!(kept(&files).unwrap(), ["main.tex"]);
+    }
+
+    /// A home folder. Walking all of it after every build would itself be the fault.
+    #[test]
+    fn a_folder_with_no_end_to_it_is_not_kept_at_all() {
+        let names: Vec<String> = (0..13).map(|number| format!("{number}.tex")).collect();
+        let files: Vec<_> = names.iter().map(|name| (name.as_str(), 1)).collect();
+        assert!(matches!(kept(&files), Err(SnapshotError::TooManyFiles)));
+        assert!(kept(&files[..12]).is_ok());
+    }
+
+    /// What is not looked through does not count either.
+    #[test]
+    fn what_is_never_kept_does_not_count() {
+        let files = [("main.tex", 1), ("a.png", 600), ("node_modules/b.js", 900)];
+        assert_eq!(kept(&files).unwrap(), ["a.png", "main.tex"]);
+    }
+
     /// The card's third done-when. A compile that changed nothing is not a version, and an empty
     /// commit every few seconds would bury the ones that mean something.
     #[test]
@@ -604,7 +798,7 @@ mod tests {
 
         let tree_of = |dir: &Path| {
             let repository = open_or_create(dir).unwrap();
-            build_tree(&repository, dir).unwrap()
+            build_tree(&repository, dir, &Limits::default()).unwrap()
         };
         assert_eq!(tree_of(one.path()), tree_of(other.path()));
     }

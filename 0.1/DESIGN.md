@@ -537,6 +537,8 @@ bare repository on a departmental server all work, because it is only ever Git.
   even from an author who has never once pressed commit — and it is recoverable from inside the
   app (a read-only *Snapshots* list with *Restore this file*), because the author who never
   presses commit is exactly the author who will never type `git show`.
+  Of a folder too big to be a document (over 20,000 files or 1 GB) only its writing is kept, and no
+  snapshot has a file over 100 MB.
 - **Clone from inside the app.** On a second machine, sign in, pick one of the account's
   repositories (or paste any URL), pick a folder, and the project opens — no terminal.
 
