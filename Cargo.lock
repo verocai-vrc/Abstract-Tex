@@ -132,6 +132,7 @@ dependencies = [
 name = "abstract-tex-includes"
 version = "0.9.1"
 dependencies = [
+ "serde",
  "tempfile",
 ]
 

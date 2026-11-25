@@ -48,6 +48,7 @@ import { isPublishDiagnosticsParams, type Hover } from './lsp-protocol';
 import { PagePictures } from './page-picture';
 import { mergeOutline, scanOutline, type OutlineItem } from './outline';
 import { shouldCompileFor, toRelative } from './paths';
+import { forgetSettings, readSettings, settingsMayHaveChanged } from './settings.svelte';
 import { startScreen } from './start.svelte';
 import { newProject } from './templates.svelte';
 import { words } from './words';
@@ -63,6 +64,7 @@ const backend: DocumentBackend = {
     // The server hears about the new text here rather than on every keystroke: a save is
     // already debounced to 700 ms idle, and `didChange` is the message TexLab reparses on.
     syncDocumentToServer(path);
+    settingsMayHaveChanged(path);
     void triggerCompile();
   },
 };
@@ -2284,6 +2286,8 @@ async function openFolderNow(
     // command below; later ones arrive as events.
     bibliography.index = null;
     void refreshBibliography();
+    forgetSettings();
+    void readSettings();
     // The previous project's changes are not this one's, and the new project may not be in Git
     // at all. Both are settled by the first refresh; until it answers, show neither.
     git.status = NO_CHANGES;
@@ -2736,6 +2740,7 @@ export async function setRootFile(relativePath: string): Promise<void> {
   try {
     const before = app.project?.rootFile;
     app.project = await ipc.setRootFile(relativePath);
+    void readSettings();
     if (app.project.rootFile !== before) {
       // The PDF on screen is the other file's. Rust has put the kept one away too.
       app.hasPdf = app.project.hasPdf;
@@ -3443,6 +3448,7 @@ async function handleFsEvent(event: FsEvent): Promise<void> {
   const isSavedPdf = [pdfSavedAt, `${pdfSavedAt}.pdf`].some((saved) => toRelative(saved, project.rootDir) === relative);
   if (!isSavedPdf) changedSinceBuild = true;
 
+  settingsMayHaveChanged(relative);
   await reconcileOpenDocument(relative, event.exists);
   if (relative.endsWith('.tex') && !manager.isOpen(relative)) void refreshPlaceholdersOnDisk(relative, event.exists);
 
@@ -3553,7 +3559,9 @@ function scheduleTreeRefresh() {
   treeRefreshTimer = setTimeout(async () => {
     treeRefreshTimer = null;
     try {
+      const root = app.project?.rootFile;
       app.project = await ipc.refreshTree();
+      if (app.project.rootFile !== root) void readSettings();
     } catch {
       /* the project may have been closed meanwhile */
     }

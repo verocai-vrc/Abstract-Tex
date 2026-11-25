@@ -236,6 +236,20 @@ export interface SyncTexInverseResult {
   line: number;
 }
 
+/** A line of one of the document's files: 1-based, and as a buffer has it (S18.6). */
+export interface Place {
+  file: string;
+  line: number;
+  text: string;
+}
+
+/** What the part before `\begin{document}` says. `files` are those read there, the root first. */
+export interface Settings {
+  class: { name: string; options: string[]; place: Place } | null;
+  usesChapters: boolean;
+  files: string[];
+}
+
 /** The project-wide bibliography index (S7.2, `src-tauri/src/bibliography.rs`): which `.bib`
  * files the document names, every entry in them, and every `\cite` key in the document's `.tex`
  * files. Rebuilt from disk whenever a `.bib` or `.tex` changes and sent whole as the
@@ -689,6 +703,8 @@ export const ipc = {
   /** Answer a request the server made of us, quoting the id from its `lsp` event. */
   lspRespond: (id: unknown, result: unknown) => invoke<void>('lsp_respond', { id, result }),
 
+  /** As they are on disk; `null` with no main file. */
+  documentSettings: () => invoke<Settings | null>('document_settings'),
   /** The bibliography index, built fresh from disk (S7.2). Empty when there is no root file. */
   bibliographyIndex: () => invoke<BibliographyIndex>('bibliography_index'),
   /** The five bibliography health checks (S8.3), built fresh from disk. Empty when there is no

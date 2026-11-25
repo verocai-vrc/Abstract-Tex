@@ -823,7 +823,7 @@ fn emit_bibliography<R: Runtime>(app: &AppHandle<R>) {
 
 /// The open project's folder, root file, and configured extra `.bib` files (S8.2), or `None`
 /// when it has no root file yet.
-fn project_root(state: &AppState) -> CommandResult<Option<(PathBuf, PathBuf, Vec<String>)>> {
+pub(crate) fn project_root(state: &AppState) -> CommandResult<Option<(PathBuf, PathBuf, Vec<String>)>> {
     with_project(state, |project| {
         Ok(project.root_file().map(|root_file| {
             (

@@ -11,6 +11,7 @@
 //! - [`github`]   — the GitHub sign-in session: the waiting, and the events it reports through.
 //! - [`opening`]  — which opening is the current one, and whether it was stopped.
 //! - [`synctex`]  — cursor-to-PDF and PDF-to-cursor lookups over `abstract-tex-synctex`.
+//! - [`document_settings`] — what the document's settings say, for the toolbar.
 //! - [`bibliography`] — the `.bib` index: files, entries, citations, rebuilt from disk on change.
 //! - [`preferences`] — what the person chose for the app on this computer.
 //! - [`recents`]  — the documents used last, in the app's own config folder.
@@ -29,6 +30,7 @@ pub mod comments;
 pub mod compile;
 pub mod consent;
 pub mod crash;
+pub mod document_settings;
 pub mod finished_pdf;
 pub mod first_paint;
 pub mod fragile_command;
@@ -197,6 +199,7 @@ pub fn run() {
             commands::lsp_request,
             commands::lsp_notify,
             commands::lsp_respond,
+            document_settings::document_settings,
             commands::bibliography_index,
             commands::bibliography_health,
             commands::identify_paste,

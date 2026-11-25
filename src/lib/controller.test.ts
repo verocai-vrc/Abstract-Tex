@@ -53,6 +53,8 @@ const calls = {
   openingsStopped: 0,
   parentsPicked: 0,
   reads: [] as string[],
+  /** How often the document's settings were asked for (S18.6). */
+  settingsReads: 0,
   /** Every `textDocument/*` message the controller sent the language server. */
   lsp: [] as Array<{ method: string; params: any }>,
   lspStarts: 0,
@@ -232,6 +234,8 @@ const comparisons = {
 let comparisonLog: string | Error = '';
 let lspHandler: (event: LspEvent) => void = () => {};
 
+/** The main file as Rust sees it when the folder is read again. */
+let rootOnDisk: string | null = 'main.tex';
 const project: ProjectInfo = {
   rootDir: '/proj',
   title: 'proj',
@@ -280,7 +284,11 @@ vi.mock('./ipc', () => ({
       calls.shellEscapeQuestions++;
       return shellEscapeAnswer;
     },
-    refreshTree: async () => project,
+    refreshTree: async () => ({ ...project, rootFile: rootOnDisk }),
+    documentSettings: async () => {
+      calls.settingsReads++;
+      return { class: null, usesChapters: false, files: ['main.tex'] };
+    },
     readFile: async (path: string) => {
       calls.reads.push(path);
       if (readGate?.path === path) await readGate.until; // a test holds one file's read open
@@ -5622,6 +5630,42 @@ describe('the title of the open document (S17.3)', () => {
     late.resolve('The old one');
     await vi.advanceTimersByTimeAsync(0);
     expect(app.project?.title).toBe('proj');
+  });
+});
+
+describe('the document’s settings (S18.6)', () => {
+  it('are asked for when it is opened, and when one of its files is saved or changes on disk', async () => {
+    calls.settingsReads = 0;
+    await openFolder('/proj');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls.settingsReads).toBe(1);
+    type('\\usepackage{x}');
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(calls.settingsReads).toBe(2);
+    disk.set('main.tex', 'other');
+    await fileChanged('main.tex');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(calls.settingsReads).toBe(3);
+    disk.set('notes.txt', '');
+    await fileChanged('notes.txt');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(calls.settingsReads).toBe(3);
+  });
+
+  it('are asked for when the folder, read again, has another main file', async () => {
+    calls.settingsReads = 0;
+    rootOnDisk = 'thesis.tex';
+    await fileChanged('notes.txt');
+    await vi.advanceTimersByTimeAsync(1000);
+    rootOnDisk = 'main.tex';
+    expect(calls.settingsReads).toBe(1);
+  });
+
+  it('are asked for when another file becomes the main one', async () => {
+    calls.settingsReads = 0;
+    await setRootFile('main.tex');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls.settingsReads).toBe(1);
   });
 });
 
