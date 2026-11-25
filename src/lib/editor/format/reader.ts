@@ -73,8 +73,8 @@ export interface Token {
 
 const setOf = (names: string): ReadonlySet<string> => new Set(names.split(/\s+/).filter(Boolean));
 
-const VERBATIM = setOf('verbatim Verbatim lstlisting minted comment alltt filecontents');
-const DISPLAY = setOf('equation align gather multline displaymath math eqnarray flalign alignat');
+export const VERBATIM = setOf('verbatim Verbatim lstlisting minted comment alltt filecontents');
+export const DISPLAY = setOf('equation align gather multline displaymath math eqnarray flalign alignat');
 
 /** Environments whose `\begin` takes `{…}` that are names and lengths, not words. */
 const WITH_ARGUMENTS = setOf(`tabular tabularx longtable array minipage frame block alertblock exampleblock column columns

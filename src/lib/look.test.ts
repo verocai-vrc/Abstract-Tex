@@ -17,7 +17,7 @@ vi.mock('./ipc', () => ({
 
 const { app } = await import('./state.svelte');
 const { startScreen } = await import('./start.svelte');
-const { applyRememberedLook, look, resolveLook, setColours, setTextSize, setToolbar, zoomMissingFromPixelRatio } = await import('./look.svelte');
+const { applyRememberedLook, look, resolveLook, setColours, setTextSize, setToolbar, setWritingLetters, zoomMissingFromPixelRatio } = await import('./look.svelte');
 const { allCommands } = await import('./commands');
 await import('./start-controller.svelte');
 
@@ -33,7 +33,7 @@ vi.stubGlobal('matchMedia', (query: string) => ({
   addEventListener: (_kind: string, listener: () => void) => listeners.push(listener),
 }));
 
-const kept: Preferences = { place: { path: '/d', parts: ['d'] }, author: '', textSize: 100, colours: 'match', toolbar: true };
+const kept: Preferences = { place: { path: '/d', parts: ['d'] }, author: '', textSize: 100, colours: 'match', toolbar: true, writing: 'reading' };
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -45,6 +45,7 @@ beforeEach(() => {
   look.textSize = 100;
   look.colours = 'match';
   look.toolbar = true;
+  look.writing = 'reading';
   root.dataset = {};
   system.dark = system.moreContrast = false;
   startScreen.preferences = null;
@@ -77,6 +78,31 @@ describe('the toolbar (S18.5)', () => {
     answers.preferences = () => ({ ...kept, toolbar: false });
     await applyRememberedLook();
     expect(look.toolbar).toBe(false);
+  });
+});
+
+describe('the letters prose is written in (S18.9)', () => {
+  it('are for reading until someone chooses typewriter, and that is remembered', async () => {
+    expect(look.writing).toBe('reading');
+    await setWritingLetters('typewriter');
+    expect(ipcCalls).toEqual([['setPreferences', { writing: 'typewriter' }]]);
+    expect([look.writing, startScreen.preferences?.writing]).toEqual(['typewriter', 'typewriter']);
+  });
+
+  it('change at once, also when that cannot be remembered, and that is said', async () => {
+    answers.setPreferences = () => {
+      throw 'the disk is full';
+    };
+    const choosing = setWritingLetters('typewriter');
+    expect(look.writing).toBe('typewriter');
+    await choosing;
+    expect(startScreen.message?.text).toBe('the disk is full');
+  });
+
+  it('are as they were left when the window opens', async () => {
+    answers.preferences = () => ({ ...kept, writing: 'typewriter' });
+    await applyRememberedLook();
+    expect(look.writing).toBe('typewriter');
   });
 });
 

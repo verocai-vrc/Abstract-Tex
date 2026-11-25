@@ -1,6 +1,6 @@
 <script lang="ts">
   // Text and colours (S17.11): how the window looks on this computer. Every choice is made at once.
-  import { COLOURS, look, setColours, setTextSize, setToolbar, TEXT_SIZES } from '../lib/look.svelte';
+  import { COLOURS, look, setColours, setTextSize, setToolbar, setWritingLetters, TEXT_SIZES, WRITINGS } from '../lib/look.svelte';
   import { words } from '../lib/words';
 </script>
 
@@ -24,6 +24,18 @@
       <label>
         <input type="radio" name="colours" value={colours} checked={look.colours === colours} onchange={() => void setColours(colours)} />
         {words.colours[colours]}
+      </label>
+    {/each}
+  </div>
+</section>
+<section>
+  <h2 id="start-look-writing">{words.writingTitle}</h2>
+  <p class="muted" id="start-look-letters">{words.writingHint}</p>
+  <div class="choices" role="radiogroup" aria-labelledby="start-look-writing" aria-describedby="start-look-letters">
+    {#each WRITINGS as writing (writing)}
+      <label class={writing}>
+        <input type="radio" name="writing" value={writing} checked={look.writing === writing} onchange={() => void setWritingLetters(writing)} />
+        {words.writing[writing]}
       </label>
     {/each}
   </div>
@@ -58,6 +70,9 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     cursor: pointer;
+  }
+  label.typewriter {
+    font-family: var(--font-mono);
   }
   label:hover {
     background: var(--bg-selected);

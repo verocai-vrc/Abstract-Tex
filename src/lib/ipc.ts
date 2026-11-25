@@ -552,6 +552,9 @@ export type TextSize = 100 | 115 | 130 | 150 | 175 | 200;
 export type Colours = 'match' | 'light' | 'dark' | 'contrast-light' | 'contrast-dark';
 
 /** What the person chose for the app on this computer (S17.6, `abstract_tex::start::PreferencesView`). */
+/** The letters prose is written in (S18.9). */
+export type Writing = 'reading' | 'typewriter';
+
 export interface Preferences {
   /** Where new documents are kept: its address, and the names a person reads. */
   place: { path: string; parts: string[] };
@@ -559,6 +562,7 @@ export interface Preferences {
   textSize: TextSize;
   colours: Colours;
   toolbar: boolean;
+  writing: Writing;
 }
 
 /** One starter template as the New page draws it (`abstract_tex::templates::TemplateInfo`). */

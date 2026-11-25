@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { corpus } from './format/corpus';
 import { WINDOW_CHARS } from './format/reader';
-import { Styled, styledRebuilds, styleRanges } from './styled';
+import { openAbove, Styled, styledRebuilds, styleRanges } from './styled';
 
 const drawn = (text: string): string[] => styleRanges(text).map(({ from, to, class: name }) => `${name.replaceAll('cm-tex-', '')} ${from}-${to}`);
 
@@ -29,11 +29,11 @@ describe('what is drawn', () => {
     ['a \\\\ b \\LaTeX', ['markup 2-4', 'markup 7-13']],
     ['100\\% ~ --', []],
     // Not inside these.
-    ['\\begin{verbatim}\\textbf{a}\\end{verbatim}', []],
-    ['\\verb|\\textbf{a}|', []],
+    ['\\begin{verbatim}\\textbf{a}\\end{verbatim}', ['mono 0-40']],
+    ['\\verb|\\textbf{a}|', ['mono 0-17']],
     ['% \\textbf{a}', []],
-    ['$x_\\mathbf{a}$', []],
-    ['\\textbf{a $x$ % b\n c}', ['markup 0-8', 'bold 8-10', 'bold 13-14', 'bold 17-20', 'markup 20-21']],
+    ['$x_\\mathbf{a}$', ['mono 0-14']],
+    ['\\textbf{a $x$ % b\n c}', ['markup 0-8', 'bold 8-10', 'mono 10-13', 'bold 13-14', 'bold 17-20', 'markup 20-21']],
     // Half of something, as at the edge of what is in sight.
     ['\\textbf{a', ['markup 0-8', 'bold 8-9']],
     ['a}', []],
@@ -48,6 +48,77 @@ describe('what is drawn', () => {
       last = to;
     }
     expect(last).toBeLessThanOrEqual(text.length);
+  });
+});
+
+/** What the letter a, by itself, is drawn as. */
+const classesAt = (text: string, inside?: string): string[] => {
+  const at = text.search(/(?<![a-z\\])a(?![a-z{])/);
+  return styleRanges(text, inside).filter(({ from, to }) => from <= at && to > at).flatMap((range) => range.class.split(' '));
+};
+
+describe('typewriter letters, so that columns stay under each other', () => {
+  it.each([
+    '$a$',
+    '\\[a\\]',
+    '\\begin{align*}\na &= 1\n\\end{align*}',
+    '\\verb|a|',
+    '\\url{a}',
+    '\\begin{tabular}{l}\na & b\n\\end{tabular}',
+    '\\begin{tabular}{l}\n\\emph{a} & b\n\\end{tabular}',
+    '\\begin{longtable}{l}\n% a & b\n\\end{longtable}',
+    '\\begin{lstlisting}\na\n\\end{lstlisting}',
+  ])('%s', (text) => expect(classesAt(text)).toContain('cm-tex-mono'));
+
+  it.each(['a', '\\emph{a}', '% a', '\\begin{quote}\na\n\\end{quote}', '\\begin{tabular}{l}\nb\n\\end{tabular} a'])('not %s', (text) =>
+    expect(classesAt(text)).not.toContain('cm-tex-mono'),
+  );
+
+  it('a & and the spaces round it are part of the columns', () => {
+    expect(drawn('\\begin{tabular}{l}\nb  &  c\n\\end{tabular}')).toContain('mono 18-27');
+  });
+
+  it('a command in a table is as wide as any letter there', () => {
+    expect(drawn('\\begin{tabular}{l}\n\\textbf{b} & c \\\\\n\\end{tabular}')).toEqual([
+      'markup 0-15', 'mono 18-19', 'mono markup 19-27', 'mono bold 27-28', 'mono markup 28-29', 'mono 29-34', 'mono markup 34-36', 'mono 36-37', 'markup 37-50',
+    ]);
+  });
+
+  it('inside what began above, up to its end', () => {
+    expect(classesAt('a & b\n\\end{tabular}', 'tabular')).toContain('cm-tex-mono');
+    expect(classesAt('\\textbf{a}\n\\end{verbatim}', 'verbatim')).toEqual(['cm-tex-mono']);
+    expect(classesAt('\\textbf{a} & b\n\\end{tabular}', 'tabular')).toEqual(['cm-tex-mono', 'cm-tex-bold']);
+    expect(classesAt('b\n\\end{tabular}\na', 'tabular')).toEqual([]);
+    expect(classesAt('b\n\\end{verbatim}\na', 'verbatim')).toEqual([]);
+    expect(classesAt('a', 'verbatim')).toEqual(['cm-tex-mono']); // no end in what was read
+  });
+});
+
+describe('what began above what is in sight', () => {
+  const above = (lines: string[]): string | null => {
+    const doc = Text.of([...lines, '']);
+    return openAbove(doc, doc.length);
+  };
+  const filler = (n: number): string[] => Array.from({ length: n }, (_, i) => (i % 3 ? 'b & c \\\\' : ''));
+  it.each([
+    [['\\begin{tabular}{l}', ...filler(300)], 'tabular'],
+    [['\\begin{verbatim}', ...filler(300)], 'verbatim'],
+    [['\\begin{align*}', 'b'], 'align*'],
+    [['\\begin{tabular}{l}', ...filler(500)], null], // further than anyone looks
+    [['\\begin{tabular}{l}', 'b', '\\end{tabular}', 'c'], null],
+    [['\\begin{longtable}{l}', '\\begin{tabular}{l} b \\end{tabular}', 'c'], 'longtable'],
+    [['\\begin{tabular}{l} b \\end{tabular} \\begin{tabular}{l}'], 'tabular'],
+    [['\\begin{quote}', 'b'], null],
+    [['% \\begin{tabular}{l}', 'b'], null],
+    [['100\\% \\begin{tabular}{l}', 'b'], 'tabular'],
+    [[`${'x'.repeat(5000)}\\begin{tabular}{l}`], null], // a line nobody would look along on every key
+  ])('%#', (lines, name) => expect(above(lines)).toBe(name));
+
+  it('is drawn', () => {
+    const text = `\\begin{verbatim}\n${'x\n\n'.repeat(150)}\\textbf{a}`;
+    const classes: string[] = [];
+    new Styled(seen(text, text.length - 10, text.length).view).decorations.between(text.length - 10, text.length, (_a, _b, { spec }) => void classes.push(spec.class));
+    expect(classes).toEqual(['cm-tex-mono']);
   });
 });
 

@@ -8,7 +8,7 @@
 import type { Reason } from './editor/format/reader';
 import type { NamedFormat } from './format-controller.svelte';
 import type { Heading } from './editor/format/heading';
-import type { Colours, UnpackRefusal } from './ipc';
+import type { Colours, UnpackRefusal, Writing } from './ipc';
 
 export const words = {
   appName: 'Abstract',
@@ -305,6 +305,13 @@ export const words = {
     'contrast-light': 'High contrast, light',
     'contrast-dark': 'High contrast, dark',
   } satisfies Record<Colours, string>,
+
+  writingTitle: 'Letters in the text',
+  writingHint: 'Formulas and tables are always in typewriter letters. The PDF stays as it is.',
+  writing: {
+    reading: 'Reading letters',
+    typewriter: 'Typewriter letters',
+  } satisfies Record<Writing, string>,
 
   opening: (name: string) => `Opening ${name}…`,
   stop: 'Stop',

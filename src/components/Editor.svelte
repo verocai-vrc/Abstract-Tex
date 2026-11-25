@@ -16,10 +16,11 @@
     syncTexForward,
   } from '../lib/controller.svelte';
   import { live } from '../lib/live.svelte';
+  import { look } from '../lib/look.svelte';
   import { startScreen } from '../lib/start.svelte';
   import { factsMayHaveChanged, setActiveView } from '../lib/editor/active-view.svelte';
   import { format } from '../lib/format-controller.svelte';
-  import { createEditor, goToLine, setFocusMode, setTypewriterMode } from '../lib/editor/setup';
+  import { createEditor, goToLine, setFocusMode, setTypewriterMode, setWriting } from '../lib/editor/setup';
   import { applyDiagnostics, applyLspDiagnostics } from '../lib/editor/diagnostics';
   import { diagnosticsForFile } from '../lib/drawer';
   import { isCitingSource } from '../lib/paths';
@@ -95,6 +96,7 @@
       isCitingSource(path) ? toldOfWordPaste : undefined,
       { press: format, moved: factsMayHaveChanged },
       isCitingSource(path),
+      isCitingSource(path) ? untrack(() => look.writing) : 'typewriter',
     );
     view = created;
     setActiveView(created, path);
@@ -134,6 +136,10 @@
   });
   $effect(() => {
     if (view) setTypewriterMode(view, app.typewriterModeEnabled);
+  });
+  $effect(() => {
+    const path = app.activePath;
+    if (view && path) setWriting(view, isCitingSource(path) ? look.writing : 'typewriter');
   });
 
   // Gutter dots for the last build (S2.7), on the tab each diagnostic belongs to (S6.3): a

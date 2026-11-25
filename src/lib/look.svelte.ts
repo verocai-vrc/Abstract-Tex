@@ -1,9 +1,9 @@
 // How the window looks on this computer: the size of everything in it (S17.11), its colours (S17.12) and
-// whether the toolbar is shown (S18.5). All are kept in the app's preferences. The size is applied by Rust, which zooms the window without the
+// whether the toolbar is shown (S18.5), and the letters prose is written in (S18.9). All are kept in the app's preferences. The size is applied by Rust, which zooms the window without the
 // page needing a permission for it; the colours by `data-look`, which picks a palette in `app.css`.
 
 import { tell } from './controller.svelte';
-import { ipc, type Colours, type TextSize } from './ipc';
+import { ipc, type Colours, type TextSize, type Writing } from './ipc';
 import { startScreen } from './start.svelte';
 
 /** The sizes on offer, in percent (`abstract_tex::preferences::TEXT_SIZES`). */
@@ -11,6 +11,8 @@ export const TEXT_SIZES: readonly TextSize[] = [100, 115, 130, 150, 175, 200];
 
 /** The choices, in the order they are offered. */
 export const COLOURS: readonly Colours[] = ['match', 'light', 'dark', 'contrast-light', 'contrast-dark'];
+
+export const WRITINGS: readonly Writing[] = ['reading', 'typewriter'];
 
 /** A palette in `app.css`. */
 export type Palette = Exclude<Colours, 'match'>;
@@ -20,6 +22,7 @@ class Look {
   textSize = $state<TextSize>(100);
   colours = $state<Colours>('match');
   toolbar = $state(true);
+  writing = $state<Writing>('reading');
 }
 
 export const look = new Look();
@@ -79,6 +82,13 @@ export function setToolbar(shown: boolean): Promise<void> {
   return changing;
 }
 
+/** Write prose in these letters from now on, and remember them. */
+export function setWritingLetters(writing: Writing): Promise<void> {
+  look.writing = writing;
+  changing = changing.then(() => remember({ writing }));
+  return changing;
+}
+
 /** What is being changed now. The next change waits for it: two that overlap could end the wrong way
  * round, with one size remembered and the other on screen. */
 let changing: Promise<void> = Promise.resolve();
@@ -109,6 +119,7 @@ export async function applyRememberedLook(limitMs = 1000): Promise<void> {
     startScreen.preferences = preferences;
     look.colours = preferences.colours;
     look.toolbar = preferences.toolbar;
+    look.writing = preferences.writing;
     paint();
     await apply(preferences.textSize);
   })().catch(() => {}); // the usual look, then

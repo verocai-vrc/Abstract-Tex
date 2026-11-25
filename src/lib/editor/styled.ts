@@ -7,7 +7,7 @@
 
 import { RangeSetBuilder, type EditorState, Prec, type Extension, type Text } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import { INLINE, tree, WINDOW_CHARS, type Inline, type Node } from './format/reader';
+import { DISPLAY, INLINE, tree, VERBATIM, WINDOW_CHARS, type Inline, type Node } from './format/reader';
 
 export interface StyleRange {
   from: number;
@@ -38,8 +38,13 @@ const DRAWN: ReadonlyMap<string, string> = new Map([
   ['subparagraph', 'h4'],
 ]);
 
-/** In order, and no character twice. */
-export function styleRanges(text: string): StyleRange[] {
+/** Environments whose columns stand under each other in the text. */
+const TABLES: ReadonlySet<string> = new Set(['tabular', 'tabularx', 'tabulary', 'longtable', 'supertabular', 'array', 'tabbing']);
+
+const plain = (name: string): string => name.replace(/\*$/, '');
+
+/** In order, and no character twice. `inside` is the environment the text begins in, when that matters. */
+export function styleRanges(text: string, inside: string | null = null): StyleRange[] {
   const out: StyleRange[] = [];
   const add = (from: number, to: number, names: readonly string[]): void => {
     if (from >= to || names.length === 0) return;
@@ -48,17 +53,30 @@ export function styleRanges(text: string): StyleRange[] {
     if (last && last.to === from && last.class === name) last.to = to;
     else out.push({ from, to, class: name });
   };
-  const markup = (from: number, to: number): void => add(from, to, ['markup']);
   /** `\begin{itemize}`, without what it is given. */
   const begins = (n: Node): number => n.from + /^\\(?:begin|end)\{[^}]*\}/.exec(text.slice(n.from, n.from + 90))![0].length;
 
   const walk = (nodes: readonly Node[], names: readonly string[]): void => {
+    const inTable = names[0] === 'mono';
+    const markup = (from: number, to: number): void => add(from, to, inTable ? ['mono', 'markup'] : ['markup']);
     for (const n of nodes) {
       switch (n.type) {
         case 'text':
         case 'space':
         case 'char':
           add(n.from, n.to, names);
+          break;
+        case 'math':
+        case 'display':
+        case 'verb':
+        case 'verbatim':
+        case 'atom':
+          add(n.from, n.to, ['mono']);
+          break;
+        case 'amp':
+        case 'comment':
+        case 'blank':
+          if (inTable) add(n.from, n.to, ['mono']);
           break;
         case 'break':
           markup(n.from, n.to);
@@ -71,7 +89,7 @@ export function styleRanges(text: string): StyleRange[] {
           break;
         case 'env':
           markup(n.from, begins(n));
-          walk(n.parts[0]!.nodes, names);
+          walk(n.parts[0]!.nodes, TABLES.has(n.name!) ? ['mono'] : names);
           markup(n.parts[0]!.to, n.to);
           break;
         case 'script':
@@ -92,8 +110,37 @@ export function styleRanges(text: string): StyleRange[] {
       }
     }
   };
-  walk(tree(text), []);
+  if (inside === null) walk(tree(text), []);
+  else {
+    const end = text.indexOf(`\\end{${inside}}`);
+    const stop = end < 0 ? text.length : end;
+    if (TABLES.has(plain(inside))) walk(tree(text.slice(0, stop)), ['mono']);
+    else add(0, stop, ['mono']);
+    for (const { from, to, class: name } of styleRanges(text.slice(stop))) out.push({ from: from + stop, to: to + stop, class: name });
+  }
   return out;
+}
+
+const LINES_LOOKED_UP = 400;
+const LONG_LINE = 2000;
+
+/** The table, the formula or the verbatim text that `at` is inside of, and that began on a line above. */
+export function openAbove(doc: Text, at: number): string | null {
+  const ended = new Map<string, number>();
+  const last = doc.lineAt(at).number - 1;
+  for (let number = last; number > 0 && number > last - LINES_LOOKED_UP; number--) {
+    const { text } = doc.line(number);
+    if (text.length > LONG_LINE || !text.includes('\\')) continue;
+    const found = [...text.replace(/(^|[^\\])%.*/, '$1').matchAll(/\\(begin|end)\{([A-Za-z]+\*?)\}/g)].reverse();
+    for (const [, which, name] of found) {
+      if (!TABLES.has(plain(name!)) && !VERBATIM.has(plain(name!)) && !DISPLAY.has(plain(name!))) continue;
+      const count = ended.get(name!) ?? 0;
+      if (which === 'end') ended.set(name!, count + 1);
+      else if (count > 0) ended.set(name!, count - 1);
+      else return name!;
+    }
+  }
+  return null;
 }
 
 const LINES_ABOVE = 60;
@@ -145,7 +192,7 @@ function build({ state, visibleRanges }: Seen): DecorationSet {
   for (const { from, to } of visibleRanges) {
     const start = Math.max(done, readFrom(state.doc, from));
     done = Math.min(to, start + WINDOW_CHARS);
-    for (const range of styleRanges(state.doc.sliceString(start, done))) {
+    for (const range of styleRanges(state.doc.sliceString(start, done), openAbove(state.doc, start))) {
       builder.add(range.from + start, range.to + start, markOf(range.class));
     }
   }
@@ -153,7 +200,8 @@ function build({ state, visibleRanges }: Seen): DecorationSet {
 }
 
 const theme = EditorView.baseTheme({
-  '.cm-tex-markup': { color: 'var(--markup)', fontFamily: 'var(--font-mono)', fontSize: '0.85em', fontWeight: 'normal', fontStyle: 'normal' },
+  '.cm-tex-markup': { color: 'var(--markup)', fontFamily: 'var(--font-mono)', fontWeight: 'normal', fontStyle: 'normal' },
+  '.cm-tex-markup:not(.cm-tex-mono)': { fontSize: '0.85em' },
   '.cm-tex-bold': { fontWeight: 'bold' },
   '.cm-tex-italic': { fontStyle: 'italic' },
   '.cm-tex-underline': { textDecoration: 'underline' },
@@ -174,3 +222,11 @@ const theme = EditorView.baseTheme({
 export function styled(): Extension {
   return [Prec.highest(ViewPlugin.fromClass(Styled, { decorations: (plugin) => plugin.decorations })), theme];
 }
+
+/** Prose as in a book (S18.9). What has columns, or is read letter by letter, is marked `mono` above. */
+export const readingLetters: Extension = EditorView.theme({
+  '&': { fontSize: '16px' },
+  '.cm-scroller': { fontFamily: 'var(--font-ui)' },
+  '.cm-gutters': { fontSize: '14px', fontVariantNumeric: 'tabular-nums' },
+  '.cm-tex-mono': { fontSize: '0.9em' },
+});

@@ -34,7 +34,8 @@ import { definitionClickHandler, definitionKeymap, type DefinitionRequester } fr
 import { diagnosticGutter } from './diagnostics';
 import { focusModeExtension } from './focus';
 import { formatKeymap, type FormatRequests } from './format/run';
-import { styled } from './styled';
+import { readingLetters, styled } from './styled';
+import type { Writing } from '../ipc';
 import { lspHoverSource, type HoverRequester } from './hover';
 import { mathPreview } from './math-preview';
 import { selectionReporter } from './selection';
@@ -51,6 +52,7 @@ import { wordPasteHandler } from './word-paste';
 // identity, which is what lets `setFocusMode`/`setTypewriterMode` below address any of them.
 const focusModeCompartment = new Compartment();
 const typewriterModeCompartment = new Compartment();
+const writingCompartment = new Compartment();
 
 // Colours come from the CSS custom properties in app.css so light and dark both work.
 const latexHighlight = HighlightStyle.define([
@@ -170,6 +172,7 @@ export function createEditor(
   format?: FormatRequests,
   // S18.8: bold drawn bold, where prose is written.
   styledSource = false,
+  writing: Writing = 'typewriter',
 ): EditorView {
   const state = EditorState.create({
     // y-codemirror requires the initial CodeMirror document to equal the Y.Text content.
@@ -203,6 +206,7 @@ export function createEditor(
       StreamLanguage.define(stex),
       syntaxHighlighting(latexHighlight),
       ...(styledSource ? [styled()] : []),
+      writingCompartment.of(writing === 'reading' ? readingLetters : []),
       // `override` replaces CodeMirror's built-in word-scanning source entirely rather than
       // running alongside it — once a language server can answer, its answers are what a LaTeX
       // author wants (real environment and command names), not words already in the buffer. With
@@ -258,6 +262,11 @@ export function setFocusMode(view: EditorView, enabled: boolean): void {
  * as `setFocusMode`. */
 export function setTypewriterMode(view: EditorView, enabled: boolean): void {
   view.dispatch({ effects: typewriterModeCompartment.reconfigure(typewriterModeExtension(enabled)) });
+}
+
+/** Prose in reading letters or in typewriter ones (S18.9), not to be confused with typewriter mode. */
+export function setWriting(view: EditorView, writing: Writing): void {
+  view.dispatch({ effects: writingCompartment.reconfigure(writing === 'reading' ? readingLetters : []) });
 }
 
 /** Move the cursor to a 1-based line, centre it, and focus the editor. */

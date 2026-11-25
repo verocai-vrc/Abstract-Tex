@@ -26,7 +26,7 @@ use crate::commands::{to_message, CommandResult, OPENING_STOPPED};
 use crate::consent::ShellEscapeConsent;
 use crate::opening::Opening;
 use crate::pictures::Pictures;
-use crate::preferences::{default_place, Colours, Preferences, PreferencesFile, TEXT_SIZES};
+use crate::preferences::{default_place, Colours, Preferences, PreferencesFile, Writing, TEXT_SIZES};
 use crate::project::{detect_root, is_a_document, one_spelling};
 use crate::recents::{self, RecentDocument, RecentDocuments};
 use crate::AppState;
@@ -374,6 +374,7 @@ pub struct PreferencesView {
     text_size: u16,
     colours: Colours,
     toolbar: bool,
+    writing: Writing,
 }
 
 /// Only what is to change; the rest is left out.
@@ -385,6 +386,7 @@ pub struct PreferencesChange {
     text_size: Option<u16>,
     colours: Option<Colours>,
     toolbar: Option<bool>,
+    writing: Option<Writing>,
 }
 
 impl PreferencesChange {
@@ -416,6 +418,9 @@ impl PreferencesChange {
                 }
                 if let Some(toolbar) = self.toolbar {
                     kept.toolbar = toolbar;
+                }
+                if let Some(writing) = self.writing {
+                    kept.writing = writing;
                 }
             })
             .map_err(to_message)
@@ -456,6 +461,7 @@ fn view<R: Runtime>(app: &AppHandle<R>, preferences: Preferences) -> Preferences
         text_size: preferences.text_size,
         colours: preferences.colours,
         toolbar: preferences.toolbar,
+        writing: preferences.writing,
     }
 }
 
@@ -1033,6 +1039,8 @@ mod tests {
         let kept = change(r#"{"colours": "contrast-light"}"#).unwrap();
         assert_eq!((kept.text_size, kept.colours), (150, Colours::ContrastLight));
         assert!(!change(r#"{"toolbar": false}"#).unwrap().toolbar);
+        let kept = change(r#"{"writing": "typewriter"}"#).unwrap();
+        assert_eq!((kept.writing, kept.toolbar), (Writing::Typewriter, false));
     }
 
     #[test]
