@@ -190,6 +190,9 @@
       <div class="bar notice" role="status">
         <span>{app.notice}</span>
         <span class="spacer"></span>
+        {#if app.noticeAction}
+          <button onclick={app.noticeAction.run}>{app.noticeAction.label}</button>
+        {/if}
         <button class="ghost" aria-label="Dismiss" onclick={() => (app.notice = null)}>×</button>
       </div>
     {/if}

@@ -120,7 +120,7 @@ describe('bold', () => {
 
 describe('the others', () => {
   it('underline keeps a footnote outside', () =>
-    expect(press('underline', 'a «w\\footnote{n} b» c')).toBe('a «\\underline{w}\\footnote{n} \\underline{b}» c'));
+    expect(press('underline', 'a «w\\footnote{n} b» c')).toBe('a «\\uline{w}\\footnote{n} \\uline{b}» c'));
 
   it('takes off either way of writing it, and puts back the rest as it was written', () => {
     expect(press('italic', '\\textit{one «two» three}')).toBe('\\textit{one} «two» \\textit{three}');

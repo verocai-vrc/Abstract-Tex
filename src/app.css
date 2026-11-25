@@ -823,6 +823,9 @@ kbd {
   font-size: 12px;
   border-bottom: 1px solid var(--border);
 }
+.bar button {
+  flex: none;
+}
 .bar.conflict {
   background: var(--error-bg);
   border-left: 3px solid var(--error);

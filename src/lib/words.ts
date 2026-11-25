@@ -61,6 +61,13 @@ export const words = {
       slide: 'New slide',
     } satisfies Record<Heading, string> as Record<Heading, string>,
     numberedHeading: (level: number, name: string) => `Heading ${level} (${name})`,
+    /** A press needed a line among the document's settings. */
+    added: (line: string) => `This needed one more line among the document’s settings, and it has been added: ${line}`,
+    showLine: 'Show it',
+    noPlace: (line: string) =>
+      `This needs the line ${line} among the document’s settings, and no place was found for it. Nothing was changed.`,
+    notAdded: (line: string) =>
+      `This needs one more line among the document’s settings, and it could not be added. Write it above \\begin{document}: ${line}`,
     /** Why a press did nothing, or why its button is grey. */
     reasons: {
       noDocument: 'Open a document first.',

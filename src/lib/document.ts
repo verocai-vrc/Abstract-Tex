@@ -24,6 +24,8 @@ export { lineEndingOf, type LineEnding };
 /** Transaction origins that are *not* the author typing. */
 export const ORIGIN_LOAD = 'abstract-tex:load';
 export const ORIGIN_EXTERNAL = 'abstract-tex:external';
+/** An edit of the author's that is in no undo history: a line added to the settings later than its press. */
+export const ORIGIN_UNTRACKED = 'abstract-tex:untracked';
 
 /** How long the keyboard must be idle before we write to disk (DESIGN.md §3). */
 export const SAVE_DELAY_MS = 700;
@@ -45,6 +47,17 @@ export interface DocumentBackend {
  * Rust has swapped the project a write would land in the new one. Two reasons can hold at once, and
  * the end of one must not let go of the other. */
 export type HoldReason = 'disk' | 'opening';
+
+/** A line to add to a file, or lines to put in the place of others. `text` and `expected` may be several. */
+export interface LineEdit {
+  file: string;
+  /** 1-based: where `expected` begins. */
+  line: number;
+  /** What must still stand there. */
+  expected: string;
+  text: string;
+  how: 'after' | 'before' | 'replace';
+}
 
 /** The outcome of the decision table below. */
 export type ExternalChange = 'ignore' | 'apply' | 'conflict' | 'vanished';
@@ -161,6 +174,11 @@ export class OpenDocument {
 
   text(): string {
     return this.ytext.toString();
+  }
+
+  /** The text we believe is on disk, or `null` if none of it is. */
+  get savedText(): string | null {
+    return this.lastSavedText;
   }
 
   /**
@@ -424,6 +442,28 @@ export class OpenDocument {
       this.ytext.insert(from, insert);
     });
     this.undo.stopCapturing();
+    return true;
+  }
+
+  /**
+   * Add a line, or put lines in the place of others, if what stands there is still what was read: an
+   * edit to text that has moved on is an edit to the wrong text. The undo history is not cut, so that
+   * it can be one step with the edit just before it; or it has no part in it (`tracked` false).
+   */
+  applyLine({ file, line, expected, text, how }: LineEdit, tracked = true): boolean {
+    if (file !== this.path) return false;
+    const lines = this.text().split('\n');
+    const wanted = expected.split('\n');
+    if (wanted.some((each, i) => lines[line - 1 + i] !== each)) return false;
+    const from = lines.slice(0, line - 1).reduce((length, each) => length + each.length + 1, 0);
+    this.ydoc.transact(() => {
+      if (how === 'before') this.ytext.insert(from, `${text}\n`);
+      else if (how === 'after') this.ytext.insert(from + expected.length, `\n${text}`);
+      else {
+        this.ytext.delete(from, expected.length);
+        this.ytext.insert(from, text);
+      }
+    }, tracked ? null : ORIGIN_UNTRACKED);
     return true;
   }
 

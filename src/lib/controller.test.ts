@@ -754,7 +754,10 @@ const {
   lspDocumentSymbols,
   lspGoToDefinition,
   lspHover,
+  openBehind,
+  openDocument,
   openFile,
+  saveOpenFiles,
   pasteCite,
   toldOfWordPaste,
   openFolder,
@@ -844,6 +847,7 @@ const {
   saveComment,
   acceptCommitOffer,
   jumpToFinding,
+  tell,
 } = await import('./controller.svelte');
 const { snapshots } = await import('./snapshots.svelte');
 const { assistant, reviewFrom } = await import('./assistant.svelte');
@@ -2439,6 +2443,23 @@ describe('the Document map (S4.2)', () => {
     // The server's answer describes line 1 too (0-based 0 -> 1-based 1), so it wins there —
     // the scanned 'Local' section is dropped rather than shown twice.
     expect(app.outline).toEqual([{ kind: 'section', title: 'Server Intro', line: 1, level: 0 }]);
+  });
+
+  it('tells the server what is not saved yet before it asks: the two would not agree on the lines', async () => {
+    type('\n\n\\section{Intro}');
+    calls.lsp = [];
+    const request = vi.spyOn(ipc, 'lspRequest');
+    let heard = 0;
+    request.mockImplementationOnce(async () => void (heard = calls.lsp.length));
+    await refreshOutline();
+    request.mockRestore();
+    expect(heard).toBe(1);
+    expect(calls.lsp[0]!.params.contentChanges[0].text).toBe('hello\n\n\\section{Intro}');
+    await app.activeDoc!.save();
+    await vi.advanceTimersByTimeAsync(0);
+    calls.lsp = [];
+    await refreshOutline();
+    expect(calls.lsp).toEqual([]);
   });
 
   it('scans without the server when it is not ready', async () => {
@@ -6121,4 +6142,48 @@ describe('jumping from a bibliography finding in a file with CRLF line endings (
     expect(app.activePath).toBe('refs.bib');
     expect(app.jumpRequest?.line).toBe(13);
   });
+});
+
+describe('files opened behind', () => {
+  it('leave the tab in front, and are the file’s one document', async () => {
+    disk.set('set.tex', 'x');
+    const [doc, again] = await Promise.all([openBehind('set.tex'), openBehind('set.tex')]);
+    expect(doc!.text()).toBe('x');
+    expect(again).toBe(doc);
+    expect(await openBehind('set.tex')).toBe(doc);
+    expect(openDocument('set.tex')).toBe(doc);
+    expect(app.openTabs).toEqual(['main.tex', 'set.tex']);
+    expect(app.activePath).toBe('main.tex');
+    await openFile('set.tex');
+    expect(app.activePath).toBe('set.tex');
+    expect(await openBehind('gone.tex')).toBeNull();
+    expect(app.notice).toContain('gone.tex');
+  });
+
+  it('are brought forward by a click while they are still being read', async () => {
+    disk.set('set.tex', 'x');
+    const behind = openBehind('set.tex');
+    const front = openFile('set.tex');
+    await Promise.all([behind, front]);
+    expect(app.activePath).toBe('set.tex');
+  });
+});
+
+it('saves the open files, but not one that someone deleted', async () => {
+  disk.set('set.tex', 'x');
+  await openBehind('set.tex');
+  type('!');
+  disk.delete('set.tex');
+  await fileChanged('set.tex');
+  await saveOpenFiles();
+  expect(disk.get('main.tex')).toBe('hello!');
+  expect(disk.has('set.tex')).toBe(false);
+});
+
+it('tells with what can be done about it', () => {
+  const action = { label: 'Show it', run: () => {} };
+  tell('Something', action);
+  expect([app.notice, app.noticeAction]).toEqual(['Something', action]);
+  tell('Something else');
+  expect(app.noticeAction).toBeNull();
 });

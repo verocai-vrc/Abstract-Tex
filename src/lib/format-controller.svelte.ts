@@ -4,17 +4,19 @@
 // the undo history and the notice. It imports `controller`, never the reverse.
 
 import { registerCommand } from './commands';
-import { showPane } from './controller.svelte';
+import { jumpToLine, openBehind, openDocument, openFile, saveOpenFiles, showPane, tell } from './controller.svelte';
+import type { LineEdit, OpenDocument } from './document';
 import { activeEditor } from './editor/active-view.svelte';
 import { headingChoices, headingFamily, newSlide, setHeading, toggleNumber, type Family, type Heading } from './editor/format/heading';
 import { clearFormatting, toggleInline } from './editor/format/inline';
 import { toggleList, toggleQuotation } from './editor/format/list';
 import { NO_FACTS, type Inline } from './editor/format/reader';
-import { pressIn, type Press } from './editor/format/run';
+import { pressIn, writtenBy, type Press } from './editor/format/run';
 import { whyGrey, type Where } from './format-bar';
+import type { Settings } from './ipc';
 import { look, setToolbar } from './look.svelte';
 import { isCitingSource } from './paths';
-import { documentSettings } from './settings.svelte';
+import { documentSettings, readSettings, settingsAreKnown } from './settings.svelte';
 import { app } from './state.svelte';
 import { words } from './words';
 
@@ -67,6 +69,18 @@ const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo'>, Press> = {
   quotation: toggleQuotation,
 };
 
+/** A package that a press needs, for a command it may write. */
+export interface Need {
+  package: string;
+  /** What loads it. */
+  line: string;
+  command: string;
+}
+
+const ULEM: Need = { package: 'ulem', line: '\\usepackage[normalem]{ulem}', command: '\\uline' };
+
+const NEEDS: Partial<Record<FormatId, readonly Need[]>> = { underline: [ULEM] };
+
 /** The keys, as the palette and a tooltip show them. */
 export const FORMAT_KEYS: Partial<Record<FormatId, string>> = {
   undo: 'Ctrl Z',
@@ -92,10 +106,121 @@ export function format(id: FormatId): void {
   }
   if (!isCitingSource(path)) return;
   // Not by the facts, which may be 100 ms old: the press looks at the text itself.
-  const reason = whyGrey(id, { ...where(), facts: NO_FACTS }) ?? pressIn(view, app.activeDoc.undo, PRESSES[id]);
+  const reason = whyGrey(id, { ...where(), facts: NO_FACTS });
+  if (reason) app.notice = words.format.reasons[reason];
+  else pressNeeding(NEEDS[id] ?? [], PRESSES[id]);
+  view.focus();
+}
+
+/**
+ * A press on the live view that may need lines among the document's settings. The text changes at once.
+ * The lines go in with it where the settings are known and their files are open; or else they are added in
+ * a moment, behind what is typed meanwhile.
+ */
+export function pressNeeding(needs: readonly Need[], press: Press): void {
+  const { view } = activeEditor;
+  const doc = app.activeDoc;
+  if (!view || !doc) return;
+  const written = needs.length > 0 ? writtenBy(view.state, press) : '';
+  const needed = needs.filter((need) => written.includes(need.command));
+  const settings = documentSettings.current;
+  const isKnown = settingsAreKnown() && (settings === null || areAsSaved(settings));
+  const edits = isKnown ? linesFor(settings, needed) : [];
+  if (edits === null) {
+    tell(words.format.noPlace(linesOf(needed)));
+    return;
+  }
+  const docs = edits.map((edit) => openDocument(edit.file));
+  const isNow = isKnown && docs.every((each) => each !== undefined);
+  let isAdded = false;
+  const reason = pressIn(view, doc.undo, press, () => {
+    // In the file in front it is one step with the press. Elsewhere it is in no history: Ctrl Z there
+    // would take it back with nothing to say why the press in front no longer prints.
+    isAdded = isNow && edits.every((edit, i) => docs[i]!.applyLine(edit, docs[i] === doc));
+  });
   if (reason) app.notice = words.format.reasons[reason];
   else if (app.notice && REASONS.has(app.notice)) app.notice = null;
-  view.focus();
+  if (reason || needed.length === 0) return;
+  if (!isAdded) void addSoon(needed);
+  else if (edits.length > 0) tellAdded(edits);
+}
+
+const linesOf = (needs: readonly Need[]): string => needs.map((need) => need.line).join(' ');
+
+/** Whether the settings' files that are open say what they said on the disk, up to `\begin{document}`. */
+function areAsSaved(settings: Settings): boolean {
+  return settings.files.every((file) => {
+    const doc = openDocument(file);
+    return !doc || (doc.savedText !== null && settingsPart(doc.text()) === settingsPart(doc.savedText));
+  });
+}
+
+function settingsPart(text: string): string {
+  const begin = /^[^%\n]*\\begin\{document\}.*$/m.exec(text);
+  return begin ? text.slice(0, begin.index + begin[0].length) : text;
+}
+
+/** The lines that are not there yet, each place once and from the last up; `null` if one has no place. */
+function linesFor(settings: Settings | null, needs: readonly Need[]): LineEdit[] | null {
+  const edits: LineEdit[] = [];
+  for (const need of needs) {
+    if (settings?.loaded.includes(need.package)) continue;
+    const at = need.package === 'hyperref' ? settings?.addHyperrefAt : settings?.addAt;
+    if (!at) return null;
+    const { file, line, text } = at.place;
+    const same = edits.find((edit) => edit.file === file && edit.line === line && edit.how === at.side);
+    if (same) same.text += `\n${need.line}`;
+    else edits.push({ file, line, expected: text, text: need.line, how: at.side });
+  }
+  return edits.sort((a, b) => b.line - a.line);
+}
+
+/** Saves, asks, and adds; once more if something changed in between, such as another press that added it. */
+async function addSoon(needs: readonly Need[]): Promise<void> {
+  const folder = app.project?.rootDir;
+  const hasLeft = (): boolean => app.project?.rootDir !== folder;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await saveOpenFiles();
+    const settings = await readSettings();
+    if (hasLeft()) return;
+    const edits = linesFor(settings ?? null, needs);
+    if (edits === null) break;
+    if (edits.length === 0) return;
+    const docs: OpenDocument[] = [];
+    for (const edit of edits) {
+      const doc = await openBehind(edit.file);
+      if (doc) docs.push(doc);
+    }
+    if (hasLeft()) return;
+    if (docs.length < edits.length) break;
+    if (settings && !areAsSaved(settings)) continue;
+    // In no history: Ctrl Z after it takes back what was typed, and the line stays, as it would in a file
+    // behind. Taken back alone, it would leave the press with what it needs missing.
+    const isAdded = edits.every((edit, i) => docs[i]!.applyLine(edit, false));
+    if (isAdded) return tellAdded(edits);
+  }
+  tell(words.format.notAdded(linesOf(needs)));
+}
+
+function tellAdded(edits: readonly LineEdit[]): void {
+  const { file, text } = edits[0]!;
+  const first = text.split('\n')[0]!;
+  const show = async (): Promise<void> => {
+    await openFile(file);
+    const line = openDocument(file)?.text().split('\n').indexOf(first) ?? -1;
+    if (line >= 0) jumpToLine(line + 1);
+  };
+  const lines = edits.map((edit) => edit.text.replaceAll('\n', ' ')).join(' ');
+  const sentence = words.format.added(lines);
+  tell(sentence, { label: words.format.showLine, run: () => void show() });
+  // Ctrl Z may take the line back, and then it is not there.
+  const doc = openDocument(file);
+  const undone = (): void => {
+    if (doc?.text().split('\n').includes(first)) return;
+    doc?.undo.off('stack-item-popped', undone);
+    if (app.notice === sentence) app.notice = null;
+  };
+  doc?.undo.on('stack-item-popped', undone);
 }
 
 export function family(): Family {

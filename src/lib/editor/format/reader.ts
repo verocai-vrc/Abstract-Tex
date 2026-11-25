@@ -302,7 +302,7 @@ interface InlineCommand {
 export const INLINE: Record<Inline, InlineCommand> = {
   bold: { write: 'textbf', reads: ['textbf'], inFormula: 'mathbf' },
   italic: { write: 'emph', reads: ['emph', 'textit', 'textsl'] },
-  underline: { write: 'underline', reads: ['uline', 'underline'], inFormula: 'underline', noNote: true },
+  underline: { write: 'uline', reads: ['uline', 'underline'], inFormula: 'underline', noNote: true },
   strike: { write: 'sout', reads: ['sout'], noNote: true },
   smallCaps: { write: 'textsc', reads: ['textsc'] },
   typewriter: { write: 'texttt', reads: ['texttt'] },

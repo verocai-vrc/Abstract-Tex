@@ -1,14 +1,42 @@
 // The presses, from a button, a key or the palette to the live view.
 
-import { EditorState } from '@codemirror/state';
+import { EditorState, type TransactionSpec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
+import type * as Y from 'yjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { OpenDocument, ORIGIN_EXTERNAL } from './document';
+import type { AddAt, ProjectInfo, Settings } from './ipc';
 
 const panes: string[] = [];
-vi.mock('./controller.svelte', () => ({ showPane: (pane: string) => void panes.push(pane), tell: () => {} }));
+/** The tabs that are open, and what is on the disk for those that are not. */
+const tabs = new Map<string, OpenDocument>();
+const disk = new Map<string, string>();
+const shown: string[] = [];
+vi.mock('./controller.svelte', () => ({
+  showPane: (pane: string) => void panes.push(pane),
+  tell: (sentence: string, action: typeof app.noticeAction = null) => {
+    app.notice = sentence;
+    app.noticeAction = action;
+  },
+  openDocument: (path: string) => tabs.get(path),
+  openBehind: async (path: string) => {
+    if (!tabs.has(path) && disk.has(path)) tabs.set(path, document(path, disk.get(path)!));
+    return tabs.get(path) ?? null;
+  },
+  saveOpenFiles: async () => {
+    for (const doc of tabs.values()) await doc.saveOrSay();
+  },
+  openFile: async (path: string) => void (shown.push(path), (app.activePath = path)),
+  jumpToLine: (line: number) => void shown.push(String(line)),
+}));
+/** Each question to Rust, waiting for its answer; `null` is a folder with no main file. */
+let asked: Array<(answer: Settings | null) => void> = [];
 const remembered: unknown[] = [];
 vi.mock('./ipc', () => ({
-  ipc: { setPreferences: (change: unknown) => Promise.resolve(remembered.push(change) && change) },
+  ipc: {
+    setPreferences: (change: unknown) => Promise.resolve(remembered.push(change) && change),
+    documentSettings: () => new Promise<Settings | null>((resolve) => void asked.push(resolve)),
+  },
 }));
 
 const { app } = await import('./state.svelte');
@@ -16,8 +44,8 @@ const { activeEditor } = await import('./editor/active-view.svelte');
 const { allCommands, paletteCommands } = await import('./commands');
 const { words } = await import('./words');
 const { look } = await import('./look.svelte');
-const { documentSettings } = await import('./settings.svelte');
-const { format, goToToolbar, toggleToolbar } = await import('./format-controller.svelte');
+const { documentSettings, forgetSettings, readSettings, settingsMayHaveChanged } = await import('./settings.svelte');
+const { format, goToToolbar, pressNeeding, toggleToolbar } = await import('./format-controller.svelte');
 
 const calls: string[] = [];
 
@@ -100,6 +128,371 @@ describe('format', () => {
   });
 });
 
+/** What is written to the disk, as the file has it. */
+function document(path: string, text: string): OpenDocument {
+  const backend = {
+    writeFile: async (file: string, contents: string) => void disk.set(file, contents),
+    diffOps: async () => [],
+    afterSave: (file: string) => settingsMayHaveChanged(file),
+  };
+  return new OpenDocument(path, text, backend, 1e9);
+}
+
+/** A file in a tab, in front, with a view that is bound to it as the editor's is. */
+function inFront(path: string, text: string, word: string) {
+  const doc = document(path, text);
+  tabs.set(path, doc);
+  const at = doc.text().indexOf(word) + 1;
+  let isOwn = false;
+  const view = {
+    state: EditorState.create({ doc: doc.text(), selection: { anchor: at } }),
+    dispatch(spec: TransactionSpec) {
+      const transaction = view.state.update(spec);
+      view.state = transaction.state;
+      isOwn = true;
+      doc.ydoc.transact(() => {
+        let shift = 0;
+        transaction.changes.iterChanges((from, to, _a, _b, insert) => {
+          doc.ytext.delete(from + shift, to - from);
+          doc.ytext.insert(from + shift, insert.toString());
+          shift += insert.length - (to - from);
+        });
+      });
+      isOwn = false;
+    },
+    focus: () => {},
+  };
+  doc.ytext.observe((event: Y.YTextEvent) => {
+    if (isOwn) return;
+    let at = 0;
+    const changes: { from: number; to?: number; insert?: string }[] = [];
+    for (const { retain, insert, delete: gone } of event.delta) {
+      if (retain) at += retain;
+      if (insert) changes.push({ from: at, insert: insert as string });
+      if (gone) changes.push({ from: at, to: (at += gone) });
+    }
+    view.state = view.state.update({ changes }).state;
+  });
+  activeEditor.view = view as unknown as EditorView;
+  activeEditor.path = path;
+  app.activePath = path;
+  app.activeDoc = doc;
+  return { doc, view };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const ULEM = '\\usepackage[normalem]{ulem}';
+const MAIN = '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nsome words\n';
+const after = (file: string, line: number, text: string): AddAt => ({ place: { file, line, text }, side: 'after' });
+
+/** What Rust would say of MAIN. */
+const said = (over: Partial<Settings> = {}): Settings => ({
+  class: { name: 'article', options: [], place: { file: 'main.tex', line: 1, text: '\\documentclass{article}' } },
+  usesChapters: false,
+  files: ['main.tex'],
+  packages: [],
+  loaded: ['amsmath'],
+  addAt: after('main.tex', 2, '\\usepackage{amsmath}'),
+  addHyperrefAt: after('main.tex', 2, '\\usepackage{amsmath}'),
+  language: null,
+  ...over,
+});
+
+async function known(settings: Settings | null): Promise<void> {
+  const reading = readSettings();
+  asked.pop()!(settings);
+  await reading;
+}
+
+describe('a press that needs a line', () => {
+  beforeEach(() => {
+    tabs.clear();
+    disk.clear();
+    shown.length = 0;
+    asked = [];
+    forgetSettings();
+    app.project = { rootDir: '/a' } as ProjectInfo;
+  });
+  const underlined = (text: string) => text.replace('words', '\\uline{words}');
+  const withLine = (text: string) => text.replace('{amsmath}', `{amsmath}\n${ULEM}`);
+
+  it('one Ctrl Z takes back both, in one file', async () => {
+    const { doc, view } = inFront('main.tex', MAIN, 'words');
+    await known(said());
+    format('underline');
+    expect(doc.text()).toBe(underlined(withLine(MAIN)));
+    expect(view.state.doc.toString()).toBe(doc.text());
+    expect(app.notice).toBe(words.format.added(ULEM));
+    doc.undo.undo();
+    expect(doc.text()).toBe(MAIN);
+    expect(asked).toEqual([]);
+  });
+
+  it('another file gets the line behind, the tab in front stays, and the notice has Show it', async () => {
+    const main = MAIN.replace('\\usepackage{amsmath}', '\\input{set}');
+    const { doc } = inFront('main.tex', main, 'words');
+    disk.set('set.tex', '\\usepackage{amsmath}\n');
+    const settings = said({ files: ['main.tex', 'set.tex'], addAt: after('set.tex', 1, '\\usepackage{amsmath}') });
+    await known(settings);
+    format('underline');
+    expect(doc.text()).toBe(underlined(main));
+    await settle();
+    asked.pop()!(settings);
+    await settle();
+    expect(tabs.get('set.tex')!.text()).toBe(`\\usepackage{amsmath}\n${ULEM}\n`);
+    expect(app.activePath).toBe('main.tex');
+    expect(app.notice).toBe(words.format.added(ULEM));
+    app.noticeAction!.run();
+    await settle();
+    expect(shown).toEqual(['set.tex', '2']);
+    expect(app.noticeAction!.label).toBe(words.format.showLine);
+  });
+
+  it('a file already open behind gets it in the same tick', async () => {
+    const main = MAIN.replace('\\usepackage{amsmath}', '\\input{set}');
+    const set = document('set.tex', '\\usepackage{amsmath}\n');
+    const { doc } = inFront('main.tex', main, 'words');
+    tabs.set('set.tex', set);
+    await known(said({ files: ['main.tex', 'set.tex'], addAt: after('set.tex', 1, '\\usepackage{amsmath}') }));
+    format('underline');
+    expect(set.text()).toBe(`\\usepackage{amsmath}\n${ULEM}\n`);
+    doc.undo.undo();
+    expect(doc.text()).toBe(main);
+    expect(set.text()).toContain(ULEM); // the line stays, and does no harm
+    set.undo.undo();
+    expect(set.text()).toContain(ULEM); // nor is it taken back there, where nothing would say why
+  });
+
+  it('what is loaded is not added, nor what is only taken off or is a formula’s own', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    await known(said({ loaded: ['ulem'] }));
+    format('underline');
+    expect(doc.text()).toBe(underlined(MAIN));
+    expect(app.notice).toBeNull();
+    await known(said());
+    format('underline');
+    expect(doc.text()).toBe(MAIN);
+    const formula = inFront('main.tex', MAIN.replace('words', '$words$'), 'words');
+    format('underline');
+    expect(formula.doc.text()).toBe(MAIN.replace('words', '$\\underline{words}$'));
+    await settle();
+    expect(asked).toEqual([]);
+  });
+
+  it('settings edited since are read again first', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    await known(said());
+    doc.ytext.insert(0, '% one more line\n');
+    format('underline');
+    expect(doc.text()).toBe(underlined(`% one more line\n${MAIN}`));
+    await settle();
+    expect(disk.get('main.tex')).toBe(doc.text()); // saved first: Rust reads the disk
+    asked.pop()!(said({ addAt: after('main.tex', 3, '\\usepackage{amsmath}') }));
+    await settle();
+    expect(doc.text()).toBe(`% one more line\n${underlined(withLine(MAIN))}`);
+  });
+
+  it('a line written by hand and not saved yet is not added a second time', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    await known(said());
+    doc.ytext.insert(doc.text().indexOf('\\begin'), '\\usepackage{ulem}\n');
+    const before = doc.text();
+    format('underline');
+    expect(doc.text()).toBe(underlined(before));
+    await settle();
+    // Written while the question is out, too.
+    doc.ytext.insert(doc.text().indexOf('\\begin'), '% more\n');
+    asked.pop()!(said());
+    await settle();
+    asked.pop()!(said({ loaded: ['amsmath', 'ulem'] }));
+    await settle();
+    expect(doc.text()).not.toContain(ULEM);
+    expect(app.notice).toBeNull();
+  });
+
+  it('several lines go each where it goes', async () => {
+    const { doc } = inFront('main.tex', MAIN.replace('\\begin', '\\usepackage{x}\n\\begin'), 'words');
+    await known(said({ addHyperrefAt: after('main.tex', 3, '\\usepackage{x}') }));
+    const need = (name: string) => ({ package: name, line: `\\usepackage{${name}}`, command: '!' });
+    pressNeeding([need('a'), need('b'), need('hyperref')], (_text, from) => ({
+      changes: [{ from, to: from, insert: '!' }],
+      anchor: from,
+      head: from,
+    }));
+    const lines = doc.text().split('\n').slice(1, 6);
+    expect(lines.map((line) => line.slice('\\usepackage'.length))).toEqual(['{amsmath}', '{a}', '{b}', '{x}', '{hyperref}']);
+  });
+
+  it('a file that cannot be opened is said, and a press that needs nothing asks nothing', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    format('bold');
+    await settle();
+    expect(asked).toEqual([]);
+    const gone = said({ addAt: after('gone.tex', 1, '') });
+    await known(gone);
+    format('underline');
+    await settle();
+    asked.pop()!(gone);
+    await settle();
+    expect(doc.text()).not.toContain(ULEM);
+    expect(app.notice).toBe(words.format.notAdded(ULEM));
+  });
+
+  it('Show it goes with the notice it belongs to', async () => {
+    inFront('main.tex', MAIN, 'words');
+    await known(said());
+    format('underline');
+    expect(app.noticeAction).not.toBeNull();
+    app.notice = 'Something else';
+    expect(app.noticeAction).toBeNull();
+  });
+
+  it('what Ctrl Z takes back is not said to be there, and what it leaves is', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    await known(said());
+    format('underline');
+    doc.undo.undo();
+    expect(app.notice).toBeNull();
+    doc.undo.redo();
+    format('underline');
+    format('underline');
+    app.notice = 'Something else';
+    doc.undo.undo();
+    expect(app.notice).toBe('Something else');
+
+    const later = inFront('main.tex', MAIN, 'words').doc;
+    forgetSettings();
+    format('underline');
+    await settle();
+    asked.pop()!(said());
+    await settle();
+    later.undo.undo();
+    expect(later.text()).toBe(withLine(MAIN));
+    expect(app.notice).toBe(words.format.added(ULEM));
+  });
+
+  it('what is edited in the text does not make the settings old', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    await known(said());
+    doc.ytext.insert(doc.ytext.length, 'more');
+    format('underline');
+    expect(doc.text()).toBe(underlined(withLine(MAIN)) + 'more');
+  });
+
+  it('a line another program changed meanwhile is asked for once more, then said', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    const old = said({ addAt: after('main.tex', 2, '\\usepackage{amssymb}') });
+    await known(old);
+    format('underline');
+    expect(doc.text()).toBe(underlined(MAIN));
+    for (let i = 0; i < 2; i++) {
+      await settle();
+      expect(asked).toHaveLength(1);
+      expect(app.notice).toBeNull();
+      asked.pop()!(old);
+    }
+    await settle();
+    expect(asked).toEqual([]);
+    expect(doc.text()).toBe(underlined(MAIN));
+    expect(app.notice).toBe(words.format.notAdded(ULEM));
+  });
+
+  it('no root: nothing is written, and it is said', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    await known(null);
+    format('underline');
+    expect(doc.text()).toBe(MAIN);
+    expect(app.notice).toBe(words.format.noPlace(ULEM));
+  });
+
+  it('nowhere to put it: known beforehand, nothing is written; found out afterwards, it is said', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    await known(said({ addAt: null }));
+    format('underline');
+    expect([doc.text(), app.notice]).toEqual([MAIN, words.format.noPlace(ULEM)]);
+    for (const answer of [said({ addAt: null }), null]) {
+      forgetSettings();
+      app.notice = null;
+      format('underline');
+      expect(doc.text()).toBe(underlined(MAIN));
+      await settle();
+      asked.pop()!(answer);
+      await settle();
+      expect(app.notice).toBe(words.format.notAdded(ULEM));
+      format('underline');
+    }
+  });
+
+  it('hyperref goes where hyperref goes', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    await known(said({ addAt: null }));
+    const line = '\\usepackage{hyperref}';
+    pressNeeding([{ package: 'hyperref', line, command: '\\href' }], (text, from) => ({
+      changes: [{ from, to: from, insert: '\\href' }],
+      anchor: from,
+      head: from,
+    }));
+    expect(doc.text()).toContain(`{amsmath}\n${line}\n`);
+  });
+
+  it('Ctrl U before the settings are known writes the pair at once, and the line when they are', async () => {
+    const { doc, view } = inFront('main.tex', MAIN.replace('words', ''), 'some ');
+    view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('some ') + 5 } });
+    format('underline');
+    format('underline'); // and out of it again, with no words written
+    format('underline');
+    expect(doc.text()).toContain('some \\uline{}');
+    view.dispatch({ ...view.state.replaceSelection('typed'), userEvent: 'input.type' });
+    await settle();
+    while (asked.length > 0) {
+      asked.shift()!(doc.savedText!.includes(ULEM) ? said({ loaded: ['ulem'] }) : said());
+      await settle();
+    }
+    expect(doc.text()).toBe(withLine(MAIN).replace('words', '\\uline{typed}'));
+    expect(view.state.sliceDoc(view.state.selection.main.head - 5, view.state.selection.main.head)).toBe('typed');
+    // What came later is in no history: Ctrl Z takes back what was typed, and the line stays.
+    doc.undo.undo();
+    expect(doc.text()).toBe(withLine(MAIN).replace('words', '\\uline{}'));
+    doc.undo.undo();
+    expect(doc.text()).toBe(withLine(MAIN).replace('words', ''));
+  });
+
+  it('a change arriving from the other person during the question moves nothing', async () => {
+    const { doc, view } = inFront('main.tex', MAIN, 'words');
+    format('underline');
+    await settle();
+    doc.ydoc.transact(() => doc.ytext.insert(0, '% theirs\n'), ORIGIN_EXTERNAL);
+    asked.pop()!(said());
+    await settle();
+    expect(doc.text()).not.toContain(ULEM); // what was read is not what is there
+    asked.pop()!(said({ addAt: after('main.tex', 3, '\\usepackage{amsmath}') }));
+    await settle();
+    expect(doc.text()).toBe(`% theirs\n${underlined(withLine(MAIN))}`);
+    const head = view.state.selection.main.head;
+    expect(view.state.sliceDoc(head, head + 4)).toBe('ords');
+  });
+
+  it('a document that was left gets nothing', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    format('underline');
+    await settle();
+    app.project = { rootDir: '/b' } as ProjectInfo;
+    asked.pop()!(said());
+    await settle();
+    expect(doc.text()).toBe(underlined(MAIN));
+    expect(app.notice).toBeNull();
+  });
+
+  it('a CRLF file with a mark keeps both on disk', async () => {
+    const { doc } = inFront('main.tex', '\ufeff' + MAIN.replaceAll('\n', '\r\n'), 'words');
+    await known(said());
+    format('underline');
+    await doc.save();
+    expect(disk.get('main.tex')).toBe('\ufeff' + underlined(withLine(MAIN)).replaceAll('\n', '\r\n'));
+  });
+});
+
 describe('the palette', () => {
   it('has every press under its name, with its key', () => {
     const entries = allCommands().filter((command) => command.id.startsWith('format:'));
@@ -118,6 +511,11 @@ describe('headings', () => {
       class: { name, options: [], place: { file: 'main.tex', line: 1, text: '' } },
       usesChapters: false,
       files,
+      packages: [],
+      loaded: [],
+      addAt: null,
+      addHyperrefAt: null,
+      language: null,
     };
   };
 

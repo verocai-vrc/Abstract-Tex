@@ -248,6 +248,20 @@ export interface Settings {
   class: { name: string; options: string[]; place: Place } | null;
   usesChapters: boolean;
   files: string[];
+  /** What the document itself asks for, in order. */
+  packages: { name: string; options: string[]; place: Place }[];
+  /** The names of those, and of what its class and its own `.sty` files load. */
+  loaded: string[];
+  /** Where a line goes, or `null` if no place is safe. `hyperref` has a place of its own. */
+  addAt: AddAt | null;
+  addHyperrefAt: AddAt | null;
+  /** The main language, as `babel` or `polyglossia` call it. */
+  language: string | null;
+}
+
+export interface AddAt {
+  place: Place;
+  side: 'after' | 'before';
 }
 
 /** The project-wide bibliography index (S7.2, `src-tauri/src/bibliography.rs`): which `.bib`

@@ -35,7 +35,7 @@ import { crash } from './crash.svelte';
 import { sessionCommitMessage } from './session-commit';
 import { lineAt, locateInBuffer } from './comments';
 import { ipc, type AssistantAction, type CommentRow, type CompileEvent, type Diagnostic, type Finding, type FsEvent, type GitHubRepository, type LspEvent, type ProjectInfo, type SnapshotRow, type Visibility } from './ipc';
-import { decideExternalChange, type DocumentBackend } from './document';
+import { decideExternalChange, type DocumentBackend, type OpenDocument } from './document';
 import { DocumentManager } from './documents';
 import { diagnosticPlace, type DrawerFilter } from './drawer';
 import { firstLocation } from './editor/definition';
@@ -481,6 +481,12 @@ export async function refreshOutline(): Promise<void> {
     return;
   }
   const epoch = projectEpoch;
+  // The server hears of text when it is saved, which is later than this: its lines and the scan's would
+  // not be the same, and every heading below an added line would be listed twice. Text it has is not sent.
+  const absolute = absolutePath(path);
+  if (absolute) {
+    await lsp.didChange(absolute, doc.text()).catch((error) => console.warn('language server:', error));
+  }
   const symbols = await lspDocumentSymbols(path);
   if (app.activePath !== path) return; // a different tab is active now; that call's own refresh owns this
   // The same path in another project is not the same tab: two projects both have a `main.tex` (R6.6).
@@ -2160,9 +2166,13 @@ let newestBuildOfAProjectLeft = 0;
 
 /** Say why something did not happen, where the person is looking: on the start screen when that is up
  * or when there is nothing else, and above the editor otherwise. */
-export function tell(sentence: string): void {
-  if (startScreen.visible || !app.project) startScreen.message = { kind: 'refusal', text: sentence };
-  else app.notice = sentence;
+export function tell(sentence: string, action: typeof app.noticeAction = null): void {
+  if (startScreen.visible || !app.project) {
+    startScreen.message = { kind: 'refusal', text: sentence };
+    return;
+  }
+  app.notice = sentence;
+  app.noticeAction = action;
 }
 
 /** Say what has become of a file's text: above the editor, where it stays, and on the start screen too
@@ -2430,38 +2440,51 @@ export async function openFile(relativePath: string): Promise<void> {
     app.notice = `Answer the question about ${app.conflict.path} first: keep your version, or load the one on disk.`;
     return;
   }
-  if (manager.isOpen(relativePath)) {
-    app.activePath = relativePath;
-    void refreshOutline();
-    return;
-  }
+  if (!manager.isOpen(relativePath) && !(await openBehind(relativePath))) return;
+  app.activePath = relativePath;
+  void refreshOutline();
+}
+
+/** The file's tab, if it has one. */
+export function openDocument(path: string): OpenDocument | undefined {
+  return manager.get(path);
+}
+
+/** Opens a file in a tab that is not brought forward, or answers the one it has. `null` if it could not be
+ * opened, which has been said. */
+export async function openBehind(path: string): Promise<OpenDocument | null> {
+  const open = manager.get(path);
+  if (open) return open;
   // A second request for a file whose first read is still out waits for that read and ends there:
   // both would find the file not open, both would read it, and the second `manager.open` would
   // replace the first's `Y.Doc` and put the path in the tab row twice (review finding R6.3).
-  const readingNow = opensInFlight.get(relativePath);
-  if (readingNow) {
-    await readingNow;
-    return;
-  }
-  const reading = openFileFromDisk(relativePath);
-  opensInFlight.set(relativePath, reading);
+  const readingNow = opensInFlight.get(path);
+  if (readingNow) return readingNow;
+  const reading = openFileFromDisk(path);
+  opensInFlight.set(path, reading);
   try {
-    await reading;
+    return await reading;
   } finally {
     // Another document may be reading one of the same name by now.
-    if (opensInFlight.get(relativePath) === reading) opensInFlight.delete(relativePath);
+    if (opensInFlight.get(path) === reading) opensInFlight.delete(path);
   }
 }
 
 /** Files whose first read has been asked for and has not come back, by path. */
-const opensInFlight = new Map<string, Promise<void>>();
+const opensInFlight = new Map<string, Promise<OpenDocument | null>>();
 
-async function openFileFromDisk(relativePath: string): Promise<void> {
+/** Writes what is not on disk yet, and says it if that fails. Not a file someone deleted: nobody asked. */
+export async function saveOpenFiles(): Promise<void> {
+  const docs = manager.tabs().map((path) => manager.get(path)!);
+  await Promise.all(docs.filter((doc) => !doc.isOnlyGone).map((doc) => doc.saveOrSay()));
+}
+
+async function openFileFromDisk(relativePath: string): Promise<OpenDocument | null> {
   const epoch = projectEpoch;
   try {
     const text = await ipc.readFile(relativePath);
     // The folder was changed while the file was being read: this text belongs to the old project.
-    if (epoch !== projectEpoch) return;
+    if (epoch !== projectEpoch) return null;
     const doc = manager.open(relativePath, text);
     doc.onDirtyChange = (isDirty) => setDirty(relativePath, isDirty);
     doc.onTextChange = () => {
@@ -2479,11 +2502,11 @@ async function openFileFromDisk(relativePath: string): Promise<void> {
       if (startScreen.message?.text.startsWith(unsavedNotice)) startScreen.message = null;
     };
     syncTabs();
-    app.activePath = relativePath;
     tellServer((absolute) => lsp.didOpen(absolute, text), relativePath);
-    void refreshOutline();
+    return doc;
   } catch (error) {
     app.notice = `Could not open ${relativePath}: ${String(error)}`;
+    return null;
   }
 }
 

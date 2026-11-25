@@ -54,15 +54,26 @@ export function pressOn(state: EditorState, press: Press): TransactionSpec | Dec
   return { changes: all, selection: EditorSelection.create(done, state.selection.mainIndex) };
 }
 
-/** Presses on the live view, as one step of undo. Answers why nothing was done, or null. */
-export function pressIn(view: EditorView, undo: { stopCapturing(): void }, press: Press): Reason | null {
+/** Presses on the live view, as one step of undo, of which `also` is a part. Answers why nothing was done,
+ * or null. */
+export function pressIn(view: EditorView, undo: { stopCapturing(): void }, press: Press, also?: () => void): Reason | null {
   if (view.state.readOnly) return null;
   const spec = pressOn(view.state, press);
   if ('declined' in spec) return (spec as Declined).declined;
   undo.stopCapturing();
   view.dispatch({ ...spec, scrollIntoView: true, userEvent: 'input.format' });
+  also?.();
   undo.stopCapturing();
   return null;
+}
+
+/** The text a press would write. */
+export function writtenBy(state: EditorState, press: Press): string {
+  const spec = pressOn(state, press);
+  let written = '';
+  if ('declined' in spec) return written;
+  (spec.changes as ChangeSet).iterChanges((_fromA, _toA, _fromB, _toB, insert) => void (written += insert.toString()));
+  return written;
 }
 
 export interface FormatRequests {

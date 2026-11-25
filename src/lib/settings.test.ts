@@ -13,12 +13,17 @@ vi.mock('./ipc', () => ({
   },
 }));
 
-const { documentSettings, forgetSettings, readSettings, settingsMayHaveChanged } = await import('./settings.svelte');
+const { documentSettings, forgetSettings, readSettings, settingsAreKnown, settingsMayHaveChanged } = await import('./settings.svelte');
 
 const settings = (name: string, files = ['main.tex', 'preamble.tex']): Settings => ({
   class: { name, options: [], place: { file: 'main.tex', line: 1, text: '' } },
   usesChapters: false,
   files,
+  packages: [],
+  loaded: [],
+  addAt: null,
+  addHyperrefAt: null,
+  language: null,
 });
 
 const className = () => documentSettings.current?.class?.name;
@@ -84,4 +89,33 @@ it('knows nothing of a document with no main file, and says nothing when the que
   settingsMayHaveChanged('main.tex'); // nothing is known, so it may be one of its files
   await vi.advanceTimersByTimeAsync(300);
   expect(asked).toHaveLength(3);
+});
+
+it('is known from an answer until one of its files changes, and not from an answer asked for before', async () => {
+  expect(settingsAreKnown()).toBe(false);
+  const reading = readSettings();
+  expect(settingsAreKnown()).toBe(false);
+  asked[0]!(settings('book'));
+  expect((await reading)?.class?.name).toBe('book');
+  expect(settingsAreKnown()).toBe(true);
+  settingsMayHaveChanged('chapter.tex');
+  expect(settingsAreKnown()).toBe(true);
+  settingsMayHaveChanged('mine.sty');
+  expect(settingsAreKnown()).toBe(false);
+  void readSettings();
+  settingsMayHaveChanged('main.tex');
+  asked[1]!(settings('book'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(settingsAreKnown()).toBe(false);
+  forgetSettings();
+  void readSettings();
+  asked[2]!(null);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(settingsAreKnown()).toBe(true); // that there is no main file is known too
+  const failing = readSettings();
+  asked[3]!(new Error('no'));
+  expect(await failing).toBeUndefined();
+  expect(settingsAreKnown()).toBe(false);
+  forgetSettings();
+  expect(settingsAreKnown()).toBe(false);
 });

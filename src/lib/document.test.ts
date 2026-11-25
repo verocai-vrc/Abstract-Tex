@@ -716,3 +716,59 @@ describe('a file with CRLF line endings (R7.11)', () => {
     expect(lineEndingOf('')).toBe('lf');
   });
 });
+
+describe('applyLine', () => {
+  const doc = (text: string) => new OpenDocument('main.tex', text, fakeBackend().backend);
+  const edit = { file: 'main.tex', line: 2, expected: 'b', text: 'new' };
+
+  it('adds after, before or in place of lines that are still as they were, and declines others', () => {
+    const after = doc('a\nb\nc');
+    expect(after.applyLine({ ...edit, how: 'after' })).toBe(true);
+    expect(after.text()).toBe('a\nb\nnew\nc');
+    const before = doc('a\nb\nc');
+    expect(before.applyLine({ ...edit, text: 'x\ny', how: 'before' })).toBe(true);
+    expect(before.text()).toBe('a\nx\ny\nb\nc');
+    const replaced = doc('a\nb\nc');
+    expect(replaced.applyLine({ ...edit, expected: 'b\nc', how: 'replace' })).toBe(true);
+    expect(replaced.text()).toBe('a\nnew');
+    const last = doc('a');
+    expect(last.applyLine({ ...edit, line: 1, expected: 'a', how: 'after' })).toBe(true);
+    expect(last.text()).toBe('a\nnew');
+
+    const declined = doc('a\nb\n');
+    for (const other of [{ line: 1 }, { line: 4, expected: '' }, { line: 0, expected: '' }, { expected: 'b\n\n' }, { file: 'set.tex' }]) {
+      expect(declined.applyLine({ ...edit, how: 'after', ...other })).toBe(false);
+    }
+    expect(declined.text()).toBe('a\nb\n');
+    expect(declined.dirty).toBe(false);
+  });
+
+  it('is one undo step with the edit just before it', () => {
+    const one = doc('a\nb\nc');
+    one.undo.stopCapturing();
+    one.ydoc.transact(() => one.ytext.insert(one.ytext.length, ' typed'));
+    one.applyLine({ ...edit, how: 'after' });
+    one.undo.stopCapturing();
+    expect(one.text()).toBe('a\nb\nnew\nc typed');
+    one.undo.undo();
+    expect(one.text()).toBe('a\nb\nc');
+  });
+
+  it('can be in no history, and is saved all the same', () => {
+    const one = doc('a\nb\nc');
+    one.applyLine({ ...edit, how: 'after' }, false);
+    one.undo.undo();
+    expect([one.text(), one.dirty]).toEqual(['a\nb\nnew\nc', true]);
+  });
+
+  it('is saved as any edit is', async () => {
+    const { backend, writes } = fakeBackend();
+    const one = new OpenDocument('main.tex', '﻿a\r\nb\r\n', backend);
+    expect(one.savedText).toBe('a\nb\n');
+    one.applyLine({ ...edit, how: 'after' });
+    expect(one.savedText).toBe('a\nb\n');
+    await one.save();
+    expect(writes[0]!.contents).toBe('﻿a\r\nb\r\nnew\r\n');
+    expect(one.savedText).toBe('a\nb\nnew\n');
+  });
+});
