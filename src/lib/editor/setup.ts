@@ -190,8 +190,8 @@ export function createEditor(
       // the bundle, so it is the non-LSP path that still works with nothing running.
       mathPreview(),
       mathPreviewTheme,
-      // No app shortcuts here: `Ctrl S`, `Ctrl B`, `F5` and the rest are handled once, on the
-      // window, by App.svelte (S2.4). A binding in this keymap does not stop propagation, so a
+      // No app shortcuts here: `Ctrl S`, `F5` and the rest are handled once, on the window, by
+      // App.svelte (S2.4). A binding in this keymap does not stop propagation, so a
       // copy here would fire the action twice for a keypress inside the editor.
       keymap.of([
         ...baseKeymap(),

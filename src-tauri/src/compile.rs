@@ -222,7 +222,7 @@ impl Orchestrator {
             on_event(CompileEvent::Failed {
                 generation,
                 message: format!(
-                    "{} is a link, and Abstract-Tex keeps the build files there. Remove the link (or rename it) and build again.",
+                    "{} is a link, and Abstract-Tex keeps the build files there. Remove the link (or rename it) and press Update PDF.",
                     job.out_dir.display()
                 ),
                 reason: None,

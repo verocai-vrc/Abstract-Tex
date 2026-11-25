@@ -111,9 +111,9 @@ it('never says project, repository or compile', () => {
 
 // ---- One word for it, in the editor too (S17.16) -------------------------------------------------
 // It is a *document*, wherever this window says what is open. Kept on purpose, as things that have names:
-// Build, Diagnostics, Source Control, Snapshots, and Git's own "repository" where the subject is Git
-// (`CloneWindow`, `SourceControl`). The assistant's and Git's own panes still say project: they are not
-// part of a first day, and are for a later loop.
+// Source Control, Snapshots, and Git's own "repository" where the subject is Git (`CloneWindow`,
+// `SourceControl`). The assistant's and Git's own panes still say project: they are not part of a first day,
+// and are for a later loop. *Build* and *Diagnostics* are gone since S18.2 (`src/lib/names.test.ts`).
 
 const root = join(__dirname, '../..');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -290,8 +290,8 @@ function textsOf(path: string): string {
 it('the PDF pane and the status bar make a PDF, and compile nothing', () => {
   const shown = ['components/PdfPane.svelte', 'components/FirstPdf.svelte', 'components/StatusBar.svelte', 'lib/announce.ts'].map((path) => textsOf(`src/${path}`));
   expect(shown[0]).toContain('The PDF will appear here'); // and so does not pass by reading nothing
-  expect(shown[2]).toContain('Built in');
-  expect(shown[3]).toContain('Could not build');
+  expect(shown[2]).toContain('PDF ready in');
+  expect(shown[3]).toContain('PDF not made');
   expect(shown.join('\n')).not.toMatch(/compil/i);
 });
 

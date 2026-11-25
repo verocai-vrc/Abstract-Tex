@@ -14,6 +14,10 @@ export const words = {
 
   pages: { home: 'Home', new: 'New', open: 'Open', look: 'Text and colours', help: 'Help' },
 
+  // The two buttons at the end of the top bar (S18.2), and what the key and the palette call them.
+  updatePdf: 'Update PDF',
+  problems: 'Problems',
+
   helpTitle: 'Help',
   help: [
     {

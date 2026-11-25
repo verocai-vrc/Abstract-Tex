@@ -149,8 +149,8 @@ export function foldDiffEvent(
         phase: 'failed',
         message:
           event.diagnostics.length > 0
-            ? 'The comparison could not be built. latexdiff’s markup does not suit every document, and these problems are in its marked-up copy, not in yours.'
-            : 'The comparison could not be built, and TeX did not say why.',
+            ? 'The comparison could not be made. latexdiff’s markup does not suit every document, and these problems are in its marked-up copy, not in yours.'
+            : 'The comparison could not be made, and TeX did not say why.',
         diagnostics: event.diagnostics,
         stderr: event.stderr,
         progress: null,

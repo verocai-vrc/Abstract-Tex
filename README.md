@@ -40,7 +40,7 @@ converting anything.
 - Every error and warning is traced to the file and line that caused it, across multi-file
   projects, and explained in plain language.
 - One-click fixes where the correction is unambiguous, applied as ordinary, undoable edits.
-- Gutter markers and a diagnostics drawer you can group and filter. The raw log is always one
+- Gutter markers and a *Problems* drawer you can group and filter. The raw log is always one
   click away, but never the default.
 
 ### Editing and navigation
@@ -157,7 +157,7 @@ flowchart LR
     T -->|log| L["main.log"]
     P -->|"render, preserve scroll"| V["PDF pane<br/>pdf.js"]
     L -->|parse| R["Log parser + rule catalog<br/>the differentiator"]
-    R -->|explain| D["Diagnostics drawer"]
+    R -->|explain| D["Problems drawer"]
     D -->|"gutter markers, jump-to-line"| E
     F -.->|"external change → diff → CRDT transaction"| Y
 ```
@@ -225,7 +225,7 @@ The first `pnpm tauri dev` compiles the Rust core, which takes a few minutes. Th
    folder…*, and pick [`fixtures/paper`](fixtures/paper) in this repository.
 2. The PDF appears on the right. The first build of a document downloads the LaTeX packages it
    uses, so it needs a network connection and takes longer than the builds after it.
-3. Edit some text, pause, and watch the PDF update. `Ctrl+B` or `F5` builds straight away.
+3. Edit some text, pause, and watch the PDF update. `F5`, or *Update PDF*, makes it straight away.
 4. *Save PDF…* puts a copy where you choose. The next start offers the document under *Carry on*.
 
 To open a folder at launch, give its **absolute** path:
@@ -245,7 +245,7 @@ ABSTRACT_TEX_OPEN="$PWD/fixtures/paper" pnpm tauri dev
 | Shortcut | Action |
 | --- | --- |
 | `Mod+S` | Save |
-| `Mod+B` or `F5` | Build now |
+| `F5` | Update the PDF now |
 | `Mod+Shift+H` | Home: the start screen, over the open document |
 | `Mod+Shift+N` | New document |
 | `Mod+O` | Open a document |

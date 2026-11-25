@@ -758,7 +758,7 @@ export const ipc = {
    * plainly what is being allowed; the default button is the safe one. */
   confirmShellEscape: (folder: string): Promise<boolean> =>
     ask(
-      `Documents in this folder will be able to run any program on this computer while they build. ` +
+      `Documents in this folder will be able to run any program on this computer while the PDF is made. ` +
         `That is what minted needs to colour code, and it is also how a document could do harm.\n\n` +
         `Allow it only for documents you trust. It is remembered for this folder on this computer, ` +
         `and never stored with the document.\n\n${folder}`,

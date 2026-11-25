@@ -865,9 +865,9 @@ pub fn synctex_forward(state: State<'_, AppState>, query: ForwardQuery) -> Comma
             .map(ForwardResult::from)
             .ok_or_else(|| {
                 anyhow::anyhow!(
-                    "Nothing typeset for {}:{} in the last build.",
-                    query.file,
-                    query.line
+                    "Nothing in the PDF comes from line {} of {}.",
+                    query.line,
+                    query.file
                 )
             })
     })
@@ -889,7 +889,7 @@ pub fn synctex_inverse(state: State<'_, AppState>, query: InverseQuery) -> Comma
         };
         let hit = table.inverse_search(position).ok_or_else(|| {
             anyhow::anyhow!(
-                "Nothing on page {} of the last build near that point.",
+                "Nothing near there on page {} leads back to the text.",
                 query.page
             )
         })?;

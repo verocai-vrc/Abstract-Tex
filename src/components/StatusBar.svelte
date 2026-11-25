@@ -97,12 +97,12 @@
     </span>
     {#if app.pdfDraftOf}
       <!-- S9.9: the PDF on screen is one chapter, typeset ahead of the whole document. -->
-      <span class="muted" title="Only this chapter was typeset; the full PDF replaces it when the build finishes.">
+      <span class="muted" title="Only this chapter was typeset; the full PDF replaces it when it is ready.">
         showing a draft of {app.pdfDraftOf}
       </span>
     {/if}
   {:else if app.compile.phase === 'ok'}
-    <span class="ok"><span class="dot"></span>Built in {((app.compile.durationMs ?? 0) / 1000).toFixed(1)}s</span>
+    <span class="ok"><span class="dot"></span>PDF ready in {((app.compile.durationMs ?? 0) / 1000).toFixed(1)}s</span>
     {#if app.errorCount + app.warningCount > 0}
       <!-- Errors as well as warnings: a successful build can carry BibTeX's (E3). -->
       <button class="ghost" class:warn={app.errorCount === 0} class:error={app.errorCount > 0} onclick={() => toggleDrawer()}>
@@ -111,10 +111,10 @@
     {/if}
   {:else if app.compile.phase === 'error'}
     <span class="error"><span class="dot"></span>
-      {app.errorCount === 0 ? 'Build failed' : app.errorCount === 1 ? '1 error' : `${app.errorCount} errors`}
+      {app.errorCount === 0 ? 'PDF not made' : app.errorCount === 1 ? '1 error' : `${app.errorCount} errors`}
     </span>
   {:else if app.compile.phase === 'failed'}
-    <span class="error"><span class="dot"></span>Could not build</span>
+    <span class="error"><span class="dot"></span>PDF not made</span>
   {:else}
     <span>Ready</span>
   {/if}
@@ -176,7 +176,7 @@
     <!-- S9.8: on means visible. One click turns it off; turning it on again asks. -->
     <button
       class="ghost warn"
-      title="Documents in this folder may run programs while they build. Click to stop allowing it."
+      title="Documents in this folder may run programs while the PDF is made. Click to stop allowing it."
       onclick={() => void disallowShellEscape()}
     >
       shell escape on
@@ -200,5 +200,5 @@
       {bibIssueCount === 1 ? '1 bibliography issue' : `${bibIssueCount} bibliography issues`}
     </button>
   {/if}
-  <span class="hints"><kbd>Ctrl</kbd><kbd>S</kbd> save · <kbd>Ctrl</kbd><kbd>B</kbd> build</span>
+  <span class="hints"><kbd>Ctrl</kbd><kbd>S</kbd> save · <kbd>F5</kbd> update PDF</span>
 </footer>

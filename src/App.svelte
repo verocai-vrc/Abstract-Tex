@@ -145,10 +145,10 @@
       disabled={!app.project || app.compile.phase === 'running'}
       onclick={() => void triggerCompile()}
     >
-      Build
+      {words.updatePdf}
     </button>
     <button class="ghost" disabled={!app.project} onclick={() => toggleDrawer()}>
-      Diagnostics
+      {words.problems}
     </button>
   </header>
 

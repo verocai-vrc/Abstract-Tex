@@ -2726,7 +2726,7 @@ export async function disallowShellEscape(): Promise<void> {
   try {
     await ipc.disallowShellEscape();
     app.shellEscapeAllowed = false;
-    app.notice = 'Documents in this folder can no longer run programs while they build.';
+    app.notice = 'Documents in this folder can no longer run programs while the PDF is made.';
   } catch (error) {
     app.notice = String(error);
   }
@@ -2789,9 +2789,9 @@ export function toggleCommandPalette(): void {
 registerCommand({ id: 'save', title: 'Save', category: 'action', shortcut: 'Ctrl S', run: () => void saveNow() });
 registerCommand({
   id: 'compile',
-  title: 'Build',
+  title: words.updatePdf,
   category: 'action',
-  shortcut: 'Ctrl B',
+  shortcut: 'F5',
   run: () => void triggerCompile(),
 });
 // S9.8. Both always listed, each a no-op in the state where it means nothing: the registry is
@@ -2990,7 +2990,7 @@ registerCommand({
 // the drawer closed too — a clean build closes it — and the palette is that one action.
 registerCommand({
   id: 'toggle-drawer',
-  title: 'Toggle diagnostics',
+  title: 'Show or hide the problems',
   category: 'action',
   run: () => toggleDrawer(),
 });
@@ -3108,7 +3108,7 @@ export function openPdfFind(): void {
 /**
  * SyncTeX forward search (S3.4): the cursor's line in the active file to a spot in the PDF.
  * Its one caller is the Ctrl-Alt-J key (`editor/synctex.ts`), an explicit command, so a miss says
- * why — "Build the project first", or "Nothing typeset for main.tex:7" over a blank line — the
+ * why — "There is no PDF yet", or "Nothing in the PDF comes from line 7" over a blank line — the
  * way `syncTexInverse` does for a double-click (R6.18). A key that does nothing and says nothing
  * looks broken. If forward search is ever run on cursor movement, give that caller its own quiet
  * entry point; do not make this one silent again. `PdfPane.svelte` is what turns the request into

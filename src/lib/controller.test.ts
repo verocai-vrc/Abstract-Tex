@@ -2286,7 +2286,7 @@ describe('the pane on screen, when there is room for one (S17.13)', () => {
 
   it('stays where it is when there is nothing typeset to go to', async () => {
     showPane('write');
-    synctexForwardAnswer = new Error('Nothing typeset for main.tex:7 in the last build.');
+    synctexForwardAnswer = new Error('Nothing in the PDF comes from line 7 of main.tex.');
     await syncTexForward('main.tex', 7);
     expect(app.pane).toBe('write');
   });
@@ -2340,20 +2340,20 @@ describe('syncTexForward (S3.4)', () => {
   // R6.18: the only caller is the Ctrl-Alt-J key, an explicit command, so a miss says why (as
   // `syncTexInverse` already does for a double-click) rather than leaving the key apparently dead.
   it('says why when there is nothing typeset for the line, and does not move the PDF', async () => {
-    synctexForwardAnswer = new Error('Nothing typeset for main.tex:7 in the last build.');
+    synctexForwardAnswer = new Error('Nothing in the PDF comes from line 7 of main.tex.');
     app.syncTexScrollRequest = null;
     app.notice = null;
     await syncTexForward('main.tex', 7);
     expect(app.syncTexScrollRequest).toBeNull();
-    expect(app.notice).toContain('Nothing typeset for main.tex:7 in the last build.');
+    expect(app.notice).toContain('Nothing in the PDF comes from line 7 of main.tex.');
   });
 
-  it('says to build first when there is no SyncTeX data yet', async () => {
-    synctexForwardAnswer = new Error('No SyncTeX data yet. Build the project first.');
+  it('says to update the PDF first when there is none yet', async () => {
+    synctexForwardAnswer = new Error('There is no PDF yet. Press Update PDF first.');
     app.syncTexScrollRequest = null;
     app.notice = null;
     await syncTexForward('main.tex', 7);
-    expect(app.notice).toContain('Build the project first');
+    expect(app.notice).toContain('Press Update PDF first');
   });
 
   it('does nothing with no project open', async () => {
@@ -4508,9 +4508,9 @@ describe('asking the assistant about a build error no rule explains (S13.2)', ()
 
   it('says why, and frees the button, when the request cannot be built or sent', async () => {
     await ready_to_ask();
-    explainAnswer = new Error('That error is not in the latest build log. Build again, then ask.');
+    explainAnswer = new Error('That problem is not in the newest PDF’s log. Press Update PDF, then ask.');
     await explainWithAssistant(unexplained);
-    expect(app.notice).toContain('not in the latest build log');
+    expect(app.notice).toContain('not in the newest PDF’s log');
     expect(assistant.explaining).toBeNull();
 
     explainAnswer = { cached: null };

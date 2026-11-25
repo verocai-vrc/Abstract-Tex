@@ -258,7 +258,7 @@
     {:else if snapshots.rows === null}
       <p class="hint">Reading…</p>
     {:else if snapshots.rows.length === 0}
-      <p class="hint">Nothing yet. A version is kept every time the document builds.</p>
+      <p class="hint">Nothing yet. A version is kept every time the PDF is made.</p>
     {:else}
       <ul class="commit-list">
         {#each snapshots.rows as row (row.id)}

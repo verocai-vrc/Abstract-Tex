@@ -6,9 +6,8 @@ function press(key: string, mods: Partial<KeyFacts> = {}): KeyFacts {
 }
 
 describe('shortcutFor', () => {
-  it('maps the four card shortcuts, with Ctrl on Windows/Linux', () => {
+  it('maps the card shortcuts, with Ctrl on Windows/Linux', () => {
     expect(shortcutFor(press('s', { ctrlKey: true }))).toBe('save');
-    expect(shortcutFor(press('b', { ctrlKey: true }))).toBe('compile');
     expect(shortcutFor(press('o', { ctrlKey: true }))).toBe('open-folder');
     expect(shortcutFor(press('p', { ctrlKey: true }))).toBe('quick-open');
   });
@@ -17,9 +16,16 @@ describe('shortcutFor', () => {
     expect(shortcutFor(press('s', { metaKey: true }))).toBe('save');
   });
 
-  it('F5 builds with no modifier, and is not a chord', () => {
+  it('F5 updates the PDF with no modifier, and is not a chord', () => {
     expect(shortcutFor(press('F5'))).toBe('compile');
     expect(shortcutFor(press('F5', { ctrlKey: true }))).toBeNull();
+  });
+
+  it('leaves Ctrl B to the text, and updates the PDF with F5 alone (S18.2)', () => {
+    expect(shortcutFor(press('b', { ctrlKey: true }))).toBeNull();
+    expect(shortcutFor(press('b', { metaKey: true }))).toBeNull();
+    expect(shortcutFor(press('и', { ctrlKey: true, code: 'KeyB' }))).toBeNull();
+    expect(shortcutFor(press('F5'))).toBe('compile');
   });
 
   it('a bare letter is typing, not a shortcut', () => {
@@ -81,9 +87,9 @@ describe('shortcutFor', () => {
 
 // R7.5. With a layout that does not type Latin letters, Ctrl S reports the layout's own character.
 describe('shortcutFor on a layout that does not type Latin letters (R7.5)', () => {
-  it('uses the key\'s place on the keyboard, so a Russian layout still saves, builds and opens', () => {
+  it('uses the key\'s place on the keyboard, so a Russian layout still saves, opens and goes to a file', () => {
     expect(shortcutFor(press('ы', { ctrlKey: true, code: 'KeyS' }))).toBe('save');
-    expect(shortcutFor(press('и', { ctrlKey: true, code: 'KeyB' }))).toBe('compile');
+    expect(shortcutFor(press('з', { ctrlKey: true, code: 'KeyP' }))).toBe('quick-open');
     expect(shortcutFor(press('щ', { ctrlKey: true, code: 'KeyO' }))).toBe('open-folder');
     expect(shortcutFor(press('З', { ctrlKey: true, shiftKey: true, code: 'KeyP' }))).toBeNull(); // Ctrl Shift P is not a chord
     expect(shortcutFor(press('У', { ctrlKey: true, shiftKey: true, code: 'KeyE' }))).toBe('view-files');

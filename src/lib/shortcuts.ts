@@ -3,9 +3,12 @@
 // this into the command palette, the table is what the palette lists — which is why it holds a
 // human-readable label next to each chord instead of only the chord.
 //
-// One dispatcher, not two: CodeMirror's keymap used to bind `Mod-s`/`Mod-b`/`F5` as well, and a
+// One dispatcher, not two: CodeMirror's keymap used to bind `Mod-s` and `F5` as well, and a
 // CodeMirror binding that handles a key calls preventDefault but does *not* stop propagation,
-// so `Ctrl B` pressed inside the editor reached both handlers and compiled twice.
+// so `F5` pressed inside the editor reached both handlers and compiled twice. `Ctrl B`, `I` and `U`
+// are the editor's own (S18.4) and are not here: they mean nothing outside the text.
+
+import { words } from './words';
 
 export type Action =
   | 'home'
@@ -32,8 +35,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   // S17.5: the start screen, over the document or not.
   { action: 'home', keys: 'Mod-Shift-H', label: 'Home' },
   { action: 'save', keys: 'Mod-S', label: 'Save' },
-  { action: 'compile', keys: 'Mod-B', label: 'Build' },
-  { action: 'compile', keys: 'F5', label: 'Build' },
+  { action: 'compile', keys: 'F5', label: words.updatePdf },
   { action: 'open-folder', keys: 'Mod-O', label: 'Open a document…' },
   // S11.11: the front door for someone with no .tex yet (DESIGN.md §6).
   // S11.12: F8 is "next problem" in VS Code, and a placeholder is the same kind of thing: a place the
