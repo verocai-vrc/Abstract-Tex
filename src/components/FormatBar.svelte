@@ -23,12 +23,15 @@
     bold: 'M4.5 2.5H8.5a2.6 2.6 0 0 1 0 5.2h-4zM4.5 7.7h4.75a2.9 2.9 0 0 1 0 5.8H4.5z',
     italic: 'M7 2.5h5M4 13.5h5M9.5 2.5l-3 11',
     underline: 'M4.5 2v5a3.5 3.5 0 0 0 7 0V2M3.5 14h9',
+    bullets: 'M6.5 3.5H14M6.5 8H14M6.5 12.5H14M2.5 3.5h1M2.5 8h1M2.5 12.5h1',
+    numbers: 'M6.5 3.5H14M6.5 8H14M6.5 12.5H14M2 2.5l1.2-1v4.2M1.8 10.6c.4-1 2.2-.9 2.2.3 0 .9-1.6 1.6-2.2 2.8h2.4',
   };
   /** The buttons, in groups; `style` is the menu of headings. */
   const GROUPS: (FormatId | 'style')[][] = [
     ['undo', 'redo'],
     ['style'],
     ['bold', 'italic', 'underline'],
+    ['bullets', 'numbers'],
   ];
 
   const here = $derived(where());
@@ -36,8 +39,13 @@
     const reason = whyGrey(id, here);
     return reason === null ? null : words.format.reasons[reason];
   };
-  const pressedOf = (id: FormatId): boolean | undefined =>
-    id in INLINE ? activeEditor.facts.inline[id as Inline] : undefined;
+  const pressedOf = (id: FormatId): boolean | undefined => {
+    const { inline, list, quotation } = activeEditor.facts;
+    if (id === 'bullets') return list === 'itemize';
+    if (id === 'numbers') return list === 'enumerate';
+    if (id === 'quotation') return quotation;
+    return id in INLINE ? inline[id as Inline] : undefined;
+  };
   const tooltip = (id: FormatId, grey: string | null): string =>
     grey === null
       ? words.format.tooltip(nameOf(id), FORMAT_KEYS[id])
@@ -77,6 +85,7 @@
   const more = $derived<MenuGroup[]>([
     ...GROUPS.slice(fitting).map((group) => group.map(folded)),
     (['superscript', 'subscript', 'smallCaps', 'typewriter'] as const).map(entry),
+    [entry('quotation')],
     [entry('clear')],
     [{ label: words.format.hide, run: hide, grey: null }],
   ]);

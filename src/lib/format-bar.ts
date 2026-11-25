@@ -34,7 +34,8 @@ export interface Where {
 const isInline = (id: FormatId): id is FormatId & Inline => id in INLINE;
 
 /** What stands on the page by itself, and so not in the settings or after the end. */
-const isBlock = (id: FormatId): boolean => id === 'headingNumber' || id.startsWith('heading:');
+const isBlock = (id: FormatId): boolean =>
+  ['headingNumber', 'bullets', 'numbers', 'quotation'].includes(id) || id.startsWith('heading:');
 
 /** Why a button does nothing here, or `null` when it does something. */
 export function whyGrey(id: FormatId, { path, facts, hasView, family, inSettings }: Where): Reason | null {

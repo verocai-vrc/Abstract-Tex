@@ -52,6 +52,14 @@ describe('why a button is grey', () => {
     expect(whyGrey('headingNumber', given(at))).toBe(reason);
   });
 
+  it.each(['bullets', 'numbers', 'quotation'] as const)('%s, as any paragraph', (id) => {
+    expect(whyGrey(id, given({ place: 'settings' }))).toBe('settings');
+    expect(whyGrey(id, given({ inSettings: true }))).toBe('settings');
+    expect(whyGrey(id, given({ place: 'after' }))).toBe('after');
+    expect(whyGrey(id, given({ family: 'letter' }))).toBeNull();
+    expect(whyGrey(id, given({ place: 'formula' }))).toBeNull();
+  });
+
   it('a heading this kind of document does not have', () => {
     expect(whyGrey('heading:chapter', given({}))).toBe('noSuchHeading');
     expect(whyGrey('heading:chapter', given({ family: 'report' }))).toBeNull();

@@ -5,6 +5,7 @@ import { ChangeSet, EditorSelection, type EditorState, type SelectionRange, type
 import type { EditorView, KeyBinding } from '@codemirror/view';
 import type { FormatId } from '../../format-controller.svelte';
 import type { Declined, Edit } from './inline';
+import { enterInList } from './list';
 import { windowAround, type Reason } from './reader';
 
 /** What a button does to a text. `want` is which way, where a press can go two ways. */
@@ -70,8 +71,19 @@ export interface FormatRequests {
   moved(view: EditorView, textChanged: boolean): void;
 }
 
+/** Enter in a list, or false. One cursor only: with several, each is where the editor puts it. */
+function nextItem(view: EditorView): boolean {
+  const { state } = view;
+  const { main, ranges } = state.selection;
+  if (state.readOnly || ranges.length > 1 || !main.empty) return false;
+  const spec = pressOn(state, (text, at) => enterInList(text, at) ?? { declined: 'paragraph' });
+  if ('declined' in spec) return false;
+  view.dispatch({ ...spec, scrollIntoView: true, userEvent: 'input' });
+  return true;
+}
+
 /** The keys Word has, only with the focus in the text. Each is taken whatever comes of it, so that the
- * webview's own bold never runs. */
+ * webview's own bold never runs; but Enter is only taken in a list. */
 export function formatKeymap(requests: Pick<FormatRequests, 'press'>): KeyBinding[] {
   const key = (chord: string, id: FormatId): KeyBinding => ({
     key: chord,
@@ -81,5 +93,5 @@ export function formatKeymap(requests: Pick<FormatRequests, 'press'>): KeyBindin
       return true;
     },
   });
-  return [key('Mod-b', 'bold'), key('Mod-i', 'italic'), key('Mod-u', 'underline')];
+  return [key('Mod-b', 'bold'), key('Mod-i', 'italic'), key('Mod-u', 'underline'), { key: 'Enter', run: nextItem }];
 }

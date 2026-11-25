@@ -131,8 +131,8 @@ describe('the keys', () => {
   it('are Ctrl B, I and U, and each answers its key', () => {
     const pressed: string[] = [];
     const keys = formatKeymap({ press: (id) => void pressed.push(id) });
-    for (const binding of keys) expect(binding.run?.({} as EditorView)).toBe(true);
-    expect(keys.map((b) => b.key)).toEqual(['Mod-b', 'Mod-i', 'Mod-u']);
+    expect(keys.map((b) => b.key)).toEqual(['Mod-b', 'Mod-i', 'Mod-u', 'Enter']);
+    for (const binding of keys.slice(0, 3)) expect(binding.run?.({} as EditorView)).toBe(true);
     expect(pressed).toEqual(['bold', 'italic', 'underline']);
   });
 
@@ -140,5 +140,34 @@ describe('the keys', () => {
     const chords = SHORTCUTS.map((s) => s.keys.toLowerCase());
     for (const { key } of formatKeymap({ press: () => {} })) expect(chords).not.toContain(key!.toLowerCase());
     expect(defaultKeymap.some((b) => b.key === 'Mod-i')).toBe(true); // selectParentSyntax, which ours comes before
+  });
+});
+
+describe('Enter', () => {
+  const enter = formatKeymap({ press: () => {} }).find((binding) => binding.key === 'Enter')!;
+  const list = (inside: string): EditorState => {
+    const { text, from, to } = read(`${'x\n'.repeat(1000)}\\begin{itemize}\n${inside}\n\\end{itemize}`);
+    return EditorState.create({ doc: text, selection: { anchor: from, head: to } });
+  };
+
+  it('in a list starts the next item, at the cursor of a long document', () => {
+    const { view } = viewOf(list('  \\item a‸'));
+    expect(enter.run!(view)).toBe(true);
+    expect(view.state.doc.toString()).toContain('\\begin{itemize}\n  \\item a\n  \\item \n\\end{itemize}');
+    expect(view.state.sliceDoc(view.state.selection.main.head - 6, view.state.selection.main.head)).toBe('\\item ');
+  });
+
+  it.each([
+    ['a selection', list('  \\item «a»')],
+    ['a word outside a list', stateOf(['a‸'])],
+    ['several cursors', stateOf(['\\begin{itemize}\\item a‸\\end{itemize}', '\\begin{itemize}\\item b‸\\end{itemize}'])],
+    [
+      'a read-only text',
+      EditorState.create({ doc: '\\begin{itemize}\\item a\\end{itemize}', selection: { anchor: 22 }, extensions: EditorState.readOnly.of(true) }),
+    ],
+  ] as const)('is left to the editor for %s', (_, state) => {
+    const { view, calls } = viewOf(state);
+    expect(enter.run!(view)).toBe(false);
+    expect(calls).toEqual([]);
   });
 });

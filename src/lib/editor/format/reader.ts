@@ -581,6 +581,7 @@ export type Reason =
   | 'noteInHeading'
   | 'notHere'
   | 'insideSlide'
+  | 'paragraph'
   | 'noHeading'
   | 'noHeadings'
   | 'noSuchHeading'

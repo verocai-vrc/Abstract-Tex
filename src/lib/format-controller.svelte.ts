@@ -8,6 +8,7 @@ import { showPane } from './controller.svelte';
 import { activeEditor } from './editor/active-view.svelte';
 import { headingChoices, headingFamily, newSlide, setHeading, toggleNumber, type Family, type Heading } from './editor/format/heading';
 import { clearFormatting, toggleInline } from './editor/format/inline';
+import { toggleList, toggleQuotation } from './editor/format/list';
 import { NO_FACTS, type Inline } from './editor/format/reader';
 import { pressIn, type Press } from './editor/format/run';
 import { whyGrey, type Where } from './format-bar';
@@ -18,7 +19,16 @@ import { app } from './state.svelte';
 import { words } from './words';
 
 /** Everything the bar, the keys and the palette can do. Each loop of Sprint 18 adds its own. */
-export type FormatId = 'undo' | 'redo' | Exclude<Inline, 'strike'> | 'clear' | 'headingNumber' | `heading:${Heading | 'none'}`;
+export type FormatId =
+  | 'undo'
+  | 'redo'
+  | Exclude<Inline, 'strike'>
+  | 'clear'
+  | 'headingNumber'
+  | `heading:${Heading | 'none'}`
+  | 'bullets'
+  | 'numbers'
+  | 'quotation';
 
 /** Those with one name; a heading's is the document's. */
 export type NamedFormat = Exclude<FormatId, `heading:${string}`>;
@@ -52,6 +62,9 @@ const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo'>, Press> = {
   'heading:subparagraph': heading('subparagraph'),
   'heading:slide': newSlide,
   headingNumber: toggleNumber,
+  bullets: (text, from, to, want) => toggleList(text, from, to, 'itemize', want),
+  numbers: (text, from, to, want) => toggleList(text, from, to, 'enumerate', want),
+  quotation: toggleQuotation,
 };
 
 /** The keys, as the palette and a tooltip show them. */

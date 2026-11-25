@@ -3,7 +3,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { corpus } from './corpus';
-import { toggleInline, type Edit } from './inline';
+import { headingChoices, newSlide, setHeading, toggleNumber } from './heading';
+import { toggleInline, type Declined, type Edit } from './inline';
+import { enterInList, toggleList, toggleQuotation } from './list';
 import { INLINE, tokens, type Inline } from './reader';
 
 const PLACES = 40;
@@ -99,6 +101,54 @@ describe('a press', () => {
           const none = !INLINE[kind].reads.some((command) => text.slice(Math.max(0, from - 400), to + 400).includes(`\\${command}{`));
           if (none) expect(back.replaceAll('{}', ''), where).toBe(text.replaceAll('{}', ''));
         }
+      }
+    }
+  });
+});
+
+/** Without what these presses write and take away, and without space. */
+function wordsOf(text: string): string {
+  return text
+    .replace(/\\(?:begin|end)\{(?:itemize|enumerate|quote|quotation|frame)\}(?:<[^<>]*>)?(?:\[[^[\]]*\])?/g, '')
+    .replace(/\\item(?:<[^<>]*>)?/g, '')
+    .replace(/\\(?:part|chapter|section|subsection|subsubsection|paragraph)\*?(?=[[{])/g, '')
+    .replace(/[\s{}[\]]/g, '');
+}
+
+describe('a press on paragraphs', () => {
+  const presses: Record<string, (text: string, from: number, to: number) => Edit | Declined | null> = {
+    ...Object.fromEntries(headingChoices('report').map((name) => [name, (text, from, to) => setHeading(text, from, to, name as 'section')])),
+    'normal text': (text, from, to) => setHeading(text, from, to, null),
+    number: (text, from, to) => (/\\[a-z]+\[/.test(text.slice(Math.max(0, from - 400), to + 400)) ? null : toggleNumber(text, from, to)),
+    slide: newSlide,
+    bullets: (text, from, to) => toggleList(text, from, to, 'itemize'),
+    numbers: (text, from, to) => toggleList(text, from, to, 'enumerate'),
+    quotation: toggleQuotation,
+    Enter: (text, from) => enterInList(text, from),
+  };
+  it.each(bodies.map((body) => [body.name, body] as const))('%s', (name, { text, start }) => {
+    const next = random(name.length * 104729 + text.length);
+    const before = balance(text);
+    for (let n = 0; n < 2 * PLACES; n++) {
+      const length = next(3) === 0 ? 0 : 1 + next([12, 120, 900][next(3)]!);
+      const from = start + next(Math.max(1, text.length - start - length));
+      const to = Math.min(text.length, from + length);
+      for (const [id, press] of Object.entries(presses)) {
+        const where = `${id} ${JSON.stringify(`${text.slice(Math.max(0, from - 60), from)}«${text.slice(from, to)}»${text.slice(to, to + 60)}`)}`;
+        const edit = press(text, from, to);
+        if (!edit || 'declined' in edit) continue;
+        const after = apply(text, edit);
+        expect(balance(after), where).toBe(before);
+        expect(wordsOf(after), where).toBe(wordsOf(text));
+        expect(Math.max(edit.anchor, edit.head), where).toBeLessThanOrEqual(after.length);
+        if (id !== 'bullets' && id !== 'numbers' && id !== 'quotation') continue;
+        // Pressed again it goes the other way, and is never stuck.
+        const again = press(after, Math.min(edit.anchor, edit.head), Math.max(edit.anchor, edit.head));
+        if (again && 'declined' in again && edit.off && again.declined === 'noWords') continue; // it touched no words
+        if (again && 'declined' in again) throw new Error(`the second press was declined (${again.declined}): ${where}`);
+        expect(balance(apply(after, again!)), where).toBe(before);
+        expect(wordsOf(apply(after, again!)), where).toBe(wordsOf(text));
+        if (!edit.off) expect((again as Edit).off, where).toBe(true);
       }
     }
   });
