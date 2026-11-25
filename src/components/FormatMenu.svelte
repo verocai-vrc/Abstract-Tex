@@ -48,7 +48,8 @@
       top,
       height: window.innerHeight - top - 4,
     };
-    lines()[0]?.focus();
+    const all = lines();
+    (all.find((line) => line.getAttribute('aria-checked') === 'true') ?? all[0])?.focus();
   }
 
   function close(giveBack: boolean): void {
@@ -107,7 +108,7 @@
 
 {#snippet line(entry: Entry)}
   <button
-    role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+    role={entry.checked === undefined ? 'menuitem' : entry.radio ? 'menuitemradio' : 'menuitemcheckbox'}
     aria-checked={entry.checked}
     aria-disabled={entry.grey !== null}
     tabindex="-1"
@@ -132,7 +133,7 @@
   aria-disabled={grey !== null}
   data-stop={stop}
   {tabindex}
-  {title}
+  title={open ? undefined : title}
   {onfocus}
   onmousedown={(event) => event.preventDefault()}
   onclick={() => (open ? close(true) : void show())}

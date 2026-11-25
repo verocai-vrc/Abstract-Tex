@@ -6,7 +6,8 @@
 // it is kept in is small print. Nothing here says project, repository or compile.
 
 import type { Reason } from './editor/format/reader';
-import type { FormatId } from './format-controller.svelte';
+import type { NamedFormat } from './format-controller.svelte';
+import type { Heading } from './editor/format/heading';
 import type { Colours, UnpackRefusal } from './ipc';
 
 export const words = {
@@ -41,7 +42,22 @@ export const words = {
       smallCaps: 'Small capitals',
       typewriter: 'Typewriter',
       clear: 'Clear formatting',
-    } satisfies Record<FormatId, string> as Record<FormatId, string>,
+      headingNumber: 'Heading without a number',
+    } satisfies Record<NamedFormat, string> as Record<NamedFormat, string>,
+    style: 'Style',
+    styleIs: (name: string) => `Style: ${name}`,
+    normalText: 'Normal text',
+    headings: {
+      part: 'Part',
+      chapter: 'Chapter',
+      section: 'Section',
+      subsection: 'Subsection',
+      subsubsection: 'Subsubsection',
+      paragraph: 'Paragraph heading',
+      subparagraph: 'Small paragraph heading',
+      slide: 'New slide',
+    } satisfies Record<Heading, string> as Record<Heading, string>,
+    numberedHeading: (level: number, name: string) => `Heading ${level} (${name})`,
     /** Why a press did nothing, or why its button is grey. */
     reasons: {
       noDocument: 'Open a document first.',
@@ -54,7 +70,14 @@ export const words = {
       verbatim: 'This is printed letter by letter, without formatting. Put the cursor in the text.',
       name: 'This is part of a command. Put the cursor in the words it is for.',
       settings: 'Put the cursor below \\begin{document}.',
+      after: 'Put the cursor above \\end{document}. What stands below it is not printed.',
       nothingToClear: 'There is no formatting here to take off.',
+      noteInHeading: 'A heading cannot hold a footnote.',
+      notHere: 'This cannot go inside a list, a table, a quotation or the like. Put the cursor outside it.',
+      insideSlide: 'A heading goes between two slides. Put the cursor outside the slide.',
+      noHeading: 'Put the cursor in a heading first.',
+      noHeadings: 'A letter has no headings.',
+      noSuchHeading: 'This kind of document has no such heading.',
     } satisfies Record<Reason, string> as Record<Reason, string>,
   },
 

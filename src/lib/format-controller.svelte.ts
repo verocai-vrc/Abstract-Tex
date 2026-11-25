@@ -6,21 +6,32 @@
 import { registerCommand } from './commands';
 import { showPane } from './controller.svelte';
 import { activeEditor } from './editor/active-view.svelte';
+import { headingChoices, headingFamily, newSlide, setHeading, toggleNumber, type Family, type Heading } from './editor/format/heading';
 import { clearFormatting, toggleInline } from './editor/format/inline';
-import type { Inline } from './editor/format/reader';
+import { NO_FACTS, type Inline } from './editor/format/reader';
 import { pressIn, type Press } from './editor/format/run';
+import { whyGrey, type Where } from './format-bar';
 import { look, setToolbar } from './look.svelte';
 import { isCitingSource } from './paths';
+import { documentSettings } from './settings.svelte';
 import { app } from './state.svelte';
 import { words } from './words';
 
 /** Everything the bar, the keys and the palette can do. Each loop of Sprint 18 adds its own. */
-export type FormatId = 'undo' | 'redo' | Exclude<Inline, 'strike'> | 'clear';
+export type FormatId = 'undo' | 'redo' | Exclude<Inline, 'strike'> | 'clear' | 'headingNumber' | `heading:${Heading | 'none'}`;
+
+/** Those with one name; a heading's is the document's. */
+export type NamedFormat = Exclude<FormatId, `heading:${string}`>;
 
 const inline =
   (kind: Inline): Press =>
   (text, from, to, want) =>
     toggleInline(text, from, to, kind, want);
+
+const heading =
+  (to: Exclude<Heading, 'slide'> | null): Press =>
+  (text, from, end) =>
+    setHeading(text, from, end, to);
 
 const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo'>, Press> = {
   bold: inline('bold'),
@@ -31,6 +42,16 @@ const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo'>, Press> = {
   smallCaps: inline('smallCaps'),
   typewriter: inline('typewriter'),
   clear: clearFormatting,
+  'heading:none': heading(null),
+  'heading:part': heading('part'),
+  'heading:chapter': heading('chapter'),
+  'heading:section': heading('section'),
+  'heading:subsection': heading('subsection'),
+  'heading:subsubsection': heading('subsubsection'),
+  'heading:paragraph': heading('paragraph'),
+  'heading:subparagraph': heading('subparagraph'),
+  'heading:slide': newSlide,
+  headingNumber: toggleNumber,
 };
 
 /** The keys, as the palette and a tooltip show them. */
@@ -57,10 +78,58 @@ export function format(id: FormatId): void {
     return;
   }
   if (!isCitingSource(path)) return;
-  const reason = pressIn(view, app.activeDoc.undo, PRESSES[id]);
+  // Not by the facts, which may be 100 ms old: the press looks at the text itself.
+  const reason = whyGrey(id, { ...where(), facts: NO_FACTS }) ?? pressIn(view, app.activeDoc.undo, PRESSES[id]);
   if (reason) app.notice = words.format.reasons[reason];
   else if (app.notice && REASONS.has(app.notice)) app.notice = null;
   view.focus();
+}
+
+export function family(): Family {
+  const settings = documentSettings.current;
+  return headingFamily(settings?.class?.name ?? null, settings?.usesChapters ?? false);
+}
+
+/** Where someone is, as the buttons need it. */
+export function where(): Where {
+  return {
+    path: app.activeDoc ? app.activePath : null,
+    facts: activeEditor.facts,
+    hasView: activeEditor.view !== null && app.conflict === null,
+    family: family(),
+    inSettings: inASettingsFile(),
+  };
+}
+
+/** A file read before `\begin{document}` that has none of its own, such as a preamble. */
+function inASettingsFile(): boolean {
+  const { view, path, facts } = activeEditor; // `facts`: the text of a view is not reactive, and these follow it
+  if (!view || !facts || !path || !documentSettings.current?.files.includes(path)) return false;
+  for (const line of view.state.doc.iterLines()) {
+    if (/^[^%]*\\begin\{document\}/.test(line)) return false;
+  }
+  return true;
+}
+
+/** What a button, a menu line and the palette call it. */
+export function nameOf(id: FormatId): string {
+  if (!id.startsWith('heading:')) return words.format.names[id as NamedFormat];
+  const name = id.slice('heading:'.length) as Heading | 'none';
+  return name === 'none' ? words.format.normalText : headingName(name, family());
+}
+
+export function headingName(heading: Heading, of: Family): string {
+  const name = words.format.headings[heading];
+  const levels: readonly Heading[] = headingChoices(of).filter((each) => each !== 'paragraph');
+  const isNumbered = (of === 'article' || of === 'report') && levels.includes(heading);
+  return isNumbered ? words.format.numberedHeading(levels.indexOf(heading) + 1, name) : name;
+}
+
+function isOffered(id: FormatId): boolean {
+  if (id !== 'headingNumber' && !id.startsWith('heading:')) return true;
+  const choices = headingChoices(family());
+  const name = id.slice('heading:'.length) as Heading;
+  return choices.includes(name) || (choices.length > 0 && (id === 'headingNumber' || id === 'heading:none'));
 }
 
 /** To the toolbar by its key: shown if it was hidden, and in sight in a window of one pane. */
@@ -81,9 +150,13 @@ for (const id of ['undo', 'redo', ...Object.keys(PRESSES)] as FormatId[]) {
   const shortcut = FORMAT_KEYS[id];
   registerCommand({
     id: `format:${id}`,
-    title: words.format.names[id],
+    // Read each time: a heading is called what this document calls it.
+    get title() {
+      return nameOf(id);
+    },
     category: 'action',
     ...(shortcut ? { shortcut } : {}),
+    available: () => isOffered(id),
     run: () => format(id),
   });
 }

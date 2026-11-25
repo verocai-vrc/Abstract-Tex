@@ -19,6 +19,8 @@ class ActiveEditor {
 export const activeEditor = new ActiveEditor();
 
 const AFTER_TYPING_MS = 100;
+/** `activeEditor.view`, to be compared without being read: an effect says it, and would depend on it. */
+let front: EditorView | null = null;
 let typing: ReturnType<typeof setTimeout> | undefined;
 /** The frame that was asked for, if one was: another view in front makes it nothing. */
 let frame: object | undefined;
@@ -27,6 +29,7 @@ export function setActiveView(view: EditorView | null, path: string | null): voi
   clearTimeout(typing);
   typing = undefined;
   frame = undefined;
+  front = view;
   activeEditor.view = view;
   activeEditor.path = path;
   activeEditor.facts = NO_FACTS;
@@ -35,7 +38,7 @@ export function setActiveView(view: EditorView | null, path: string | null): voi
 
 /** The cursor moved, or the text changed, in a view. */
 export function factsMayHaveChanged(view: EditorView, textChanged: boolean): void {
-  if (activeEditor.view !== view) return; // one that is being taken down, say
+  if (front !== view) return; // one that is being taken down, say
   if (textChanged) {
     clearTimeout(typing);
     typing = setTimeout(() => {

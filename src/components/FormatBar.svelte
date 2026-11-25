@@ -8,9 +8,10 @@
   // goes into More, from the right. A press says nothing about LaTeX; the edits are in `lib/editor/format`.
   import FormatMenu from './FormatMenu.svelte';
   import { activeEditor } from '../lib/editor/active-view.svelte';
+  import { headingChoices, type Heading } from '../lib/editor/format/heading';
   import { INLINE, type Inline } from '../lib/editor/format/reader';
-  import { rove, whatFits, whyGrey, type Entry, type MenuGroup } from '../lib/format-bar';
-  import { format, FORMAT_KEYS, toggleToolbar, type FormatId } from '../lib/format-controller.svelte';
+  import { rove, whatFits, whyGrey, type Entry, type MenuGroup, type Submenu } from '../lib/format-bar';
+  import { family, format, FORMAT_KEYS, headingName, nameOf, toggleToolbar, where, type FormatId } from '../lib/format-controller.svelte';
   import { handledByInputMethod } from '../lib/keys';
   import { app } from '../lib/state.svelte';
   import { words } from '../lib/words';
@@ -23,28 +24,26 @@
     italic: 'M7 2.5h5M4 13.5h5M9.5 2.5l-3 11',
     underline: 'M4.5 2v5a3.5 3.5 0 0 0 7 0V2M3.5 14h9',
   };
-  const GROUPS: FormatId[][] = [
+  /** The buttons, in groups; `style` is the menu of headings. */
+  const GROUPS: (FormatId | 'style')[][] = [
     ['undo', 'redo'],
+    ['style'],
     ['bold', 'italic', 'underline'],
   ];
 
-  const where = $derived({
-    path: app.activeDoc ? app.activePath : null,
-    facts: activeEditor.facts,
-    hasView: activeEditor.view !== null && app.conflict === null,
-  });
+  const here = $derived(where());
   const greyOf = (id: FormatId): string | null => {
-    const reason = whyGrey(id, where);
+    const reason = whyGrey(id, here);
     return reason === null ? null : words.format.reasons[reason];
   };
   const pressedOf = (id: FormatId): boolean | undefined =>
     id in INLINE ? activeEditor.facts.inline[id as Inline] : undefined;
   const tooltip = (id: FormatId, grey: string | null): string =>
     grey === null
-      ? words.format.tooltip(words.format.names[id], FORMAT_KEYS[id])
-      : words.format.greyTooltip(words.format.names[id], grey);
+      ? words.format.tooltip(nameOf(id), FORMAT_KEYS[id])
+      : words.format.greyTooltip(nameOf(id), grey);
   const entry = (id: FormatId): Entry => ({
-    label: words.format.names[id],
+    label: nameOf(id),
     run: () => format(id),
     grey: greyOf(id),
     ...(FORMAT_KEYS[id] ? { key: FORMAT_KEYS[id] } : {}),
@@ -56,10 +55,27 @@
     activeEditor.view?.focus(); // the button that had the focus is gone
   }
 
+  /** What a button is in More. */
+  const folded = (id: FormatId | 'style'): Entry | Submenu =>
+    id === 'style' ? { label: words.format.style, entries: styles.flat() } : entry(id);
+
+  // The line's heading; what the document's own menu has no line for (a \part) is named all the same.
+  const heading = $derived((here.facts.heading ?? 'none') as Heading | 'none');
+  const styleName = $derived(heading === 'none' ? words.format.normalText : headingName(heading, family()));
+  const styleGrey = $derived(greyOf('heading:none'));
+  const style = (name: Heading | 'none'): Entry => ({ ...entry(`heading:${name}`), checked: name === heading, radio: true });
+  const styles = $derived<Entry[][]>(
+    [
+      [style('none'), ...headingChoices(family()).filter((name) => name !== 'slide').map(style)],
+      headingChoices(family()).includes('slide') ? [entry('heading:slide')] : [],
+      [{ ...entry('headingNumber'), checked: here.facts.unnumbered }],
+    ].filter((group) => group.length > 0),
+  );
+
   let bar: HTMLDivElement | undefined = $state();
   let fitting = $state(GROUPS.length);
   const more = $derived<MenuGroup[]>([
-    ...GROUPS.slice(fitting).map((group) => group.map(entry)),
+    ...GROUPS.slice(fitting).map((group) => group.map(folded)),
     (['superscript', 'subscript', 'smallCaps', 'typewriter'] as const).map(entry),
     [entry('clear')],
     [{ label: words.format.hide, run: hide, grey: null }],
@@ -122,20 +138,34 @@
   {#each GROUPS as group, index (index)}
     <div class="group" class:folded={index >= fitting} data-group>
       {#each group as id (id)}
-        {@const grey = greyOf(id)}
-        <button
-          data-stop={id}
-          tabindex={current === id ? 0 : -1}
-          aria-label={words.format.names[id]}
-          aria-pressed={pressedOf(id)}
-          aria-disabled={grey !== null}
-          title={tooltip(id, grey)}
-          onfocus={() => (last = id)}
-          onmousedown={(event) => event.preventDefault()}
-          onclick={() => press(id)}
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d={ICONS[id]} class:heavy={id === 'bold'} /></svg>
-        </button>
+        {#if id === 'style'}
+          <FormatMenu
+            label={words.format.styleIs(styleName)}
+            groups={styles}
+            stop="style"
+            tabindex={current === 'style' ? 0 : -1}
+            title={styleGrey === null ? words.format.styleIs(styleName) : words.format.greyTooltip(words.format.style, styleGrey)}
+            grey={styleGrey}
+            onfocus={() => (last = 'style')}
+          >
+            {#snippet button()}<span class="style">{styleName}</span>{/snippet}
+          </FormatMenu>
+        {:else}
+          {@const grey = greyOf(id)}
+          <button
+            data-stop={id}
+            tabindex={current === id ? 0 : -1}
+            aria-label={nameOf(id)}
+            aria-pressed={pressedOf(id)}
+            aria-disabled={grey !== null}
+            title={tooltip(id, grey)}
+            onfocus={() => (last = id)}
+            onmousedown={(event) => event.preventDefault()}
+            onclick={() => press(id)}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d={ICONS[id]} class:heavy={id === 'bold'} /></svg>
+          </button>
+        {/if}
       {/each}
     </div>
   {/each}
@@ -178,7 +208,13 @@
     position: absolute;
     visibility: hidden;
   }
-  .group button {
+  .style {
+    width: 11.5em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+  }
+  .group > button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -189,16 +225,16 @@
   }
   /* Not `:focus-visible`: the mouse never gives these the focus, and a key that brings it here after a
      click elsewhere must be seen to. */
-  .group button:focus {
+  .group > button:focus {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
-  .group [aria-pressed='true'] {
+  .group > [aria-pressed='true'] {
     background: var(--bg-selected);
     border-color: var(--accent);
     box-shadow: inset 0 -2px 0 var(--accent);
   }
-  .group [aria-disabled='true'] {
+  .group > [aria-disabled='true'] {
     color: var(--fg-muted);
     cursor: default;
   }

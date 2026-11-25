@@ -13,9 +13,10 @@ vi.mock('./ipc', () => ({
 
 const { app } = await import('./state.svelte');
 const { activeEditor } = await import('./editor/active-view.svelte');
-const { allCommands } = await import('./commands');
+const { allCommands, paletteCommands } = await import('./commands');
 const { words } = await import('./words');
 const { look } = await import('./look.svelte');
+const { documentSettings } = await import('./settings.svelte');
 const { format, goToToolbar, toggleToolbar } = await import('./format-controller.svelte');
 
 const calls: string[] = [];
@@ -31,6 +32,7 @@ function open(doc: string, at: number, path = 'main.tex') {
   };
   activeEditor.view = view as unknown as EditorView;
   activeEditor.path = path;
+  app.activePath = path;
   app.activeDoc = {
     undo: {
       stopCapturing: () => void calls.push('stop'),
@@ -107,6 +109,61 @@ describe('the palette', () => {
     const text = open('a word', 4);
     entries.find((e) => e.id === 'format:italic')!.run();
     expect(text()).toBe('a \\emph{word}');
+  });
+});
+
+describe('headings', () => {
+  const classIs = (name: string, files: string[] = []): void => {
+    documentSettings.current = {
+      class: { name, options: [], place: { file: 'main.tex', line: 1, text: '' } },
+      usesChapters: false,
+      files,
+    };
+  };
+
+  it('are set, numbered and made words again', () => {
+    classIs('article');
+    const text = open('Results', 3);
+    format('heading:section');
+    expect(text()).toBe('\\section{Results}');
+    format('headingNumber');
+    expect(text()).toBe('\\section*{Results}');
+    format('heading:none');
+    expect(text()).toBe('Results');
+  });
+
+  it('that this document does not have are declined, and said', () => {
+    classIs('article');
+    const text = open('Results', 3);
+    format('heading:chapter');
+    expect([text(), app.notice]).toEqual(['Results', words.format.reasons.noSuchHeading]);
+    classIs('letter');
+    format('heading:section');
+    expect([text(), app.notice]).toEqual(['Results', words.format.reasons.noHeadings]);
+  });
+
+  it('are not put in a file of the settings, which has no \\begin{document} of its own', () => {
+    classIs('article', ['main.tex', 'preamble.tex']);
+    const text = open('Results', 3, 'preamble.tex');
+    format('heading:section');
+    expect([text(), app.notice]).toEqual(['Results', words.format.reasons.settings]);
+    const body = open('% \\begin{document}\n\\documentclass{article}\n\\begin{document}\nResults', 63);
+    format('heading:section');
+    expect(body()).toContain('\\section{Results}');
+  });
+
+  it('are in the palette under the names the menu gives them, and only those there are', () => {
+    const names = () => paletteCommands(true).map((command) => command.title);
+    classIs('article');
+    expect(names()).toEqual(expect.arrayContaining(['Normal text', 'Heading 1 (Section)', 'Heading without a number']));
+    expect(names()).not.toContain('Heading 1 (Chapter)');
+    expect(names()).not.toContain('New slide');
+    classIs('book');
+    expect(names()).toEqual(expect.arrayContaining(['Heading 1 (Chapter)', 'Heading 2 (Section)']));
+    classIs('beamer');
+    expect(names()).toEqual(expect.arrayContaining(['Section', 'Subsection', 'New slide']));
+    classIs('letter');
+    expect(names()).not.toContain('Normal text');
   });
 });
 

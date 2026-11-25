@@ -1,5 +1,7 @@
 // When the bar's facts are read: after the paint, never in the keystroke, and only for the view there is.
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { EditorState } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -86,4 +88,12 @@ it('does not read a file where LaTeX is not written, or a selection of a whole b
   setActiveView(all, 'main.tex');
   await nextFrame();
   expect(activeEditor.facts).toBe(NO_FACTS);
+});
+
+it('reads no rune on the way: an effect of Editor.svelte says which view it is, and would run again for ever', () => {
+  const source = readFileSync(join(__dirname, 'active-view.svelte.ts'), 'utf8');
+  for (const name of ['setActiveView', 'factsMayHaveChanged']) {
+    const body = new RegExp(`function ${name}\\(([\\s\\S]*?)\\n}\\n`).exec(source)![1]!;
+    expect(body.replace(/activeEditor\.\w+ = /g, '')).not.toContain('activeEditor');
+  }
 });

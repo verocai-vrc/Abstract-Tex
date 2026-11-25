@@ -310,7 +310,7 @@ export const INLINE: Record<Inline, InlineCommand> = {
   subscript: { write: 'textsubscript', reads: ['textsubscript'] },
 };
 
-const HEADINGS = setOf('part chapter section subsection subsubsection paragraph subparagraph');
+export const HEADINGS = setOf('part chapter section subsection subsubsection paragraph subparagraph');
 
 /** Commands of one argument, so that in `\textbf{}{a}` the second group is not theirs. */
 const ONE = setOf(`textbf textit textsl emph uline underline sout textsc texttt textsuperscript textsubscript textrm textsf
@@ -576,7 +576,14 @@ export type Reason =
   | 'verbatim'
   | 'name'
   | 'settings'
+  | 'after'
   | 'nothingToClear'
+  | 'noteInHeading'
+  | 'notHere'
+  | 'insideSlide'
+  | 'noHeading'
+  | 'noHeadings'
+  | 'noSuchHeading'
   | 'noDocument'
   | 'onlyTex'
   | 'conflict';
@@ -874,7 +881,7 @@ function startsItsLine(text: string, at: number): boolean {
 // Facts
 // ---------------------------------------------------------------------------
 
-export type Place = 'text' | 'formula' | 'comment' | 'verbatim' | 'name' | 'settings';
+export type Place = 'text' | 'formula' | 'comment' | 'verbatim' | 'name' | 'settings' | 'after';
 export type Size = 'small' | 'large' | 'Large' | 'LARGE';
 export type Align = 'left' | 'centre' | 'right';
 
@@ -882,6 +889,8 @@ export interface Facts {
   place: Place;
   inline: Record<Inline, boolean>;
   heading: string | null;
+  /** That heading has no number (`\section*`). */
+  unnumbered: boolean;
   list: 'itemize' | 'enumerate' | null;
   quotation: boolean;
   align: Align | null;
@@ -897,6 +906,7 @@ export const NO_FACTS: Facts = Object.freeze({
   place: 'text',
   inline: Object.freeze(inlineFacts(() => false)),
   heading: null,
+  unnumbered: false,
   list: null,
   quotation: false,
   align: null,
@@ -915,11 +925,13 @@ export function factsAt(text: string, from: number, to: number): Facts {
     const runs = pieces(list, start, end, kind, formula !== null);
     return typeof runs !== 'string' && runs.length > 0 && runs.every((run) => run.formatted);
   };
+  const heading = headingAt(text, nodes, from, to);
   return {
     ...around(nodes, from, to),
-    place: found.place === 'text' && inSettings(text, nodes, to) ? 'settings' : found.place,
+    place: (found.place === 'text' ? offThePage(text, nodes, to) : null) ?? found.place,
     inline: inlineFacts(isOn),
-    heading: headingAt(text, nodes, from, to),
+    heading: heading?.name ?? null,
+    unnumbered: heading?.star ?? false,
   };
 }
 
@@ -928,7 +940,7 @@ export function placeIn(
   nodes: readonly Node[],
   from: number,
   to: number,
-): { place: Exclude<Place, 'settings'>; formula?: readonly [number, number] } {
+): { place: Exclude<Place, 'settings' | 'after'>; formula?: readonly [number, number] } {
   const caret = from === to;
   for (const n of nodes) {
     if (n.type === 'comment') {
@@ -976,6 +988,13 @@ export function inSettings(text: string, nodes: readonly Node[], at: number): bo
   return nodes.some((n) => n.type === 'command' && n.name === 'documentclass' && n.to <= at);
 }
 
+/** Why what stands at `at` is not on the page: it is above `\begin{document}`, or after `\end{document}`. */
+export function offThePage(text: string, nodes: readonly Node[], at: number): 'settings' | 'after' | null {
+  if (inSettings(text, nodes, at)) return 'settings';
+  const body = nodes.find((n) => n.type === 'env' && n.name === 'document');
+  return body && at > body.parts[0]!.to ? 'after' : null;
+}
+
 const ALIGNED: Readonly<Record<string, Align>> = { flushleft: 'left', center: 'centre', flushright: 'right' };
 const SIZES: readonly string[] = ['small', 'large', 'Large', 'LARGE'] satisfies Size[];
 const RESETS_SIZE = setOf('normalsize tiny scriptsize footnotesize huge Huge');
@@ -1014,8 +1033,19 @@ function around(nodes: readonly Node[], from: number, to: number): Pick<Facts, '
   return facts;
 }
 
+/** What a range stands inside, from the outermost: environments, groups, and commands by their arguments. */
+export function enclosing(nodes: readonly Node[], from: number, to: number): Node[] {
+  const out: Node[] = [];
+  for (let list = nodes; ; ) {
+    const found = list.find((n) => n.parts.some((part) => part.from <= from && part.to >= to));
+    if (!found) return out;
+    out.push(found);
+    list = found.parts.find((part) => part.from <= from && part.to >= to)!.nodes;
+  }
+}
+
 /** The heading on the range's line: round it, or with nothing but its label between. */
-function headingAt(text: string, nodes: readonly Node[], from: number, to: number): string | null {
+export function headingAt(text: string, nodes: readonly Node[], from: number, to: number): Node | null {
   for (const n of nodes) {
     if (n.to < from && text.slice(n.to, from).includes('\n')) continue;
     if (n.from > to && text.slice(to, n.from).includes('\n')) break;
@@ -1023,7 +1053,7 @@ function headingAt(text: string, nodes: readonly Node[], from: number, to: numbe
       const holds = n.from <= from && n.to >= to;
       const before = n.to <= from && /^(?:[ \t]|\\label\{[^{}\n]*\})*$/.test(text.slice(n.to, from));
       const after = n.from >= to && /^[ \t]*$/.test(text.slice(to, n.from));
-      if (holds || before || after) return n.name!;
+      if (holds || before || after) return n;
     }
     const part = n.parts.find((p) => p.from <= from && p.to >= to);
     if (part) {

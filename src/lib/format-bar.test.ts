@@ -6,7 +6,7 @@ import { rove, typeahead, whatFits, whyGrey, type Where } from './format-bar';
 
 const given = (at: Partial<Omit<Where, 'facts'>> & { place?: Place }): Where => {
   const { place, ...rest } = at;
-  return { path: 'a.tex', hasView: true, ...rest, facts: { ...NO_FACTS, place: place ?? 'text' } };
+  return { path: 'a.tex', hasView: true, family: 'article', inSettings: false, ...rest, facts: { ...NO_FACTS, place: place ?? 'text' } };
 };
 
 describe('what fits', () => {
@@ -37,6 +37,27 @@ describe('why a button is grey', () => {
     ['bold', { path: 'a.ltx' }, null],
     ['bold', {}, null],
   ] as const)('%s %o', (id, at, reason) => expect(whyGrey(id, given(at))).toBe(reason));
+
+  it.each([
+    [{ family: 'letter' }, 'noHeadings'],
+    [{ place: 'settings' }, 'settings'],
+    [{ place: 'after' }, 'after'],
+    [{ path: 'preamble.tex', inSettings: true }, 'settings'],
+    [{ place: 'formula' }, null],
+    [{ place: 'verbatim' }, 'verbatim'],
+    [{}, null],
+  ] as const)('a heading %o', (at, reason) => {
+    expect(whyGrey('heading:section', given(at))).toBe(reason);
+    expect(whyGrey('heading:none', given(at))).toBe(reason);
+    expect(whyGrey('headingNumber', given(at))).toBe(reason);
+  });
+
+  it('a heading this kind of document does not have', () => {
+    expect(whyGrey('heading:chapter', given({}))).toBe('noSuchHeading');
+    expect(whyGrey('heading:chapter', given({ family: 'report' }))).toBeNull();
+    expect(whyGrey('heading:slide', given({}))).toBe('noSuchHeading');
+    expect(whyGrey('bold', given({ inSettings: true }))).toBeNull();
+  });
 
   it('undo is never grey for where the cursor is, or in what file', () => {
     expect(whyGrey('undo', given({ place: 'verbatim' }))).toBeNull();

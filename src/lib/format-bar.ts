@@ -1,6 +1,7 @@
 // The toolbar's decisions (S18.5), as plain functions so that `format-bar.test.ts` exercises them with
 // literals: how many groups fit, why a button is grey, and where the arrows go.
 
+import { headingChoices, type Family, type Heading } from './editor/format/heading';
 import { INLINE, type Facts, type Inline, type Reason } from './editor/format/reader';
 import type { FormatId } from './format-controller.svelte';
 import { isCitingSource } from './paths';
@@ -24,17 +25,32 @@ export interface Where {
   facts: Facts;
   /** Its text can be written in: no conflict stands in front of it. */
   hasView: boolean;
+  /** Which headings the document has. */
+  family: Family;
+  /** The file is one of the document's settings: what is written in it is not on the page. */
+  inSettings: boolean;
 }
 
 const isInline = (id: FormatId): id is FormatId & Inline => id in INLINE;
 
+/** What stands on the page by itself, and so not in the settings or after the end. */
+const isBlock = (id: FormatId): boolean => id === 'headingNumber' || id.startsWith('heading:');
+
 /** Why a button does nothing here, or `null` when it does something. */
-export function whyGrey(id: FormatId, { path, facts, hasView }: Where): Reason | null {
+export function whyGrey(id: FormatId, { path, facts, hasView, family, inSettings }: Where): Reason | null {
   if (path === null) return 'noDocument';
   if (!hasView) return 'conflict';
   if (id === 'undo' || id === 'redo') return null;
   if (!isCitingSource(path)) return 'onlyTex';
   if (facts.place === 'comment' || facts.place === 'verbatim') return facts.place;
+  if (isBlock(id) && inSettings) return 'settings';
+  if (isBlock(id) && (facts.place === 'settings' || facts.place === 'after')) return facts.place;
+  if (id === 'headingNumber' || id.startsWith('heading:')) {
+    const choices = headingChoices(family);
+    if (choices.length === 0) return 'noHeadings';
+    const heading = id.slice('heading:'.length) as Heading | 'none';
+    if (id !== 'headingNumber' && heading !== 'none' && !choices.includes(heading)) return 'noSuchHeading';
+  }
   if (facts.place === 'formula' && isInline(id) && !INLINE[id].inFormula) return 'formula';
   return null;
 }
@@ -78,6 +94,8 @@ export interface Entry {
   grey: string | null;
   key?: string;
   checked?: boolean;
+  /** One of several, of which one is checked. */
+  radio?: true;
 }
 
 /** A menu inside a menu, opened in its place. */
