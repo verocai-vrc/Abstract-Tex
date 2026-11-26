@@ -145,7 +145,7 @@ describe('a press on paragraphs', () => {
         if (id !== 'bullets' && id !== 'numbers' && id !== 'quotation') continue;
         // Pressed again it goes the other way, and is never stuck.
         const again = press(after, Math.min(edit.anchor, edit.head), Math.max(edit.anchor, edit.head));
-        if (again && 'declined' in again && edit.off && again.declined === 'noWords') continue; // it touched no words
+        if (again && 'declined' in again && edit.off && (again.declined === 'noWords' || again.declined === 'paragraph')) continue; // no paragraph's words left
         if (again && 'declined' in again) throw new Error(`the second press was declined (${again.declined}): ${where}`);
         expect(balance(apply(after, again!)), where).toBe(before);
         expect(wordsOf(apply(after, again!)), where).toBe(wordsOf(text));

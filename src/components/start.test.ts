@@ -163,12 +163,24 @@ it('the window says document, never project', () => {
 
 // ---- Help (S17.16) ------------------------------------------------------------------------------
 
-it('Help has eight questions, each with an answer', () => {
-  expect(words.help).toHaveLength(8);
+it('Help has ten questions, each with an answer', () => {
+  expect(words.help).toHaveLength(10);
   const screen = read('src/components/StartScreen.svelte');
   expect(screen).toContain("goToPage('help', 'heading')");
   expect(screen).toContain('<StartHelp />');
   expect(words.help.filter((h) => !h.question.endsWith('?') || h.answer.length < 40)).toEqual([]);
+});
+
+// S18.19: the toolbar is found from Help, and a Word file still cannot be opened.
+it('Help says how to format and how to set the page, and still that Word files do not open', () => {
+  const questions = words.help.map((h) => h.question);
+  expect(questions).toEqual(
+    expect.arrayContaining(['How do I make text bold, or a heading?', 'How do I change the letters, the size or the margins?', 'Can I open a Word file?']),
+  );
+  const answer = (q: string) => words.help.find((h) => h.question === q)!.answer;
+  expect(answer('How do I make text bold, or a heading?')).toContain(words.format.normalText);
+  expect(answer('How do I change the letters, the size or the margins?')).toContain('Page');
+  expect(answer('Can I open a Word file?')).toMatch(/^No\./);
 });
 
 // ---- The accessible tree (S17.17) ---------------------------------------------------------------

@@ -43,6 +43,22 @@ converting anything.
 - Gutter markers and a *Problems* drawer you can group and filter. The raw log is always one
   click away, but never the default.
 
+### Format it as you would in Word
+
+- A toolbar over the text: undo and redo, the style of a paragraph (*Normal text*, *Heading 1* and
+  below, named for the kind of document), bold, italics, underline, bulleted and numbered lists,
+  a formula, *Cite*, a footnote, a link, *Cross-reference*, *Comment*, *Find* and *Page*. What does not
+  fit goes into *More*, which also has superscript, a quotation, symbols, a page break, the table of
+  contents and *Clear formatting*.
+- Every press writes ordinary LaTeX where you can see it, is one `Ctrl Z`, and keeps the braces paired.
+  Where a press cannot work (in a formula, a comment, the settings) the button says why instead.
+- *Page* sets the letters, size, spacing, paper and margins of the whole document, in its settings.
+  It tries the change on a copy first, and says which line would win when a class sets these its own way.
+- The text reads like the PDF: headings larger, bold bold, italics italic, with every character still
+  there. Formulas and tables stay in typewriter letters.
+- `F10` (or `Alt F10`) goes to the toolbar; the arrow keys move along it. *More* hides it, and the
+  command palette or *Text and colours* brings it back.
+
 ### Editing and navigation
 
 - A CodeMirror 6 editor with LaTeX highlighting and tabs for open files.
@@ -190,7 +206,7 @@ moved to v1.0, as the table and the changelog say.
 | v0.7 | **It assists**: an optional prose assistant using your own API key, unable to invent citations | Implemented, in pre-release testing |
 | v0.8 | **It shares, live**: real-time co-editing through a self-hostable relay | Implemented; the exit demo passes against the real relay |
 | v0.9 | **It ships**: crash reports you submit yourself, an accessibility pass, contributor docs | Cut as v0.9.0; v0.9.1 adds the start screen. The screen reader has not been tried. Signed installers, auto-update, the pull-request Action and the stranger test were part of this milestone and moved to v1.0 |
-| v1.0 | **Public release**: signed installers with auto-update, the pull-request Action, the stranger test, an internationalisation scaffold | Planned |
+| v1.0 | **Public release**: a toolbar for people who know Word, signed installers with auto-update, the pull-request Action, the stranger test, an internationalisation scaffold | The toolbar is in (Sprint 18), tried on Linux only; the rest is planned |
 
 Bundled components: Tectonic 0.17.0 (TeX engine) and TexLab 5.26.0 (language server).
 
@@ -245,6 +261,9 @@ ABSTRACT_TEX_OPEN="$PWD/fixtures/paper" pnpm tauri dev
 | Shortcut | Action |
 | --- | --- |
 | `Mod+S` | Save |
+| `Mod+B`, `Mod+I`, `Mod+U` | Bold, italics, underline |
+| `Mod+Z`, `Mod+Y` | Undo, redo |
+| `F10` or `Alt+F10` | Go to the toolbar |
 | `F5` | Update the PDF now |
 | `Mod+Shift+H` | Home: the start screen, over the open document |
 | `Mod+Shift+N` | New document |
@@ -285,6 +304,8 @@ the bundled engine instead.
   `\write18` finds nothing.
 - With the bundled engine, `fontspec` finds fonts by file name (`\setmainfont{FreeSerif.otf}`),
   not by family name (`\setmainfont{DejaVu Serif}`).
+- The toolbar has been tried on Linux only: not yet on Windows or macOS, with a real AltGr keyboard,
+  or with a screen reader.
 - There are no installers yet. Live sessions need a relay you run yourself; a relay's address is
   typed into the Share window each time.
 - Comments travel with *Sync* on a Git ref of their own; this has not yet been tried between two

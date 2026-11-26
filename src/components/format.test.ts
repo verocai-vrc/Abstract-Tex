@@ -1,7 +1,7 @@
 // Guards over the toolbar's markup, not renders: what a template can quietly stop obeying (S18.5).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const read = (name: string): string => (existsSync(join(__dirname, name)) ? readFileSync(join(__dirname, name), 'utf8') : '');
 const bar = read('FormatBar.svelte');
@@ -76,5 +76,54 @@ describe('a menu', () => {
     expect(menu).toMatch(/aria-haspopup="menu"/);
     expect(menu).toMatch(/aria-expanded=/);
     expect(menu).toMatch(/typeahead\(/);
+  });
+});
+
+// Every item, by its name (S18.19): what the bar, More and its menus offer is in the palette under the same
+// name, with words for its tooltip and for each reason it can be grey.
+vi.mock('../lib/controller.svelte', () => ({}));
+vi.mock('../lib/ipc', () => ({ ipc: {} }));
+
+describe('every item of the bar, of More and of its menus', async () => {
+  const controller = await import('../lib/format-controller.svelte');
+  const { allCommands } = await import('../lib/commands');
+  const { headingChoices } = await import('../lib/editor/format/heading');
+  const { look } = await import('../lib/look.svelte');
+  const { words } = await import('../lib/words');
+  const { BAR_GROUPS, MORE_ITEMS, FORMULA_KINDS, SIZE_CHOICES, ALIGN_CHOICES, nameOf } = controller;
+  type Id = import('../lib/format-controller.svelte').FormatId;
+
+  const items: Id[] = [
+    ...BAR_GROUPS.flat().flatMap((slot): Id[] =>
+      slot === 'style'
+        ? ['heading:none', ...headingChoices('article').map((name): Id => `heading:${name}`), 'headingNumber']
+        : slot === 'formula'
+          ? FORMULA_KINDS.map((kind): Id => `formula:${kind}`)
+          : [slot],
+    ),
+    ...MORE_ITEMS.flat(),
+    ...SIZE_CHOICES.map((size): Id => `size:${size}`),
+    ...ALIGN_CHOICES.map((align): Id => `align:${align}`),
+  ];
+
+  it('is a palette command under the same name', () => {
+    const commands = allCommands();
+    const missing = items.filter((id) => commands.find((command) => command.id === `format:${id}`)?.title !== nameOf(id));
+    expect(missing).toEqual([]);
+    look.toolbar = true;
+    expect(commands.find((command) => command.id === 'toolbar:toggle')?.title).toBe(words.format.hide);
+  });
+
+  it('has a name no other has, and words for its tooltip', () => {
+    const names = items.map(nameOf);
+    expect(names.filter((name, i) => !name || names.indexOf(name) !== i)).toEqual([]);
+    for (const id of items) expect(words.format.tooltip(nameOf(id), controller.FORMAT_KEYS[id])).toContain(nameOf(id));
+  });
+
+  it('has words for each reason it can be grey', () => {
+    for (const [reason, said] of Object.entries(words.format.reasons)) {
+      expect(said.length, reason).toBeGreaterThan(10);
+      expect(words.format.greyTooltip('Bold', said)).toContain(said);
+    }
   });
 });

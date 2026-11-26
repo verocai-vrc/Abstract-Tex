@@ -180,9 +180,10 @@ export function referenceTo(target: Target, label: string, settings: Settings): 
   return settings.loaded.includes('amsmath') ? `${word}~\\eqref{${label}}` : `${word}~(\\ref{${label}})`;
 }
 
-/** The reference after the selection or at the cursor, among words only. */
+/** The reference after the selection or at the cursor, among words only, a space from a word it would touch. */
 export function insertReference(text: string, from: number, to: number, written: string): Edit | Declined {
   const { place } = placeIn(tree(text), from, to);
   if (place !== 'text') return { declined: place };
-  return { changes: [{ from: to, to, insert: written }], anchor: to + written.length, head: to + written.length };
+  const insert = to > 0 && /[\p{L}\p{N}]/u.test(text[to - 1]!) ? ` ${written}` : written;
+  return { changes: [{ from: to, to, insert }], anchor: to + insert.length, head: to + insert.length };
 }

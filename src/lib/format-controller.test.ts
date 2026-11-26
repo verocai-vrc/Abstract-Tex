@@ -600,7 +600,7 @@ describe('what S18.11 adds', () => {
     expect(citeAsk.open).toBe(true);
     citeKey('silva2019');
     expect(citeAsk.open).toBe(false);
-    expect(doc.text()).toBe(MAIN.replace('words', 'w\\cite{silva2019}ords'));
+    expect(doc.text()).toBe(MAIN.replace('words', 'w~\\cite{silva2019}ords'));
   });
 
   it('a letter with no bibliography is not given one', async () => {
@@ -620,7 +620,7 @@ describe('what S18.11 adds', () => {
     await citeTyped(' 10.1/x ', null);
     expect(looked.at(-1)).toEqual(['10.1/x', true]);
     expect(doc.text()).toBe(
-      text.replace('words', 'w\\cite{found2024}ords').replace('\\end{document}', '\\bibliographystyle{plain}\n\\bibliography{references}\n\\end{document}'),
+      text.replace('words', 'w~\\cite{found2024}ords').replace('\\end{document}', '\\bibliographystyle{plain}\n\\bibliography{references}\n\\end{document}'),
     );
     expect(app.notice).toBe(words.cite.made('references.bib'));
     // With one, nothing more is made.
@@ -660,7 +660,7 @@ describe('what S18.11 adds', () => {
       await settle();
       await referTo(referenceAsk.found.find(({ file }) => file === 'ch1.tex')!);
       expect(referenceAsk.open).toBe(false);
-      expect(doc.text()).toContain('wSection~\\ref{sec:method-2}ords');
+      expect(doc.text()).toContain('w Section~\\ref{sec:method-2}ords');
       expect(tabs.get('ch1.tex')!.text()).toBe(CHAPTER.replace('{Method}', '{Method}\\label{sec:method-2}'));
     });
 
@@ -670,7 +670,7 @@ describe('what S18.11 adds', () => {
       format('reference');
       await settle();
       await referTo(referenceAsk.found[0]!);
-      expect(doc.text()).toBe(MAIN.replace('words', 'wSection~\\ref{sec:m}ords'));
+      expect(doc.text()).toBe(MAIN.replace('words', 'w Section~\\ref{sec:m}ords'));
       expect(tabs.has('ch1.tex')).toBe(false);
     });
 
@@ -806,7 +806,10 @@ describe('the toolbar', () => {
     expect(look.toolbar).toBe(true);
     const titles = allCommands().map((command) => [command.title, command.shortcut]);
     expect(titles).toContainEqual(['Go to the toolbar', 'F10']);
-    expect(titles).toContainEqual(['Show or hide the toolbar', undefined]);
+    expect(titles).toContainEqual(['Hide the toolbar', undefined]);
+    look.toolbar = false;
+    expect(allCommands().map((command) => command.title)).toContain('Show the toolbar');
+    look.toolbar = true;
   });
 });
 

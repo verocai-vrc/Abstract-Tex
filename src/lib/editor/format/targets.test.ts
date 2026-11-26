@@ -165,6 +165,16 @@ describe('insertReference', () => {
     expect(edit.anchor).toBe(26);
   });
 
+  // S18.19: typed straight after a word, it is not glued to it: "As inChapter 2" was printed.
+  it('stands a space from a word it would touch', () => {
+    const text = 'As in\n';
+    const edit = insertReference(text, 5, 5, 'Chapter~\\ref{l}') as Edit;
+    expect(applied(text, edit.changes)).toBe('As in Chapter~\\ref{l}\n');
+    expect(edit.anchor).toBe(5 + ' Chapter~\\ref{l}'.length);
+    expect(applied('(see', (insertReference('(see', 4, 4, 'x') as Edit).changes)).toBe('(see x');
+    expect(applied('(', (insertReference('(', 1, 1, 'x') as Edit).changes)).toBe('(x');
+  });
+
   it('is declined in a formula', () => {
     expect(insertReference('$x + y$', 3, 3, 'Section~\\ref{l}')).toEqual({ declined: 'formula' });
   });

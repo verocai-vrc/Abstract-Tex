@@ -16,7 +16,12 @@ describe('a citation', () => {
     ['a ‸', 'a \\cite{k}‸'],
     ['\\cite{a‸}', '\\cite{a,k‸}'],
     ['\\cite{‸}', '\\cite{k‸}'],
-    ['a«b»', 'ab\\cite{k}‸'],
+    ['a«b»', 'ab~\\cite{k}‸'],
+    // S18.19: after a word, tied to it, as Cross-reference does, so the PDF never prints "too[1]".
+    ['say so too‸).', 'say so too~\\cite{k}‸).'],
+    ['(‸', '(\\cite{k}‸'],
+    ['a~‸', 'a~\\cite{k}‸'],
+    ['‸', '\\cite{k}‸'],
   ])('%s', (before, after) => expect(draw(before)).toBe(after));
 
   it('is declined in a formula, a comment and a name', () => {

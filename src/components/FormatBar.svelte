@@ -13,6 +13,8 @@
   import { rove, whatFits, whyGrey, type Entry, type MenuGroup, type Submenu } from '../lib/format-bar';
   import {
     ALIGN_CHOICES,
+    BAR_GROUPS,
+    MORE_ITEMS,
     family,
     FORMULA_KINDS,
     format,
@@ -23,6 +25,7 @@
     toggleToolbar,
     where,
     type FormatId,
+    type Slot,
   } from '../lib/format-controller.svelte';
   import { handledByInputMethod } from '../lib/keys';
   import { app } from '../lib/state.svelte';
@@ -38,16 +41,7 @@
     bullets: 'M6.5 3.5H14M6.5 8H14M6.5 12.5H14M2.5 3.5h1M2.5 8h1M2.5 12.5h1',
     numbers: 'M6.5 3.5H14M6.5 8H14M6.5 12.5H14M2 2.5l1.2-1v4.2M1.8 10.6c.4-1 2.2-.9 2.2.3 0 .9-1.6 1.6-2.2 2.8h2.4',
   };
-  /** The buttons, in groups; `style` is the menu of headings, and `formula` the menu of formulas. */
-  type Slot = FormatId | 'style' | 'formula';
-  const GROUPS: Slot[][] = [
-    ['undo', 'redo'],
-    ['style'],
-    ['bold', 'italic', 'underline'],
-    ['bullets', 'numbers'],
-    ['formula', 'cite', 'footnote', 'link', 'reference'],
-    ['comment', 'find', 'page'],
-  ];
+  const GROUPS = BAR_GROUPS;
   /** Buttons that say what they do in words, as Word's own do on its Insert tab. */
   const WORDED: ReadonlySet<FormatId> = new Set(['cite', 'footnote', 'link', 'reference', 'comment', 'find', 'page']);
 
@@ -114,15 +108,11 @@
   );
   const more = $derived<MenuGroup[]>([
     ...GROUPS.slice(fitting).map((group) => group.map(folded)),
-    (['superscript', 'subscript', 'strike', 'smallCaps', 'typewriter'] as const).map(entry),
-    [entry('quotation')],
-    [
-      { label: words.format.size, entries: sizes },
-      { label: words.format.align, entries: aligns },
-      entry('signs'),
-    ],
-    [entry('pageBreak'), entry('contents')],
-    [entry('clear')],
+    MORE_ITEMS[0]!.map(entry),
+    MORE_ITEMS[1]!.map(entry),
+    [{ label: words.format.size, entries: sizes }, { label: words.format.align, entries: aligns }, ...MORE_ITEMS[2]!.map(entry)],
+    MORE_ITEMS[3]!.map(entry),
+    MORE_ITEMS[4]!.map(entry),
     [{ label: words.format.hide, run: hide, grey: null }],
   ]);
 

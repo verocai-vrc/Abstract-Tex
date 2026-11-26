@@ -69,8 +69,8 @@ export const words = {
     toolbar: 'Formatting',
     more: 'More',
     hide: 'Hide the toolbar',
+    show: 'Show the toolbar',
     goTo: 'Go to the toolbar',
-    showOrHide: 'Show or hide the toolbar',
     /** A button's tooltip: its name, with its key or with why it is grey. */
     tooltip: (name: string, key: string | undefined) => (key ? `${name} (${key})` : name),
     greyTooltip: (name: string, why: string) => `${name}. ${why}`,
@@ -142,16 +142,16 @@ export const words = {
       margins: 'Margins',
       sides: { left: 'Left', right: 'Right', top: 'Top', bottom: 'Bottom' },
       cm: 'cm',
-      asTheClass: 'As the class has them',
+      asTheClass: 'The usual margins for this kind of document',
       setIn: (file: string, line: number) => `Set in ${file}, line ${line}`,
       stranger: (file: string, line: number) =>
-        `This document’s class lays out its own page, so it is left as it is. Set in ${file}, line ${line}.`,
+        `This kind of document lays out its own page, so Page leaves it alone. That is set in ${file}, line ${line}.`,
       setInRefused: (file: string, line: number) =>
-        `Nothing was changed: ${file}, line ${line}, sets this its own way and would win. Change it there, or take that line away first.`,
+        `Nothing was changed: ${file}, line ${line}, sets this its own way and would win. Change it there, or remove that line first.`,
       unreadable: (file: string) => `Nothing was changed: ${file} could not be read.`,
-      noPlace: 'Nothing was changed: no line of the settings is a safe place to add one.',
+      noPlace: 'Nothing was changed: the settings have no safe place for a new line.',
       changed: (file: string) => `Nothing was changed: ${file} changed while the page was being set. Open Page and try again.`,
-      done: (files: string) => `The page is set, in ${files}. Ctrl Z in each file takes it back.`,
+      done: (files: string) => `The page is set, in ${files}. Ctrl Z (⌘ Z on a Mac) in each file puts it back as it was.`,
       cancel: 'Cancel',
       use: 'Use these',
       close: 'Close',
@@ -259,6 +259,16 @@ export const words = {
       question: 'How do I get back an earlier version?',
       answer:
         'A version is kept each time the document becomes a PDF. With the document open, press Ctrl K (⌘ K on a Mac), type “earlier version” and press Enter; or press Source Control, the second button down the left edge, and look under Snapshots. Press a version to read it. “Restore this file” puts that file back as it was, and the version it replaces is kept too.',
+    },
+    {
+      question: 'How do I make text bold, or a heading?',
+      answer:
+        'Select the words and press B on the toolbar above your text, or Ctrl B (⌘ B on a Mac); I and U beside it make italics and underline. For a heading, put the cursor in the line and choose Heading 1, 2 or 3 in the list that says “Normal text”, near the left of the toolbar. More, at its right end, has the rest: strikethrough, symbols, a page break, the table of contents. If the toolbar is hidden, press Ctrl K (⌘ K on a Mac), type “show the toolbar” and press Enter.',
+    },
+    {
+      question: 'How do I change the letters, the size or the margins?',
+      answer:
+        'Press Page, at the right end of the toolbar. It shows the letters, the size, the spacing, the paper and the margins of the whole document as they are now. Change what you want and press “Use these”; the PDF is made again with them. Some kinds of document, such as slides or a CV, set some of these their own way, and Page says where.',
     },
     {
       question: 'Can I open a Word file?',

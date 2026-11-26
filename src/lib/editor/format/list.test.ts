@@ -48,6 +48,8 @@ describe('paragraphs become items', () => {
     ['\\maketi‸tle', 'paragraph'],
     ['\\section{A‸}', 'paragraph'],
     ['«\\maketitle»', 'noWords'],
+    // S18.19: a heading selected whole has words, but they are not a paragraph's.
+    ['«\\section{Results come first}»', 'paragraph'],
     ['% a‸', 'comment'],
     ['\\begin{verbatim}\na‸\n\\end{verbatim}', 'verbatim'],
     ['\\begin{tabular}{l}\na‸ & b\n\\end{tabular}', 'notHere'],
@@ -150,6 +152,7 @@ describe('a quotation', () => {
 
   it.each([
     ['\\section{A‸}', 'paragraph'],
+    ['«\\section{A}»', 'paragraph'],
     ['% a‸', 'comment'],
     ['\\begin{tabular}{l}\na‸\n\\end{tabular}', 'notHere'],
     ['\\begin{quote}\na‸', 'selectWords'],

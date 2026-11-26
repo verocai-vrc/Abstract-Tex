@@ -36,6 +36,25 @@ folders.
    and the PDF keeps its place. Both high-contrast looks. It is all there after a restart.
 9. Every page with the keyboard alone: Tab reaches everything, the ring is always in sight, Esc goes back.
 
+## §0b The toolbar (S18)
+
+On a copy of the essay template, at 1366 × 768.
+
+1. Select a word, press **B**: `\textbf{…}` around it, bold in the text. Press it again: gone. `Ctrl Z`
+   after three presses goes back one press at a time.
+2. In a paragraph, choose *Heading 1 (Section)* in the list that says *Normal text*. In a thesis the
+   same place says *Heading 1 (Chapter)*.
+3. *More* → *Cite*, type a DOI and Enter: `~\cite{…}` after the word, `references.bib` made, and one
+   sentence says so.
+4. *More* → *Comment* on a selected word: the comment is listed, *kept on this computer*.
+5. *More* → *Page*: Times, 12, 1.5. *Use these*: one sentence; the PDF is in Times with no missing
+   character; `Ctrl Z` in `main.tex` puts the settings back.
+6. `F10`: the ring is on Undo. `End`, `Enter` opens *More*; arrows and `Enter` choose; `Esc` gives the
+   focus back.
+7. 150% and 200% (*Text and colours*): what does not fit is in *More*, and *More* stays inside the
+   window and scrolls. Both high-contrast looks.
+8. A selected heading, then the bulleted list: "Put the cursor in a paragraph, or on an empty line."
+
 ## §1 First run and the write loop (S1.10, v0.1 exit)
 
 1. The tree shows `main.tex` with a `root` badge; the editor shows it highlighted; the status

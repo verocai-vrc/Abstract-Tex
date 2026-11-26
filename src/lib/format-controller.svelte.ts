@@ -63,6 +63,27 @@ export type AlignChoice = Align | 'rest';
 export const SIZE_CHOICES: readonly SizeChoice[] = ['small', 'normal', 'large', 'Large', 'LARGE'];
 export const ALIGN_CHOICES: readonly AlignChoice[] = ['left', 'centre', 'right', 'rest'];
 
+/** What the bar has, in groups: `style` is the menu of headings, and `formula` the menu of formulas. What does
+ * not fit goes into More, from the right. */
+export type Slot = FormatId | 'style' | 'formula';
+export const BAR_GROUPS: readonly (readonly Slot[])[] = [
+  ['undo', 'redo'],
+  ['style'],
+  ['bold', 'italic', 'underline'],
+  ['bullets', 'numbers'],
+  ['formula', 'cite', 'footnote', 'link', 'reference'],
+  ['comment', 'find', 'page'],
+];
+
+/** What More always has, in groups, around its menus of sizes and alignments. */
+export const MORE_ITEMS: readonly (readonly FormatId[])[] = [
+  ['superscript', 'subscript', 'strike', 'smallCaps', 'typewriter'],
+  ['quotation'],
+  ['signs'],
+  ['pageBreak', 'contents'],
+  ['clear'],
+];
+
 /** Those with one name; a heading's is the document's, and a size's or an alignment's is in its own list. */
 export type NamedFormat = Exclude<FormatId, `heading:${string}` | `size:${string}` | `align:${string}`>;
 
@@ -644,9 +665,17 @@ export function toggleToolbar(): void {
 }
 
 registerCommand({ id: 'toolbar:go', title: words.format.goTo, category: 'action', shortcut: 'F10', run: goToToolbar });
-registerCommand({ id: 'toolbar:toggle', title: words.format.showOrHide, category: 'action', run: toggleToolbar });
+registerCommand({
+  id: 'toolbar:toggle',
+  // As More has it while the bar is there, and what it does when it is not.
+  get title() {
+    return look.toolbar ? words.format.hide : words.format.show;
+  },
+  category: 'action',
+  run: toggleToolbar,
+});
 
-for (const id of ['undo', 'redo', 'link', 'signs', 'cite', 'reference', 'find', 'page', ...Object.keys(PRESSES)] as FormatId[]) {
+for (const id of ['undo', 'redo', 'link', 'signs', 'cite', 'reference', 'comment', 'find', 'page', ...Object.keys(PRESSES)] as FormatId[]) {
   const shortcut = FORMAT_KEYS[id];
   registerCommand({
     id: `format:${id}`,

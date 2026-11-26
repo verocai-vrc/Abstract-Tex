@@ -12,7 +12,7 @@ import type { Family } from './heading';
 import type { Declined, Edit } from './inline';
 import { placeIn, tree, type Reason } from './reader';
 
-/** `\cite{key}` after the selection or at the cursor; inside a `\cite{…}`, the key added to its list. */
+/** `\cite{key}` after the selection or at the cursor, tied to a word it follows; inside a `\cite{…}`, the key added to its list. */
 export function insertCite(text: string, from: number, to: number, key: string): Edit | Declined {
   const inCite = citeContextAt(text.slice(0, to), to);
   if (inCite) {
@@ -22,7 +22,9 @@ export function insertCite(text: string, from: number, to: number, key: string):
   }
   const { place } = placeIn(tree(text), from, to);
   if (place !== 'text') return { declined: place };
-  const insert = `\\cite{${key}}`;
+  // Tied to the word it follows, as a cross-reference is, so that "too[1]" is never printed.
+  const glued = to > 0 && /[\p{L}\p{N}.,;:!?'’)\]}]/u.test(text[to - 1]!);
+  const insert = `${glued ? '~' : ''}\\cite{${key}}`;
   return { changes: [{ from: to, to, insert }], anchor: to + insert.length, head: to + insert.length };
 }
 

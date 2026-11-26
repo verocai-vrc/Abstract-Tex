@@ -240,7 +240,8 @@ const indentOf = (text: string, at: number): string => (startsLine(text, at) ? t
 
 /** An environment with nothing in it yet. A space at the start of a line stands for the line's own. */
 function empty(text: string, nodes: readonly Node[], from: number, to: number, opening: string, closing: string): Edit | Declined {
-  if (from !== to) return declined('noWords');
+  // Words that are no paragraph's, a heading's, are told apart from no words at all.
+  if (from !== to) return declined(/[\p{L}\p{N}]/u.test(text.slice(from, to).replace(/\\[a-zA-Z@]+\*?/g, '')) ? 'paragraph' : 'noWords');
   const start = lineStart(text, from);
   const line = text.slice(start, lineEnd(text, from));
   if (line.trim() !== '') return declined('paragraph');

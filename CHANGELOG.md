@@ -5,6 +5,31 @@ with one exception, v0.9.0, explained in its entry.
 
 ## Unreleased
 
+### A toolbar, as in Word
+
+Written for someone who has only used Word: what the buttons write is ordinary LaTeX, in sight.
+
+- **The bar** over the text: undo, redo, the paragraph's style, bold, italics, underline, lists, a
+  formula, *Cite*, a footnote, a link, *Cross-reference*, *Comment*, *Find* and *Page*; what does not fit
+  is in *More*, with superscript, subscript, strikethrough, small capitals, typewriter, a quotation,
+  symbols, a page break, the table of contents and *Clear formatting*. Each is one `Ctrl Z`. A button
+  that cannot work where the cursor is says why. `F10` reaches it; it can be hidden.
+- `Ctrl B` is bold now. *Build* is *Update PDF* (`F5`), and *Diagnostics* is *Problems*.
+- **Styles** name headings for the kind of document: *Heading 1* is a chapter in a thesis and a section
+  in an essay.
+- **Cite** finds a reference by author, title or year, or looks up a DOI, arXiv number or ISBN; the
+  first one makes `references.bib` and the list of references. It is tied to the word before it.
+- **Cross-reference** lists the headings, figures, tables and numbered formulas of every file, gives one
+  a label when it has none, and writes *Section 2* in the document's language.
+- **Comments** work on any document, kept on this computer when it has no Git yet.
+- **Find and replace** in the app's own colours; *Replace all* is one `Ctrl Z`.
+- **Page** sets letters (Times, Palatino, Helvetica), size, spacing, paper and margins for the whole
+  document, tried on a copy first. Every choice was built on Tectonic, pdfLaTeX and LuaLaTeX with no
+  letter lost.
+- **The text looks like the PDF**: larger headings, bold and italics, every character still there; or
+  typewriter letters throughout, in *Text and colours*.
+- Help says how to make text bold or a heading, and how to change the letters, size and margins.
+
 - **A disk that stops answering no longer freezes the window while a file is read or saved.** After five
   seconds it is said that the text is not on disk, and taken back once it is. *Stop* ends an opening that
   waits for such a save: nothing is opened, and the text stays in the document.
