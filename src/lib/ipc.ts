@@ -365,6 +365,8 @@ export interface PasteCiteResult {
   /** `false` when `key` already named an entry in the bibliography (nothing was written);
    * `true` when a new entry was appended. */
   created: boolean;
+  /** The `.bib` made for a document that had none (S18.13): the document does not name it yet. */
+  bibMade: string | null;
 }
 
 /** Whether Zotero, with the Better BibTeX plugin, answers on `127.0.0.1:23119` (S8.1,
@@ -737,7 +739,7 @@ export const ipc = {
   /** Fetch the identified entry, deduplicate against the project's bibliography, and — on a
    * miss — append a new entry to the first `.bib` file the document names. Rejects with a
    * sentence: no network, nothing found for the identifier, or no `.bib` file to append to. */
-  pasteCite: (pasted: string) => invoke<PasteCiteResult>('paste_cite', { pasted }),
+  pasteCite: (pasted: string, createBib = false) => invoke<PasteCiteResult>('paste_cite', { pasted, createBib }),
 
   /** Probe once for a running Zotero + Better BibTeX (S8.1). Not polled automatically — call
    * this when the author opens whatever UI offers linking a collection (S8.2). */

@@ -14,6 +14,7 @@ import { toggleList, toggleQuotation } from './list';
 import { insertContents, insertFootnote, insertFormula, insertLink, insertPageBreak, setAlign, setSize } from './insert';
 import { INLINE, type Inline } from './reader';
 import { insertSign, SIGNS } from './signs';
+import { insertCite, whereTheyGo } from './cite-insert';
 
 const TECTONIC = resolve('src-tauri/binaries/tectonic-x86_64-unknown-linux-gnu');
 const TEMPLATES = ['blank', 'essay', 'paper', 'report', 'thesis', 'slides', 'letter', 'cv'];
@@ -153,6 +154,33 @@ describe.runIf(import.meta.env.MODE === 'builds')('every press, built', () => {
       const made = build(folder);
       expect(made.status, made.said).toBe(0);
       expect([...made.missing]).toEqual([]);
+    } finally {
+      if (!process.env.KEEP_BUILDS) rmSync(folder, { recursive: true, force: true });
+    }
+  }, 600_000);
+
+  // A document's first reference, as Cite makes it: `references.bib`, `\cite`, and the lines before `\end{document}`.
+  it.each(['blank', 'essay', 'report', 'slides'])('a first reference in %s', (template) => {
+    const folder = mkdtempSync(join(tmpdir(), `abstract-tex-builds-cite-${template}-`));
+    try {
+      cpSync(join('templates', template), folder, { recursive: true });
+      writeFileSync(join(folder, 'references.bib'), '@book{silva2019,\n  author = {Silva, Ana},\n  title = {Rivers},\n  year = {2019},\n  publisher = {P},\n}\n');
+      let text = readFileSync(join(folder, 'main.tex'), 'utf8');
+      const className = /\\documentclass(?:\[[^\]]*\])?\{([^}]+)\}/.exec(text)![1]!;
+      const family = headingFamily(className, className === 'report');
+      const end = text.lastIndexOf('\\end{document}');
+      const words = family === 'beamer' ? '\\begin{frame}{A}\nAs said here.\n\\end{frame}\n' : 'As said here.\n';
+      text = `${text.slice(0, end)}${words}${text.slice(end)}`;
+      const at = text.indexOf('said') + 'said'.length;
+      text = applied(text, (insertCite(text, at, at, 'silva2019') as Edit).changes);
+      const lines = whereTheyGo('main.tex', text, family)!;
+      const all = text.split('\n');
+      all.splice(lines.line - 1, 0, lines.text);
+      writeFileSync(join(folder, 'main.tex'), all.join('\n'));
+      const made = build(folder);
+      expect(made.status, made.said).toBe(0);
+      const log = readFileSync(join(folder, 'out', 'main.log'), 'utf8');
+      expect(log).not.toMatch(/Citation .* undefined/);
     } finally {
       if (!process.env.KEEP_BUILDS) rmSync(folder, { recursive: true, force: true });
     }

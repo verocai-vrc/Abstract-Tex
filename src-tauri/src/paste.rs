@@ -30,7 +30,15 @@ pub enum PasteOutcome {
         bib_file: String,
         keys_in_use: Vec<String>,
     },
+    /// No match, and no `.bib` the document names or links, and the caller asked for one to be made
+    /// (S18.13: the toolbar's Cite in a document with no bibliography yet). `bib_file` is
+    /// `references.bib`, at the top of the project; [`add_to_file_made_for_it`] makes it, or adds to it
+    /// when a file of that name is already there.
+    NewFile { bib_file: String },
 }
+
+/// The file a document's first reference goes in, when there is no bibliography yet.
+pub const FIRST_BIB_FILE: &str = "references.bib";
 
 /// A pasted identifier resolved to nothing this app can act on: no `.bib` file to append to
 /// (a document with none is not wrong, just not ready for this feature yet), or the resolved
@@ -73,7 +81,14 @@ pub enum PasteError {
 /// Title+year is the fallback for exactly that pair: an arXiv paste of something already in the
 /// bibliography as its DOI-sourced journal version, where the two records carry no common
 /// identifier field at all.
-pub fn resolve_paste(fetched: &Entry, index: &BibliographyIndex) -> Result<PasteOutcome, PasteError> {
+///
+/// `create_bib` is whether a document with no bibliography at all may have one made for it. A file the
+/// document names but that is not there is still said, not made: where it belongs is the author's.
+pub fn resolve_paste(
+    fetched: &Entry,
+    index: &BibliographyIndex,
+    create_bib: bool,
+) -> Result<PasteOutcome, PasteError> {
     if let Some(hit) = find_by_identifier(fetched, index) {
         return Ok(PasteOutcome::Existing { key: hit.key.clone() });
     }
@@ -107,6 +122,11 @@ pub fn resolve_paste(fetched: &Entry, index: &BibliographyIndex) -> Result<Paste
             BibOrigin::Linked => {}
         }
     }
+    if create_bib {
+        return Ok(PasteOutcome::NewFile {
+            bib_file: FIRST_BIB_FILE.to_string(),
+        });
+    }
     Err(PasteError::NoBibFile)
 }
 
@@ -139,6 +159,28 @@ pub fn append_new_entry(
     // UTF-8 with a sentence, which matters here because this function writes the whole file back (R7.8).
     let current = crate::project::read_text(absolute).map_err(|error| error.to_string())?;
     let (key, new_text) = render_new_entry(fetched, keys_in_use, &current);
+    crate::project::write_atomically(absolute, &new_text).map_err(|error| error.to_string())?;
+    Ok(key)
+}
+
+/// Add `fetched` to the file made for a document's first reference, making it if it is not there.
+/// A file of that name that is there already is added to, never replaced, and the new key is not one
+/// of its own: the document does not name it, so the index knows nothing of what it holds.
+pub fn add_to_file_made_for_it(absolute: &std::path::Path, fetched: &Entry) -> Result<String, String> {
+    let current = if absolute.exists() {
+        crate::project::read_text(absolute).map_err(|error| error.to_string())?
+    } else {
+        String::new()
+    };
+    let keys_in_file: Vec<String> = texbib::parse(&current)
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            texbib::Item::Entry(entry) => Some(entry.key.clone()),
+            _ => None,
+        })
+        .collect();
+    let (key, new_text) = render_new_entry(fetched, &keys_in_file, &current);
     crate::project::write_atomically(absolute, &new_text).map_err(|error| error.to_string())?;
     Ok(key)
 }
@@ -310,7 +352,7 @@ mod tests {
             None,
         )]);
         assert_eq!(
-            resolve_paste(&fetched, &index).unwrap(),
+            resolve_paste(&fetched, &index, false).unwrap(),
             PasteOutcome::Existing {
                 key: "smith2019".to_string()
             }
@@ -358,7 +400,7 @@ mod tests {
     #[test]
     fn a_new_entry_goes_to_the_first_bib_file_that_exists() {
         let index = index_of_files(vec![named_bib("missing.bib", false), named_bib("refs.bib", true)]);
-        match resolve_paste(&a_paper(), &index).unwrap() {
+        match resolve_paste(&a_paper(), &index, false).unwrap() {
             PasteOutcome::New { bib_file, .. } => assert_eq!(bib_file, "refs.bib"),
             other => panic!("expected New, got {other:?}"),
         }
@@ -371,7 +413,7 @@ mod tests {
             outside_bib("../shared/library.bib"),
             named_bib("refs.bib", true),
         ]);
-        match resolve_paste(&a_paper(), &index).unwrap() {
+        match resolve_paste(&a_paper(), &index, false).unwrap() {
             PasteOutcome::New { bib_file, .. } => assert_eq!(bib_file, "refs.bib"),
             other => panic!("expected New, got {other:?}"),
         }
@@ -382,7 +424,7 @@ mod tests {
     #[test]
     fn a_named_bib_file_that_is_not_there_yet_is_a_sentence_naming_it() {
         let index = index_of_files(vec![named_bib("refs.bib", false)]);
-        let error = resolve_paste(&a_paper(), &index).unwrap_err();
+        let error = resolve_paste(&a_paper(), &index, false).unwrap_err();
         assert_eq!(
             error,
             PasteError::BibFileNotCreated {
@@ -396,7 +438,7 @@ mod tests {
     #[test]
     fn a_document_naming_only_files_outside_the_project_is_told_why_nothing_is_written() {
         let index = index_of_files(vec![outside_bib("../shared/library.bib")]);
-        let error = resolve_paste(&a_paper(), &index).unwrap_err();
+        let error = resolve_paste(&a_paper(), &index, false).unwrap_err();
         assert_eq!(
             error,
             PasteError::BibFileNotInProject {
@@ -425,7 +467,7 @@ mod tests {
             braced_field("title", "A Paper"),
         ]);
         assert_eq!(
-            resolve_paste(&fetched, &index).unwrap(),
+            resolve_paste(&fetched, &index, false).unwrap(),
             PasteOutcome::Existing {
                 key: "zotero2015".to_string()
             }
@@ -442,7 +484,7 @@ mod tests {
             braced_field("title", "A Paper"),
         ]);
         assert_eq!(
-            resolve_paste(&fetched, &index).unwrap(),
+            resolve_paste(&fetched, &index, false).unwrap(),
             PasteOutcome::Existing {
                 key: "typed2015".to_string()
             }
@@ -461,7 +503,7 @@ mod tests {
             braced_field("title", "The Book"),
         ]);
         assert_eq!(
-            resolve_paste(&fetched, &index).unwrap(),
+            resolve_paste(&fetched, &index, false).unwrap(),
             PasteOutcome::Existing {
                 key: "book".to_string()
             }
@@ -484,7 +526,7 @@ mod tests {
             None,
         )]);
         assert_eq!(
-            resolve_paste(&fetched, &index).unwrap(),
+            resolve_paste(&fetched, &index, false).unwrap(),
             PasteOutcome::Existing {
                 key: "vaswani2017".to_string()
             }
@@ -506,7 +548,7 @@ mod tests {
             Some("9780262033848"),
         )]);
         assert_eq!(
-            resolve_paste(&fetched, &index).unwrap(),
+            resolve_paste(&fetched, &index, false).unwrap(),
             PasteOutcome::Existing {
                 key: "knuth1984".to_string()
             }
@@ -528,7 +570,7 @@ mod tests {
             None,
         )]);
         assert_eq!(
-            resolve_paste(&fetched, &index).unwrap(),
+            resolve_paste(&fetched, &index, false).unwrap(),
             PasteOutcome::Existing {
                 key: "smith2019a".to_string()
             }
@@ -549,7 +591,7 @@ mod tests {
             None,
             None,
         )]);
-        let outcome = resolve_paste(&fetched, &index).unwrap();
+        let outcome = resolve_paste(&fetched, &index, false).unwrap();
         assert!(matches!(outcome, PasteOutcome::New { .. }));
     }
 
@@ -561,7 +603,7 @@ mod tests {
             braced_field("year", "2024"),
         ]);
         let index = index_with(vec![]);
-        let outcome = resolve_paste(&fetched, &index).unwrap();
+        let outcome = resolve_paste(&fetched, &index, false).unwrap();
         match outcome {
             PasteOutcome::New {
                 bib_file,
@@ -592,7 +634,7 @@ mod tests {
             None,
             None,
         )]);
-        let outcome = resolve_paste(&fetched, &index).unwrap();
+        let outcome = resolve_paste(&fetched, &index, false).unwrap();
         match outcome {
             PasteOutcome::New { keys_in_use, .. } => {
                 let (key, _text) = render_new_entry(&fetched, &keys_in_use, "");
@@ -602,11 +644,87 @@ mod tests {
         }
     }
 
+    // S18.13. The toolbar's Cite, in a document with no bibliography yet, asks for one to be made.
+    #[test]
+    fn a_first_reference_goes_in_a_references_bib_when_asked() {
+        let index = BibliographyIndex::default();
+        assert_eq!(
+            resolve_paste(&a_paper(), &index, true),
+            Ok(PasteOutcome::NewFile {
+                bib_file: "references.bib".to_string()
+            })
+        );
+    }
+
+    #[test]
+    fn not_asked_it_is_the_error_it_always_was() {
+        let index = BibliographyIndex::default();
+        assert_eq!(
+            resolve_paste(&a_paper(), &index, false),
+            Err(PasteError::NoBibFile)
+        );
+    }
+
+    // Asked or not, a file the document names is the author's to make: it is said, not made.
+    #[test]
+    fn a_bib_that_is_named_but_missing_is_still_said() {
+        let index = index_of_files(vec![named_bib("refs.bib", false)]);
+        for asked in [false, true] {
+            assert_eq!(
+                resolve_paste(&a_paper(), &index, asked),
+                Err(PasteError::BibFileNotCreated {
+                    path: "refs.bib".to_string()
+                })
+            );
+        }
+    }
+
+    // A `references.bib` the document does not name yet: it is added to, never replaced, and the key
+    // made for the new entry is not one already in it.
+    #[test]
+    fn a_references_bib_that_is_there_but_not_named_is_added_to() {
+        let dir = tempfile::tempdir().unwrap();
+        let bib = dir.path().join("references.bib");
+        let entry = fetched_entry(vec![
+            braced_field("author", "Paper, Ann"),
+            braced_field("title", "A Paper"),
+            braced_field("year", "2024"),
+        ]);
+        // The key the entry would have in an empty file is taken already.
+        let taken = texbib::unique_key(&entry, &[]);
+        let before = format!("% mine\n@book{{{taken},\n  title = {{Mine}},\n}}\n");
+        std::fs::write(&bib, &before).unwrap();
+
+        let key = add_to_file_made_for_it(&bib, &entry).unwrap();
+
+        let after = std::fs::read_to_string(&bib).unwrap();
+        assert!(after.starts_with(&before), "{after}");
+        assert_ne!(key, taken);
+        assert!(after.contains(&format!("{{{key},")), "{after}");
+    }
+
+    #[test]
+    fn a_references_bib_that_is_not_there_is_made_with_the_one_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let bib = dir.path().join("references.bib");
+        let key = add_to_file_made_for_it(&bib, &a_paper()).unwrap();
+        let after = std::fs::read_to_string(&bib).unwrap();
+        assert_eq!(
+            texbib::parse(&after)
+                .items
+                .iter()
+                .filter(|item| matches!(item, texbib::Item::Entry(_)))
+                .count(),
+            1
+        );
+        assert!(after.contains(&key));
+    }
+
     #[test]
     fn no_bib_file_is_a_named_error_not_a_panic() {
         let fetched = fetched_entry(vec![braced_field("title", "A Paper")]);
         let index = BibliographyIndex::default();
-        assert_eq!(resolve_paste(&fetched, &index), Err(PasteError::NoBibFile));
+        assert_eq!(resolve_paste(&fetched, &index, false), Err(PasteError::NoBibFile));
     }
 
     #[test]
@@ -618,7 +736,7 @@ mod tests {
             braced_field("year", "2024"),
         ]);
         let index = index_with(vec![]);
-        let first = resolve_paste(&fetched, &index).unwrap();
+        let first = resolve_paste(&fetched, &index, false).unwrap();
         let (first_key, text_after_first) = match first {
             PasteOutcome::New { keys_in_use, .. } => render_new_entry(&fetched, &keys_in_use, ""),
             other => panic!("expected New, got {other:?}"),
@@ -633,7 +751,7 @@ mod tests {
             None,
             None,
         )]);
-        let second = resolve_paste(&fetched, &index_after).unwrap();
+        let second = resolve_paste(&fetched, &index_after, false).unwrap();
         assert!(text_after_first.contains(&first_key));
         assert_eq!(second, PasteOutcome::Existing { key: first_key });
     }

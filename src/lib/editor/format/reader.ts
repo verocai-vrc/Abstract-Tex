@@ -589,6 +589,10 @@ export type Reason =
   | 'hasContents'
   | 'inSlides'
   | 'noFootnotes'
+  | 'noReferences'
+  | 'byHand'
+  | 'biblatex'
+  | 'noEnd'
   | 'noDocument'
   | 'onlyTex'
   | 'conflict';

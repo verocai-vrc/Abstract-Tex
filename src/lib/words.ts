@@ -22,6 +22,11 @@ export const words = {
   problems: 'Problems',
 
   // The toolbar (S18.4). A button, its tooltip and its line in the palette have one name.
+  cite: {
+    lookingUp: 'Looking the reference up…',
+    made: (file: string) => `The first reference is in ${file}, a new file, and the list of references now ends the document.`,
+    madeOnly: (file: string) => `The first reference is in ${file}, a new file. Name it in the document with \\bibliography{references}.`,
+  },
   format: {
     toolbar: 'Formatting',
     more: 'More',
@@ -55,8 +60,17 @@ export const words = {
       'formula:own': 'Formula on a line of its own',
       'formula:numbered': 'Numbered formula',
       signs: 'Symbols…',
+      cite: 'Cite',
     } satisfies Record<NamedFormat, string> as Record<NamedFormat, string>,
     formula: 'Formula',
+    citeWindow: {
+      title: 'Cite',
+      search: 'Find a reference, or type its DOI, arXiv number or ISBN',
+      searchExample: 'For example silva 2019, or 10.1000/xyz123',
+      none: 'No reference matches. A DOI, an arXiv number or an ISBN is looked up when you press Enter.',
+      empty: 'The document has no references yet. Type a DOI, an arXiv number or an ISBN and press Enter.',
+      close: 'Close',
+    },
     signsWindow: {
       title: 'Symbols',
       search: 'Find a symbol by name',
@@ -132,6 +146,10 @@ export const words = {
       hasContents: 'The document has a table of contents already.',
       inSlides: 'Slides have no pages to break. Make a new slide instead.',
       noFootnotes: 'A CV has no footnotes.',
+      noReferences: 'A letter has no list of references.',
+      byHand: 'The references here are written by hand at the end of the document. Cite one by typing \\cite{ and its name.',
+      biblatex: 'The document is set up for biblatex but names no file of references. Add \\addbibresource{references.bib} to its settings first.',
+      noEnd: 'The document has no \\end{document}, so there is nowhere to put its list of references.',
     } satisfies Record<Reason, string> as Record<Reason, string>,
   },
 

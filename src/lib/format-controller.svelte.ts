@@ -13,6 +13,10 @@ import { toggleList, toggleQuotation } from './editor/format/list';
 import { NO_FACTS, type Align, type Inline, type Reason, type Size } from './editor/format/reader';
 import { insertContents, insertFootnote, insertFormula, insertLink, insertPageBreak, setAlign, setSize } from './editor/format/insert';
 import { insertSign, type Sign } from './editor/format/signs';
+import { bibliographyRefusal, insertCite, whereTheyGo } from './editor/format/cite-insert';
+import { bibliography } from './bibliography.svelte';
+import { ipc } from './ipc';
+import { trackPaste } from './editor/paste';
 import { pressIn, pressOn, writtenBy, type Press } from './editor/format/run';
 import type { EditorState } from '@codemirror/state';
 import { whyGrey, type Where } from './format-bar';
@@ -41,7 +45,8 @@ export type FormatId =
   | `size:${SizeChoice}`
   | `align:${AlignChoice}`
   | `formula:${FormulaKind}`
-  | 'signs';
+  | 'signs'
+  | 'cite';
 
 export type FormulaKind = 'line' | 'own' | 'numbered';
 export const FORMULA_KINDS: readonly FormulaKind[] = ['line', 'own', 'numbered'];
@@ -74,7 +79,7 @@ const aligned =
   (text, from, to) =>
     setAlign(text, from, to, align === 'rest' ? null : align);
 
-const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs'>, Press> = {
+const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite'>, Press> = {
   'formula:line': (text, from, to) => insertFormula(text, from, to, 'line'),
   'formula:own': (text, from, to) => insertFormula(text, from, to, 'own'),
   'formula:numbered': (text, from, to) => insertFormula(text, from, to, 'numbered'),
@@ -150,6 +155,7 @@ export function format(id: FormatId): void {
   if (reason) app.notice = words.format.reasons[reason];
   else if (id === 'link') return askForLink(view.state);
   else if (id === 'signs') return void (signsAsk.open = true);
+  else if (id === 'cite') return askForCite();
   else pressNeeding(NEEDS[id] ?? [], PRESSES[id]);
   view.focus();
 }
@@ -198,6 +204,94 @@ export function putSign(sign: Sign): void {
 export function closeSigns(): void {
   signsAsk.open = false;
   activeEditor.view?.focus();
+}
+
+/** The Cite window: open or not. */
+class CiteAsk {
+  open = $state(false);
+}
+
+export const citeAsk = new CiteAsk();
+
+/** Whether the document names a `.bib` that is there, to which a new reference can go. */
+const hasBibliography = (): boolean => (bibliography.index?.files ?? []).some((file) => file.exists);
+
+function askForCite(): void {
+  const refused = hasBibliography() ? null : bibliographyRefusal(documentSettings.current, rootTexts());
+  if (refused) app.notice = words.format.reasons[refused];
+  else citeAsk.open = true;
+}
+
+/** The root's text as the editor has it, or the text in front when the root is not open. */
+function rootTexts(): string[] {
+  const root = app.project?.rootFile;
+  const doc = (root ? openDocument(root) : undefined) ?? app.activeDoc;
+  return doc ? [doc.text()] : [];
+}
+
+export function closeCite(): void {
+  citeAsk.open = false;
+  activeEditor.view?.focus();
+}
+
+/** A reference from the list, cited where the cursor is. */
+export function citeKey(key: string): void {
+  closeCite();
+  const { view } = activeEditor;
+  const doc = app.activeDoc;
+  if (!view || !doc) return;
+  const reason = pressIn(view, doc.undo, (text, from, to) => insertCite(text, from, to, key));
+  if (reason) app.notice = words.format.reasons[reason];
+}
+
+/**
+ * What was typed in the Cite window and Enter pressed: a DOI, arXiv number or ISBN is looked up as a paste
+ * is, and the first reference is the one cited when it is none of those. A document with no bibliography
+ * gets `references.bib`, and the lines that print it before `\end{document}`.
+ */
+export async function citeTyped(typed: string, first: string | null): Promise<void> {
+  const kind = typed.trim() === '' ? null : await ipc.identifyPaste(typed.trim());
+  if (kind === null) {
+    if (first !== null) citeKey(first);
+    return;
+  }
+  closeCite();
+  const { view } = activeEditor;
+  if (!view) return;
+  const { from, to } = view.state.selection.main;
+  const place = trackPaste(view, from, to);
+  tell(words.cite.lookingUp);
+  try {
+    const { key, bibMade } = await ipc.pasteCite(typed.trim(), !hasBibliography());
+    const where = place.range();
+    const edit = insertCite(view.state.doc.toString(), where.to, where.to, key);
+    if ('declined' in edit) app.notice = words.format.reasons[edit.declined];
+    else view.dispatch({ changes: edit.changes, selection: { anchor: edit.anchor } });
+    if (app.notice === words.cite.lookingUp) app.notice = null;
+    if (bibMade) await addTheList(bibMade);
+  } catch (error) {
+    app.notice = String(error);
+  } finally {
+    place.release();
+  }
+}
+
+/** The lines that print the new bibliography, before the root's `\end{document}`, and one sentence. */
+async function addTheList(bibMade: string): Promise<void> {
+  const root = app.project?.rootFile;
+  const doc = root ? await openBehind(root) : null;
+  const edit = root && doc ? whereTheyGo(root, doc.text(), family()) : null;
+  if (!edit || !doc?.applyLine(edit, doc === app.activeDoc)) return tell(words.cite.madeOnly(bibMade));
+  const first = edit.text.split('\n')[0]!;
+  tell(words.cite.made(bibMade), {
+    label: words.format.showLine,
+    run: () =>
+      void (async () => {
+        await openFile(edit.file);
+        const line = openDocument(edit.file)?.text().split('\n').indexOf(first) ?? -1;
+        if (line >= 0) jumpToLine(line + 1);
+      })(),
+  });
 }
 
 export function cancelLink(): void {
@@ -379,7 +473,7 @@ export function toggleToolbar(): void {
 registerCommand({ id: 'toolbar:go', title: words.format.goTo, category: 'action', shortcut: 'F10', run: goToToolbar });
 registerCommand({ id: 'toolbar:toggle', title: words.format.showOrHide, category: 'action', run: toggleToolbar });
 
-for (const id of ['undo', 'redo', 'link', 'signs', ...Object.keys(PRESSES)] as FormatId[]) {
+for (const id of ['undo', 'redo', 'link', 'signs', 'cite', ...Object.keys(PRESSES)] as FormatId[]) {
   const shortcut = FORMAT_KEYS[id];
   registerCommand({
     id: `format:${id}`,

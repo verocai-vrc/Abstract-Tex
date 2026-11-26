@@ -32,10 +32,16 @@ vi.mock('./controller.svelte', () => ({
 /** Each question to Rust, waiting for its answer; `null` is a folder with no main file. */
 let asked: Array<(answer: Settings | null) => void> = [];
 const remembered: unknown[] = [];
+const looked: Array<[string, boolean]> = [];
 vi.mock('./ipc', () => ({
   ipc: {
     setPreferences: (change: unknown) => Promise.resolve(remembered.push(change) && change),
     documentSettings: () => new Promise<Settings | null>((resolve) => void asked.push(resolve)),
+    identifyPaste: async (typed: string) => (typed.startsWith('10.') ? 'doi' : null),
+    pasteCite: async (typed: string, createBib: boolean) => {
+      looked.push([typed, createBib]);
+      return { key: 'found2024', created: true, bibMade: createBib ? 'references.bib' : null };
+    },
   },
 }));
 
@@ -47,6 +53,8 @@ const { look } = await import('./look.svelte');
 const { documentSettings, forgetSettings, readSettings, settingsMayHaveChanged } = await import('./settings.svelte');
 const { format, goToToolbar, closeSigns, linkAsk, makeLink, nameOf, pressNeeding, putSign, signsAsk, toggleToolbar } = await import('./format-controller.svelte');
 const { SIGNS } = await import('./editor/format/signs');
+const { citeAsk, citeKey, citeTyped } = await import('./format-controller.svelte');
+const { bibliography } = await import('./bibliography.svelte');
 
 const calls: string[] = [];
 
@@ -565,6 +573,45 @@ describe('what S18.11 adds', () => {
     const fresh = inFront('main.tex', MAIN, 'words').doc;
     format('formula:numbered');
     expect(fresh.text()).toContain('\\begin{equation}  \\end{equation}');
+  });
+
+  it('Cite opens its list, and a reference from it is cited where the cursor is', () => {
+    bibliography.index = { files: [{ path: 'r.bib', exists: true }], entries: [], citations: [], hasNociteStar: false } as never;
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    format('cite');
+    expect(citeAsk.open).toBe(true);
+    citeKey('silva2019');
+    expect(citeAsk.open).toBe(false);
+    expect(doc.text()).toBe(MAIN.replace('words', 'w\\cite{silva2019}ords'));
+  });
+
+  it('a letter with no bibliography is not given one', async () => {
+    bibliography.index = { files: [], entries: [], citations: [], hasNociteStar: false } as never;
+    inFront('main.tex', MAIN, 'words');
+    await known(said({ class: { name: 'letter', options: [], place: { file: 'main.tex', line: 1, text: '' } } }));
+    format('cite');
+    expect(citeAsk.open).toBe(false);
+    expect(app.notice).toBe(words.format.reasons.noReferences);
+  });
+
+  it('a DOI is looked up, and a first reference brings the list of references before \\end{document}', async () => {
+    bibliography.index = { files: [], entries: [], citations: [], hasNociteStar: false } as never;
+    app.project = { rootDir: '/a', rootFile: 'main.tex' } as ProjectInfo;
+    const text = `${MAIN}\\end{document}\n`;
+    const { doc } = inFront('main.tex', text, 'words');
+    await citeTyped(' 10.1/x ', null);
+    expect(looked.at(-1)).toEqual(['10.1/x', true]);
+    expect(doc.text()).toBe(
+      text.replace('words', 'w\\cite{found2024}ords').replace('\\end{document}', '\\bibliographystyle{plain}\n\\bibliography{references}\n\\end{document}'),
+    );
+    expect(app.notice).toBe(words.cite.made('references.bib'));
+    // With one, nothing more is made.
+    bibliography.index = { files: [{ path: 'references.bib', exists: true }], entries: [], citations: [], hasNociteStar: false } as never;
+    await citeTyped('10.1/y', null);
+    expect(looked.at(-1)).toEqual(['10.1/y', false]);
+    // Words that are no number cite the reference marked.
+    await citeTyped('silva', 'silva2019');
+    expect(doc.text()).toContain('\\cite{silva2019}');
   });
 
   it('size and alignment are named as the menu has them', () => {

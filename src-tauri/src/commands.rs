@@ -679,6 +679,9 @@ pub fn identify_paste(pasted: String) -> Option<String> {
 pub struct PasteCiteResult {
     pub key: String,
     pub created: bool,
+    /// The `.bib` file this paste made for a document that had none (S18.13), which the document
+    /// does not name yet: the caller adds the lines that do.
+    pub bib_made: Option<String>,
 }
 
 /// Paste-to-cite (S7.6): identify `pasted`, fetch its entry from the matching source, deduplicate
@@ -693,6 +696,7 @@ pub async fn paste_cite(
     app: AppHandle,
     state: State<'_, AppState>,
     pasted: String,
+    create_bib: bool,
 ) -> CommandResult<PasteCiteResult> {
     let identified =
         texbib::acquire::identify(&pasted).ok_or_else(|| "Not a DOI, arXiv id, or ISBN.".to_string())?;
@@ -706,8 +710,24 @@ pub async fn paste_cite(
         project_root(&state)?.ok_or_else(|| "No root .tex file found.".to_string())?;
     let index = bibliography::build_index(&root_dir, &root_file, &extra_bib_files);
 
-    match crate::paste::resolve_paste(&fetched, &index).map_err(to_message)? {
-        crate::paste::PasteOutcome::Existing { key } => Ok(PasteCiteResult { key, created: false }),
+    match crate::paste::resolve_paste(&fetched, &index, create_bib).map_err(to_message)? {
+        crate::paste::PasteOutcome::Existing { key } => Ok(PasteCiteResult {
+            key,
+            created: false,
+            bib_made: None,
+        }),
+        crate::paste::PasteOutcome::NewFile { bib_file } => {
+            let key = with_project(&state, |project| {
+                let absolute = project.resolve_for_write(&bib_file)?;
+                crate::paste::add_to_file_made_for_it(&absolute, &fetched).map_err(anyhow::Error::msg)
+            })?;
+            emit_bibliography(&app);
+            Ok(PasteCiteResult {
+                key,
+                created: true,
+                bib_made: Some(bib_file),
+            })
+        }
         crate::paste::PasteOutcome::New {
             bib_file,
             keys_in_use,
@@ -719,7 +739,11 @@ pub async fn paste_cite(
                 crate::paste::append_new_entry(&absolute, &fetched, &keys_in_use).map_err(anyhow::Error::msg)
             })?;
             emit_bibliography(&app);
-            Ok(PasteCiteResult { key, created: true })
+            Ok(PasteCiteResult {
+                key,
+                created: true,
+                bib_made: None,
+            })
         }
     }
 }
