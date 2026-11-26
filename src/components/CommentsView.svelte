@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Comments view (S14.3c), the fourth tenant of the left pane: who said what about which
-  // words, open ones first. Comments live in the project's Git history (Rust); this view only
-  // reads them and asks for the three things that change them.
+  // words, open ones first. Rust keeps them, in the document's Git or on this computer (S18.15);
+  // this view only reads them and asks for the three things that change them.
   import {
     cancelComment,
     jumpToComment,
@@ -14,6 +14,9 @@
   import { groupComments, problemSentence, quotePreview } from '../lib/comments';
   import { app } from '../lib/state.svelte';
   import { handledByInputMethod } from '../lib/keys';
+  import { words } from '../lib/words';
+
+  const said = words.comments;
 
   /** Svelte action: focus the element when it is created, so the keyboard is in the comment box. */
   function focusOnCreate(node: HTMLElement) {
@@ -23,21 +26,21 @@
   const groups = $derived(groupComments(comments.rows ?? [], app.activePath));
 </script>
 
-<aside class="left-pane comments" aria-label="Comments">
+<aside class="left-pane comments" aria-label={said.title}>
   <div class="sidebar-head">
-    <span class="label">Comments</span>
-    <button class="ghost" title="Comment on the selected text" aria-label="Comment on the selected text" onclick={startComment}>+</button>
+    <span class="label">{said.title}</span>
+    <button class="ghost" title={said.add} aria-label={said.add} onclick={startComment}>+</button>
   </div>
 
   {#if comments.draft}
-    <section class="draft" aria-label="New comment">
+    <section class="draft" aria-label={said.newComment}>
       <p class="quote">“{quotePreview(comments.draft.quote)}”</p>
       <textarea
         use:focusOnCreate
         bind:value={comments.body}
         rows="3"
-        placeholder="Write a comment…"
-        aria-label="Comment"
+        placeholder={said.placeholder}
+        aria-label={said.comment}
         onkeydown={(event) => {
           if (handledByInputMethod(event)) return; // Escape abandons a composition; it must not drop the comment (R7.4)
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) void saveComment();
@@ -46,21 +49,21 @@
       ></textarea>
       <div class="buttons">
         <button class="primary" disabled={!comments.body.trim() || comments.saving} onclick={() => void saveComment()}
-          >Comment</button
+          >{said.save}</button
         >
-        <button class="ghost" onclick={cancelComment}>Cancel</button>
+        <button class="ghost" onclick={cancelComment}>{said.cancel}</button>
       </div>
     </section>
   {/if}
 
   {#if !app.project}
-    <p class="hint">Open a folder to see its comments.</p>
+    <p class="hint">{said.noDocument}</p>
   {:else if comments.error}
     <p class="hint">{comments.error}</p>
   {:else if comments.rows === null}
-    <p class="hint">Reading comments…</p>
+    <p class="hint">{said.reading}</p>
   {:else if comments.rows.length === 0}
-    <p class="hint">No comments yet. Select some text and choose “Comment on selection…”.</p>
+    <p class="hint">{said.none}</p>
   {:else}
     <ul class="list">
       {#each groups.open as row (row.id)}
@@ -69,7 +72,7 @@
     </ul>
     {#if groups.resolved.length > 0}
       <details class="resolved">
-        <summary>Resolved ({groups.resolved.length})</summary>
+        <summary>{said.resolved(groups.resolved.length)}</summary>
         <ul class="list">
           {#each groups.resolved as row (row.id)}
             {@render comment(row)}
@@ -77,7 +80,10 @@
         </ul>
       </details>
     {/if}
-    <button class="ghost refresh" onclick={() => void refreshComments()}>Refresh</button>
+    <button class="ghost refresh" onclick={() => void refreshComments()}>{said.refresh}</button>
+  {/if}
+  {#if app.project && comments.keptHere}
+    <p class="hint kept">{said.keptHere}</p>
   {/if}
 </aside>
 
@@ -90,7 +96,7 @@
       {#if problemSentence(row)}<span class="problem">{problemSentence(row)}</span>{/if}
     </button>
     <button class="ghost" onclick={() => void setCommentResolved(row, !row.resolved)}>
-      {row.resolved ? 'Reopen' : 'Resolve'}
+      {row.resolved ? said.reopen : said.resolve}
     </button>
   </li>
 {/snippet}

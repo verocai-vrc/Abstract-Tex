@@ -492,7 +492,7 @@ fn seconds_since_epoch() -> i64 {
 
 /// Every comment in the project, oldest first, each reanchored against the files on disk.
 #[tauri::command]
-pub async fn comments_list(state: State<'_, AppState>) -> CommandResult<Vec<crate::comments::CommentRow>> {
+pub async fn comments_list(state: State<'_, AppState>) -> CommandResult<crate::comments::CommentList> {
     let root = with_project(&state, |project| Ok(project.root_dir.clone()))?;
     tauri::async_runtime::spawn_blocking(move || crate::comments::list(&root))
         .await
@@ -504,6 +504,7 @@ pub async fn comments_list(state: State<'_, AppState>) -> CommandResult<Vec<crat
 #[tauri::command]
 pub async fn comment_add(
     state: State<'_, AppState>,
+    preferences: State<'_, crate::preferences::PreferencesFile>,
     file: String,
     text: String,
     from: usize,
@@ -511,8 +512,18 @@ pub async fn comment_add(
     body: String,
 ) -> CommandResult<String> {
     let root = with_project(&state, |project| Ok(project.root_dir.clone()))?;
+    let chosen = preferences.read().author;
     tauri::async_runtime::spawn_blocking(move || {
-        crate::comments::add_comment(&root, &file, &text, from, to, &body, seconds_since_epoch())
+        crate::comments::add_comment(
+            &root,
+            &file,
+            &text,
+            from,
+            to,
+            &body,
+            &chosen,
+            seconds_since_epoch(),
+        )
     })
     .await
     .map_err(to_message)?
@@ -550,12 +561,14 @@ pub async fn comments_sync(state: State<'_, AppState>) -> CommandResult<crate::c
 #[tauri::command]
 pub async fn comment_set_resolved(
     state: State<'_, AppState>,
+    preferences: State<'_, crate::preferences::PreferencesFile>,
     id: String,
     resolved: bool,
 ) -> CommandResult<()> {
     let root = with_project(&state, |project| Ok(project.root_dir.clone()))?;
+    let chosen = preferences.read().author;
     tauri::async_runtime::spawn_blocking(move || {
-        crate::comments::set_resolved(&root, &id, resolved, seconds_since_epoch())
+        crate::comments::set_resolved(&root, &id, resolved, &chosen, seconds_since_epoch())
     })
     .await
     .map_err(to_message)?

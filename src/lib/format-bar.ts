@@ -49,6 +49,7 @@ export function whyGrey(id: FormatId, { path, facts, hasView, family, inSettings
   if (!hasView) return 'conflict';
   if (id === 'undo' || id === 'redo') return null;
   if (!isCitingSource(path)) return 'onlyTex';
+  if (id === 'comment') return null; // any words can be commented on, in a formula or a comment of LaTeX too
   if (facts.place === 'comment' || facts.place === 'verbatim') return facts.place;
   if (isBlock(id) && inSettings) return 'settings';
   if (isBlock(id) && (facts.place === 'settings' || facts.place === 'after')) return facts.place;

@@ -2391,6 +2391,7 @@ export async function showChosenFile(file: string, info: ProjectInfo): Promise<v
 function forgetWhatTheOldProjectLeftOpen(): void {
   comments.rows = null;
   comments.error = null;
+  comments.keptHere = false;
   comments.draft = null;
   comments.body = '';
   // The list is read when the view is shown; if it is showing now, it would say "Reading…" for good.
@@ -2849,11 +2850,12 @@ registerCommand({
   run: () => openPdfFind(),
 });
 // ---------------------------------------------------------------------------------------------
-// S14.3c: comments. Kept in the project's Git history by Rust; nothing here sends them anywhere.
+// S14.3c: comments. Kept by Rust in the document's Git history, or on this computer where it has none
+// (S18.15); nothing here sends them anywhere.
 // ---------------------------------------------------------------------------------------------
 
-/** Read every comment. A folder that is not a Git repository answers with a sentence, kept as
- * `comments.error` and shown in place of the list rather than as a failure. */
+/** Read every comment. One that cannot be read answers with a sentence, kept as `comments.error` and
+ * shown in place of the list rather than as a failure. */
 export async function refreshComments(): Promise<void> {
   if (!app.project) {
     comments.rows = null;
@@ -2861,7 +2863,9 @@ export async function refreshComments(): Promise<void> {
     return;
   }
   try {
-    comments.rows = await ipc.commentsList();
+    const list = await ipc.commentsList();
+    comments.rows = list.rows;
+    comments.keptHere = list.keptHere;
     comments.error = null;
   } catch (error) {
     comments.rows = null;

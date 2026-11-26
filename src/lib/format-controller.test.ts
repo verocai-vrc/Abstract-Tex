@@ -28,6 +28,7 @@ vi.mock('./controller.svelte', () => ({
   },
   openFile: async (path: string) => void (shown.push(path), (app.activePath = path)),
   jumpToLine: (line: number) => void shown.push(String(line)),
+  startComment: () => void calls.push('comment'),
 }));
 /** Each question to Rust, waiting for its answer; `null` is a folder with no main file. */
 let asked: Array<(answer: Settings | null) => void> = [];
@@ -681,6 +682,13 @@ describe('what S18.11 adds', () => {
       format('cite');
       expect(citeAsk.open).toBe(false);
     });
+  });
+
+  it('Comment on the bar begins a comment on the selection, in a comment of LaTeX too', () => {
+    inFront('main.tex', MAIN.replace('words', '% words'), 'words');
+    format('comment');
+    expect(calls).toContain('comment');
+    expect(app.notice).toBeNull();
   });
 
   it('size and alignment are named as the menu has them', () => {

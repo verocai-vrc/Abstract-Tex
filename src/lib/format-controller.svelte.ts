@@ -4,7 +4,7 @@
 // the undo history and the notice. It imports `controller`, never the reverse.
 
 import { registerCommand } from './commands';
-import { jumpToLine, openBehind, openDocument, openFile, saveOpenFiles, showPane, tell } from './controller.svelte';
+import { jumpToLine, openBehind, openDocument, openFile, saveOpenFiles, showPane, startComment, tell } from './controller.svelte';
 import type { LineEdit, OpenDocument } from './document';
 import { activeEditor } from './editor/active-view.svelte';
 import { headingChoices, headingFamily, newSlide, setHeading, toggleNumber, type Family, type Heading } from './editor/format/heading';
@@ -48,7 +48,8 @@ export type FormatId =
   | `formula:${FormulaKind}`
   | 'signs'
   | 'cite'
-  | 'reference';
+  | 'reference'
+  | 'comment';
 
 export type FormulaKind = 'line' | 'own' | 'numbered';
 export const FORMULA_KINDS: readonly FormulaKind[] = ['line', 'own', 'numbered'];
@@ -81,7 +82,7 @@ const aligned =
   (text, from, to) =>
     setAlign(text, from, to, align === 'rest' ? null : align);
 
-const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite' | 'reference'>, Press> = {
+const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite' | 'reference' | 'comment'>, Press> = {
   'formula:line': (text, from, to) => insertFormula(text, from, to, 'line'),
   'formula:own': (text, from, to) => insertFormula(text, from, to, 'own'),
   'formula:numbered': (text, from, to) => insertFormula(text, from, to, 'numbered'),
@@ -159,6 +160,7 @@ export function format(id: FormatId): void {
   else if (id === 'signs') return void (signsAsk.open = true);
   else if (id === 'cite') return askForCite();
   else if (id === 'reference') return void askForReference();
+  else if (id === 'comment') return startComment();
   else pressNeeding(NEEDS[id] ?? [], PRESSES[id]);
   view.focus();
 }

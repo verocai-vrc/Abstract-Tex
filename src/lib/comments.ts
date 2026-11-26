@@ -52,7 +52,7 @@ export function problemSentence(row: CommentRow): string | null {
     case 'orphaned':
       return 'The text this was about has changed, or now appears more than once.';
     case 'fileMissing':
-      return `${row.file} is no longer in the project.`;
+      return `${row.file} is no longer in the document.`;
   }
 }
 

@@ -632,6 +632,12 @@ export type Discarded = 'restored' | 'deleted';
 
 /** What `git_sync` decided (`abstract_tex_git::SyncOutcome`), S11.1b — the one-verb path's own
  * answer, which `git.svelte.ts`'s `syncOutcomeSentence` turns into the words under the button. */
+/** A document's comments, and whether they are kept on this computer only (S18.15). */
+export interface CommentList {
+  rows: CommentRow[];
+  keptHere: boolean;
+}
+
 /** What `comments_sync` did: `received` means the list should be read again. */
 export interface CommentsSync {
   received: boolean;
@@ -938,7 +944,7 @@ export const ipc = {
   /** S16.3: stop offering a report (it is kept on disk). */
   crashDismiss: (id: string) => invoke<void>('crash_dismiss', { id }),
   /** S14.3b: every comment in the project, reanchored against the files on disk. Rejects with a sentence when the folder is not a Git repository. */
-  commentsList: () => invoke<CommentRow[]>('comments_list'),
+  commentsList: () => invoke<CommentList>('comments_list'),
   /** S14.3d: exchange comments with the remote, after a successful Sync. */
   commentsSync: () => invoke<CommentsSync>('comments_sync'),
   /** S14.3b: comment on `from..to` (UTF-16 units) of `text`, the editor's buffer. Resolves to the comment's id. */

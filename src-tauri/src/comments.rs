@@ -4,23 +4,23 @@
 //!
 //! **What it must never do:** never write to the working tree, the index or any branch — comments
 //! live only on `refs/abstract-tex/comments`; never invent a Git repository for a folder that has
-//! none (a comment needs somewhere to be kept, and creating `.git` is Sync's decision, not ours);
-//! and never hand the frontend a byte offset — CodeMirror counts UTF-16 units, so every position
-//! leaving this module is converted to them.
+//! none (S18.15: such a document's comments are kept on this computer, in a store of their own, by
+//! `abstract_tex_comments::project`, which is the only door this module opens); and never hand the
+//! frontend a byte offset — CodeMirror counts UTF-16 units, so every position leaving this module
+//! is converted to them.
 
 use std::path::Path;
 
+use abstract_tex_comments::project::{self, KeptIn};
 use abstract_tex_comments::{
-    add, author_name, fetch_refspec, has_comments, load, merge_from, push_refspec, resolve, AnchorStatus,
-    CommentRecord, MergeOutcome, OrphanReason,
+    fetch_refspec, has_comments, merge_from, push_refspec, AnchorStatus, CommentRecord, MergeOutcome,
+    OrphanReason,
 };
 use serde::Serialize;
 
 /// What went wrong, in a sentence an author can read.
 #[derive(Debug, thiserror::Error)]
 pub enum CommentError {
-    #[error("Comments are kept in the project's Git history, and this folder is not a Git repository yet.")]
-    NotARepository,
     #[error("Select some text first; a comment has to be about something.")]
     EmptySelection,
     #[error("\"{0}\" is not a file inside this project, so a comment cannot be about it.")]
@@ -67,11 +67,13 @@ fn is_inside_project(relative: &str) -> bool {
         && !relative.contains('\\')
 }
 
-fn open(root: &Path) -> Result<abstract_tex_comments::Repository, CommentError> {
-    abstract_tex_comments::open(root).map_err(|error| match error {
-        abstract_tex_comments::CommentsError::NotARepository => CommentError::NotARepository,
-        other => CommentError::Store(other),
-    })
+/// The comments of a document, and whether they are kept on this computer only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommentList {
+    pub rows: Vec<CommentRow>,
+    /// The folder is not a Git repository of its own, so *Sync* does not send them.
+    pub kept_here: bool,
 }
 
 /// UTF-16 units before byte offset `byte` of `text`.
@@ -97,7 +99,7 @@ fn byte_offset(text: &str, unit: usize) -> Option<usize> {
 /// the editor's buffer always uses `\n` and puts the file's own line ending back when it saves
 /// (review finding R7.11). The offsets a row reports are in that text too, which is what the
 /// editor counts in.
-pub fn list(root: &Path) -> Result<Vec<CommentRow>, CommentError> {
+pub fn list(root: &Path) -> Result<CommentList, CommentError> {
     list_with(root, &|relative| {
         std::fs::read_to_string(root.join(relative))
             .ok()
@@ -106,11 +108,7 @@ pub fn list(root: &Path) -> Result<Vec<CommentRow>, CommentError> {
 }
 
 /// [`list`] with the file reader passed in, so a test can watch what is read and when.
-fn list_with(
-    root: &Path,
-    read_file: &dyn Fn(&str) -> Option<String>,
-) -> Result<Vec<CommentRow>, CommentError> {
-    let repository = open(root)?;
+fn list_with(root: &Path, read_file: &dyn Fn(&str) -> Option<String>) -> Result<CommentList, CommentError> {
     // Each file is read once per listing, and every comment on it is placed against that one copy.
     // Reading again to convert offsets meant the offsets (found in the first copy) were sliced out
     // of a second one that could have changed in between, which panics (review finding R3.7). A name
@@ -129,7 +127,7 @@ fn list_with(
             })
             .clone()
     };
-    let mut rows: Vec<CommentRow> = load(&repository, read_file)?
+    let mut rows: Vec<CommentRow> = project::load(root, read_file)?
         .into_iter()
         .map(|loaded| {
             let (state, from, to) = match loaded.status {
@@ -161,10 +159,13 @@ fn list_with(
         })
         .collect();
     rows.sort_by(|a, b| a.created.cmp(&b.created).then_with(|| a.id.cmp(&b.id)));
-    Ok(rows)
+    let kept_here = project::kept_in(root) == KeptIn::ThisComputer;
+    Ok(CommentList { rows, kept_here })
 }
 
-/// Add a comment on `from..to` (UTF-16 units) of `text`, the buffer as the author sees it.
+/// Add a comment on `from..to` (UTF-16 units) of `text`, the buffer as the author sees it. `chosen`
+/// is the name kept in Preferences, which signs it where Git names nobody.
+#[allow(clippy::too_many_arguments)] // each is one thing the editor knows; a struct would only rename them
 pub fn add_comment(
     root: &Path,
     file: &str,
@@ -172,18 +173,18 @@ pub fn add_comment(
     from: usize,
     to: usize,
     body: &str,
+    chosen: &str,
     now: i64,
 ) -> Result<String, CommentError> {
     if !is_inside_project(file) {
         return Err(CommentError::OutsideProject(file.to_string()));
     }
-    let repository = open(root)?;
     let (Some(start), Some(end)) = (byte_offset(text, from), byte_offset(text, to)) else {
         return Err(CommentError::EmptySelection);
     };
     let anchor =
         abstract_tex_comments::Anchor::capture(text, start, end).ok_or(CommentError::EmptySelection)?;
-    let author = author_name(&repository);
+    let author = project::author(root, chosen);
     let record = CommentRecord {
         file: file.to_string(),
         anchor,
@@ -191,14 +192,19 @@ pub fn add_comment(
         body: body.to_string(),
         created: now,
     };
-    Ok(add(&repository, &record)?)
+    Ok(project::add(root, &record)?)
 }
 
 /// Resolve or reopen one comment.
-pub fn set_resolved(root: &Path, comment: &str, resolved: bool, now: i64) -> Result<(), CommentError> {
-    let repository = open(root)?;
-    let author = author_name(&repository);
-    resolve(&repository, comment, &author, resolved, now)?;
+pub fn set_resolved(
+    root: &Path,
+    comment: &str,
+    resolved: bool,
+    chosen: &str,
+    now: i64,
+) -> Result<(), CommentError> {
+    let author = project::author(root, chosen);
+    project::resolve(root, comment, &author, resolved, now)?;
     Ok(())
 }
 
@@ -219,10 +225,16 @@ pub struct CommentsSync {
 /// talk to a remote); the combining is `abstract_tex_comments`'s and happens strictly between
 /// the fetch and the push, so what goes out already contains what came in.
 ///
-/// Two quiet cases are not errors: a remote nobody has commented on (nothing to fetch), and a
-/// project with no comments of its own yet (nothing to push).
+/// Three quiet cases are not errors: a remote nobody has commented on (nothing to fetch), a
+/// project with no comments of its own yet (nothing to push), and comments kept on this computer,
+/// which go nowhere and ask nothing of the network.
 pub fn sync(root: &Path, token: Option<&str>) -> Result<CommentsSync, CommentError> {
-    let repository = open(root)?;
+    let Some(repository) = project::shared(root)? else {
+        return Ok(CommentsSync {
+            received: false,
+            sent: false,
+        });
+    };
 
     abstract_tex_git::fetch_refspec(&repository, &fetch_refspec(abstract_tex_git::ORIGIN), token)?;
     let received = match merge_from(&repository, abstract_tex_git::ORIGIN)? {
@@ -250,10 +262,36 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_that_is_not_a_repository_says_so_instead_of_creating_one() {
+    fn a_folder_that_is_not_a_repository_keeps_its_comments_on_this_computer_without_making_one() {
         let tmp = tempfile::tempdir().unwrap();
-        assert!(matches!(list(tmp.path()), Err(CommentError::NotARepository)));
+        let text = "the result stands";
+        std::fs::write(tmp.path().join("main.tex"), text).unwrap();
+        assert_eq!(
+            list(tmp.path()).unwrap(),
+            CommentList {
+                rows: vec![],
+                kept_here: true
+            }
+        );
+        add_comment(tmp.path(), "main.tex", text, 4, 10, "source?", "Ana", 1).unwrap();
+        let listed = list(tmp.path()).unwrap();
+        assert_eq!(listed.rows.len(), 1);
+        assert!(listed.kept_here);
         assert!(!tmp.path().join(".git").exists());
+        // Nothing to send them to, and nothing is asked.
+        assert_eq!(
+            sync(tmp.path(), None).unwrap(),
+            CommentsSync {
+                received: false,
+                sent: false
+            }
+        );
+    }
+
+    #[test]
+    fn a_folder_that_is_a_repository_keeps_them_in_its_history() {
+        let tmp = project_with("the result stands");
+        assert!(!list(tmp.path()).unwrap().kept_here);
     }
 
     #[test]
@@ -263,9 +301,9 @@ mod tests {
         let tmp = project_with(text);
         let from = "𝑥 the ".encode_utf16().count();
         let to = from + "result".len();
-        let id = add_comment(tmp.path(), "main.tex", text, from, to, "source?", 5).unwrap();
+        let id = add_comment(tmp.path(), "main.tex", text, from, to, "source?", "", 5).unwrap();
 
-        let rows = list(tmp.path()).unwrap();
+        let rows = list(tmp.path()).unwrap().rows;
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].id, id);
         assert_eq!(rows[0].state, "anchored");
@@ -283,9 +321,9 @@ mod tests {
         let tmp = project_with(&buffer.replace('\n', "\r\n"));
         let from = buffer.find("the result").unwrap();
         let to = buffer.find(" here").unwrap();
-        add_comment(tmp.path(), "main.tex", buffer, from, to, "which result?", 1).unwrap();
+        add_comment(tmp.path(), "main.tex", buffer, from, to, "which result?", "", 1).unwrap();
 
-        let rows = list(tmp.path()).unwrap();
+        let rows = list(tmp.path()).unwrap().rows;
 
         assert_eq!(rows[0].state, "anchored", "{rows:?}");
         assert_eq!(rows[0].quote, "the result stands\nand holds");
@@ -300,20 +338,20 @@ mod tests {
     fn a_selection_inside_a_surrogate_pair_or_empty_is_refused() {
         let text = "𝑥 y";
         let tmp = project_with(text);
-        assert!(add_comment(tmp.path(), "main.tex", text, 1, 3, "x", 0).is_err());
-        assert!(add_comment(tmp.path(), "main.tex", text, 2, 2, "x", 0).is_err());
+        assert!(add_comment(tmp.path(), "main.tex", text, 1, 3, "x", "", 0).is_err());
+        assert!(add_comment(tmp.path(), "main.tex", text, 2, 2, "x", "", 0).is_err());
     }
 
     #[test]
     fn resolving_shows_in_the_list_and_a_rewrite_turns_a_comment_orphaned() {
         let text = "the result stands";
         let tmp = project_with(text);
-        let id = add_comment(tmp.path(), "main.tex", text, 4, 10, "?", 1).unwrap();
-        set_resolved(tmp.path(), &id, true, 2).unwrap();
-        assert!(list(tmp.path()).unwrap()[0].resolved);
+        let id = add_comment(tmp.path(), "main.tex", text, 4, 10, "?", "", 1).unwrap();
+        set_resolved(tmp.path(), &id, true, "", 2).unwrap();
+        assert!(list(tmp.path()).unwrap().rows[0].resolved);
 
         std::fs::write(tmp.path().join("main.tex"), "something else entirely").unwrap();
-        let row = &list(tmp.path()).unwrap()[0];
+        let row = &list(tmp.path()).unwrap().rows[0];
         assert_eq!((row.state, row.from), ("orphaned", None));
     }
     // Review finding R3.7. `list` read each anchored file twice, once inside `load` and once more to
@@ -324,8 +362,8 @@ mod tests {
     fn a_listing_reads_each_file_once_so_a_change_in_between_cannot_misplace_an_offset() {
         let text = "the result stands, and the result holds";
         let tmp = project_with(text);
-        add_comment(tmp.path(), "main.tex", text, 4, 10, "first?", 1).unwrap();
-        add_comment(tmp.path(), "main.tex", text, 24, 30, "second?", 2).unwrap();
+        add_comment(tmp.path(), "main.tex", text, 4, 10, "first?", "", 1).unwrap();
+        add_comment(tmp.path(), "main.tex", text, 24, 30, "second?", "", 2).unwrap();
 
         let reads = std::cell::Cell::new(0);
         let rows = list_with(tmp.path(), &|relative| {
@@ -338,7 +376,8 @@ mod tests {
                 "the".to_string()
             })
         })
-        .unwrap();
+        .unwrap()
+        .rows;
 
         assert_eq!(reads.get(), 1, "one read serves every comment on the file");
         assert_eq!(rows.len(), 2);
@@ -362,7 +401,7 @@ mod tests {
                 body: "probe".to_string(),
                 created: 1,
             };
-            add(&repository, &record).unwrap();
+            abstract_tex_comments::add(&repository, &record).unwrap();
         }
 
         let asked = std::cell::RefCell::new(Vec::new());
@@ -370,7 +409,8 @@ mod tests {
             asked.borrow_mut().push(relative.to_string());
             Some(text.to_string())
         })
-        .unwrap();
+        .unwrap()
+        .rows;
 
         assert!(
             asked.borrow().is_empty(),
@@ -385,13 +425,13 @@ mod tests {
         let text = "the result stands";
         let tmp = project_with(text);
         for file in ["../x.tex", "/etc/passwd", "a/../../x.tex", ""] {
-            let error = add_comment(tmp.path(), file, text, 4, 10, "?", 1).unwrap_err();
+            let error = add_comment(tmp.path(), file, text, 4, 10, "?", "", 1).unwrap_err();
             assert!(
                 matches!(error, CommentError::OutsideProject(_)),
                 "{file:?}: {error:?}"
             );
         }
-        assert!(list(tmp.path()).unwrap().is_empty());
+        assert!(list(tmp.path()).unwrap().rows.is_empty());
     }
 
     /// A bare repository standing in for the shared GitHub repository, and a function to make a
@@ -431,7 +471,7 @@ mod tests {
         let ada = working_copy(remote.path(), text);
         let bea = working_copy(remote.path(), text);
 
-        add_comment(ada.path(), "main.tex", text, 4, 10, "source?", 1).unwrap();
+        add_comment(ada.path(), "main.tex", text, 4, 10, "source?", "", 1).unwrap();
         assert_eq!(
             sync(ada.path(), None).unwrap(),
             CommentsSync {
@@ -440,17 +480,17 @@ mod tests {
             }
         );
 
-        assert!(list(bea.path()).unwrap().is_empty());
+        assert!(list(bea.path()).unwrap().rows.is_empty());
         let received = sync(bea.path(), None).unwrap();
         assert!(received.received);
-        assert_eq!(list(bea.path()).unwrap().len(), 1);
+        assert_eq!(list(bea.path()).unwrap().rows.len(), 1);
 
-        add_comment(bea.path(), "main.tex", text, 0, 3, "which result?", 2).unwrap();
+        add_comment(bea.path(), "main.tex", text, 0, 3, "which result?", "", 2).unwrap();
         sync(bea.path(), None).unwrap();
         sync(ada.path(), None).unwrap();
 
         let bodies = |root: &Path| {
-            let mut bodies: Vec<String> = list(root).unwrap().into_iter().map(|row| row.body).collect();
+            let mut bodies: Vec<String> = list(root).unwrap().rows.into_iter().map(|row| row.body).collect();
             bodies.sort();
             bodies
         };
@@ -464,7 +504,7 @@ mod tests {
         let text = "the result stands";
         let remote = shared_remote();
         let ada = working_copy(remote.path(), text);
-        add_comment(ada.path(), "main.tex", text, 4, 10, "?", 1).unwrap();
+        add_comment(ada.path(), "main.tex", text, 4, 10, "?", "", 1).unwrap();
         sync(ada.path(), None).unwrap();
 
         let bare = git2::Repository::open_bare(remote.path()).unwrap();

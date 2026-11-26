@@ -101,6 +101,7 @@ function deferred<T>() {
 }
 
 let commentRowsOnDisk: CommentRow[] = [];
+let commentsKeptHere = false;
 /** This machine's shell-escape consent for `/proj` (S9.8), and what the person answers when asked. */
 let shellEscapeOnDisk = false;
 let shellEscapeAnswer = false;
@@ -557,7 +558,7 @@ vi.mock('./ipc', () => ({
       return syncOutcome;
     },
     // R7.1/R7.2: the comments of whichever project is open, and every comment saved or resolved.
-    commentsList: async () => commentRowsOnDisk,
+    commentsList: async () => ({ rows: commentRowsOnDisk, keptHere: commentsKeptHere }),
     commentAdd: async (file: string, text: string, from: number, to: number, body: string) => {
       calls.commentsAdded.push({ file, text, from, to, body });
       return 'c-new';
@@ -1004,6 +1005,7 @@ beforeEach(async () => {
   calls.commentsAdded = [];
   calls.commentsResolved = [];
   commentRowsOnDisk = [];
+  commentsKeptHere = false;
   assistant.asking = false;
   reviewCalls.prepared = [];
   reviewCalls.explainPrepared = [];
@@ -5990,6 +5992,7 @@ describe('opening another folder leaves nothing of the previous project on scree
 
   it('forgets the comment list, so Resolve cannot be pressed on a row the new project does not hold', async () => {
     commentRowsOnDisk = [old];
+    commentsKeptHere = true;
     showActivityView('comments');
     await vi.advanceTimersByTimeAsync(0);
     showActivityView('files'); // another view is showing: nothing re-reads the list for it
@@ -5999,6 +6002,15 @@ describe('opening another folder leaves nothing of the previous project on scree
 
     expect(comments.rows).toBeNull();
     expect(comments.error).toBeNull();
+    expect(comments.keptHere).toBe(false);
+  });
+
+  it('says when the comments are kept on this computer (S18.15)', async () => {
+    commentRowsOnDisk = [old];
+    commentsKeptHere = true;
+    showActivityView('comments');
+    await vi.advanceTimersByTimeAsync(0);
+    expect([comments.rows, comments.keptHere]).toEqual([[old], true]);
   });
 
   it('forgets the comment list, and reads the new project\'s when the Comments view is the one showing', async () => {

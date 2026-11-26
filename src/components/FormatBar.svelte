@@ -46,9 +46,10 @@
     ['bold', 'italic', 'underline'],
     ['bullets', 'numbers'],
     ['formula', 'cite', 'footnote', 'link', 'reference'],
+    ['comment'],
   ];
   /** Buttons that say what they do in words, as Word's own do on its Insert tab. */
-  const WORDED: ReadonlySet<FormatId> = new Set(['cite', 'footnote', 'link', 'reference']);
+  const WORDED: ReadonlySet<FormatId> = new Set(['cite', 'footnote', 'link', 'reference', 'comment']);
 
   const here = $derived(where());
   const greyOf = (id: FormatId): string | null => {

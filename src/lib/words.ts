@@ -22,6 +22,24 @@ export const words = {
   problems: 'Problems',
 
   // The toolbar (S18.4). A button, its tooltip and its line in the palette have one name.
+  // The Comments panel (S14.3c; S18.15 for a document with no Git).
+  comments: {
+    title: 'Comments',
+    add: 'Comment on the selected text',
+    newComment: 'New comment',
+    placeholder: 'Write a comment…',
+    comment: 'Comment',
+    save: 'Comment',
+    cancel: 'Cancel',
+    noDocument: 'Open a document to see its comments.',
+    reading: 'Reading comments…',
+    none: 'No comments yet. Select some words and press Comment.',
+    resolved: (count: number) => `Resolved (${count})`,
+    refresh: 'Refresh',
+    resolve: 'Resolve',
+    reopen: 'Reopen',
+    keptHere: 'These comments are kept on this computer. They are not sent to anyone.',
+  },
   cite: {
     lookingUp: 'Looking the reference up…',
     made: (file: string) => `The first reference is in ${file}, a new file, and the list of references now ends the document.`,
@@ -62,6 +80,7 @@ export const words = {
       signs: 'Symbols…',
       cite: 'Cite',
       reference: 'Cross-reference',
+      comment: 'Comment',
     } satisfies Record<NamedFormat, string> as Record<NamedFormat, string>,
     formula: 'Formula',
     citeWindow: {

@@ -64,6 +64,8 @@ describe('why a button is grey', () => {
     ['signs', { place: 'formula' }, null],
     ['cite', { place: 'formula' }, 'formula'],
     ['reference', { place: 'formula' }, 'formula'],
+    ['comment', { place: 'comment' }, null],
+    ['comment', { place: 'formula' }, null],
     ['signs', { place: 'comment' }, 'comment'],
     ['contents', { family: 'beamer' }, null],
     ['contents', { place: 'after' }, 'after'],

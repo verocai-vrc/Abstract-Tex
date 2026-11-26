@@ -29,8 +29,9 @@ pub mod store;
 
 pub use anchor::{Anchor, OrphanReason, Reanchored};
 pub use git2::Repository;
+pub use project::KeptIn;
 pub use store::{
-    add, add_resolution, author_name, fetch, fetch_refspec, has_comments, load, load_all, load_resolutions,
-    merge_from, open, push, push_refspec, resolve, AnchorStatus, CommentRecord, CommentsError, LoadedComment,
-    MergeOutcome, ResolutionRecord, COMMENTS_REF,
+    add, add_resolution, author_name, carry_across, fetch, fetch_refspec, has_comments, load, load_all,
+    load_resolutions, merge_from, push, push_refspec, resolve, AnchorStatus, CommentRecord, CommentsError,
+    LoadedComment, MergeOutcome, ResolutionRecord, COMMENTS_REF,
 };
