@@ -52,6 +52,23 @@ describe('why a button is grey', () => {
     expect(whyGrey('headingNumber', given(at))).toBe(reason);
   });
 
+  it.each([
+    ['pageBreak', { family: 'beamer' }, 'inSlides'],
+    ['pageBreak', { place: 'settings' }, 'settings'],
+    ['pageBreak', {}, null],
+    ['contents', { family: 'letter' }, 'noContents'],
+    ['contents', { family: 'moderncv' }, 'noContents'],
+    ['footnote', { family: 'moderncv' }, 'noFootnotes'],
+    ['contents', { family: 'beamer' }, null],
+    ['contents', { place: 'after' }, 'after'],
+    ['align:centre', { place: 'settings' }, 'settings'],
+    ['footnote', { place: 'formula' }, 'formula'],
+    ['link', { place: 'formula' }, 'formula'],
+    ['size:large', { place: 'formula' }, 'formula'],
+    ['strike', { place: 'formula' }, 'formula'],
+    ['footnote', {}, null],
+  ] as const)('%s %o', (id, at, reason) => expect(whyGrey(id, given(at))).toBe(reason));
+
   it.each(['bullets', 'numbers', 'quotation'] as const)('%s, as any paragraph', (id) => {
     expect(whyGrey(id, given({ place: 'settings' }))).toBe('settings');
     expect(whyGrey(id, given({ inSettings: true }))).toBe('settings');

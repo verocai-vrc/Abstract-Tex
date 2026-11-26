@@ -8,10 +8,12 @@ import { jumpToLine, openBehind, openDocument, openFile, saveOpenFiles, showPane
 import type { LineEdit, OpenDocument } from './document';
 import { activeEditor } from './editor/active-view.svelte';
 import { headingChoices, headingFamily, newSlide, setHeading, toggleNumber, type Family, type Heading } from './editor/format/heading';
-import { clearFormatting, toggleInline } from './editor/format/inline';
+import { clearFormatting, toggleInline, type Declined } from './editor/format/inline';
 import { toggleList, toggleQuotation } from './editor/format/list';
-import { NO_FACTS, type Inline } from './editor/format/reader';
-import { pressIn, writtenBy, type Press } from './editor/format/run';
+import { NO_FACTS, type Align, type Inline, type Reason, type Size } from './editor/format/reader';
+import { insertContents, insertFootnote, insertLink, insertPageBreak, setAlign, setSize } from './editor/format/insert';
+import { pressIn, pressOn, writtenBy, type Press } from './editor/format/run';
+import type { EditorState } from '@codemirror/state';
 import { whyGrey, type Where } from './format-bar';
 import type { Settings } from './ipc';
 import { look, setToolbar } from './look.svelte';
@@ -24,16 +26,27 @@ import { words } from './words';
 export type FormatId =
   | 'undo'
   | 'redo'
-  | Exclude<Inline, 'strike'>
+  | Inline
   | 'clear'
   | 'headingNumber'
   | `heading:${Heading | 'none'}`
   | 'bullets'
   | 'numbers'
-  | 'quotation';
+  | 'quotation'
+  | 'link'
+  | 'footnote'
+  | 'pageBreak'
+  | 'contents'
+  | `size:${SizeChoice}`
+  | `align:${AlignChoice}`;
 
-/** Those with one name; a heading's is the document's. */
-export type NamedFormat = Exclude<FormatId, `heading:${string}`>;
+export type SizeChoice = Size | 'normal';
+export type AlignChoice = Align | 'rest';
+export const SIZE_CHOICES: readonly SizeChoice[] = ['small', 'normal', 'large', 'Large', 'LARGE'];
+export const ALIGN_CHOICES: readonly AlignChoice[] = ['left', 'centre', 'right', 'rest'];
+
+/** Those with one name; a heading's is the document's, and a size's or an alignment's is in its own list. */
+export type NamedFormat = Exclude<FormatId, `heading:${string}` | `size:${string}` | `align:${string}`>;
 
 const inline =
   (kind: Inline): Press =>
@@ -45,7 +58,23 @@ const heading =
   (text, from, end) =>
     setHeading(text, from, end, to);
 
-const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo'>, Press> = {
+const sized =
+  (size: SizeChoice): Press =>
+  (text, from, to) =>
+    setSize(text, from, to, size === 'normal' ? null : size);
+
+const aligned =
+  (align: AlignChoice): Press =>
+  (text, from, to) =>
+    setAlign(text, from, to, align === 'rest' ? null : align);
+
+const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link'>, Press> = {
+  strike: inline('strike'),
+  footnote: insertFootnote,
+  pageBreak: insertPageBreak,
+  contents: (text, from, to) => insertContents(text, from, to, family()),
+  ...(Object.fromEntries(SIZE_CHOICES.map((size) => [`size:${size}`, sized(size)])) as Record<`size:${SizeChoice}`, Press>),
+  ...(Object.fromEntries(ALIGN_CHOICES.map((align) => [`align:${align}`, aligned(align)])) as Record<`align:${AlignChoice}`, Press>),
   bold: inline('bold'),
   italic: inline('italic'),
   underline: inline('underline'),
@@ -79,7 +108,9 @@ export interface Need {
 
 const ULEM: Need = { package: 'ulem', line: '\\usepackage[normalem]{ulem}', command: '\\uline' };
 
-const NEEDS: Partial<Record<FormatId, readonly Need[]>> = { underline: [ULEM] };
+const HYPERREF: Need = { package: 'hyperref', line: '\\usepackage{hyperref}', command: '\\href' };
+
+const NEEDS: Partial<Record<FormatId, readonly Need[]>> = { underline: [ULEM], strike: [{ ...ULEM, command: '\\sout' }] };
 
 /** The keys, as the palette and a tooltip show them. */
 export const FORMAT_KEYS: Partial<Record<FormatId, string>> = {
@@ -106,10 +137,42 @@ export function format(id: FormatId): void {
   }
   if (!isCitingSource(path)) return;
   // Not by the facts, which may be 100 ms old: the press looks at the text itself.
-  const reason = whyGrey(id, { ...where(), facts: NO_FACTS });
+  const reason = whyGrey(id, { ...where(), facts: NO_FACTS }) ?? (id === 'link' ? whyNoLink(view.state) : null);
   if (reason) app.notice = words.format.reasons[reason];
+  else if (id === 'link') return askForLink(view.state);
   else pressNeeding(NEEDS[id] ?? [], PRESSES[id]);
   view.focus();
+}
+
+/** The Link window: open, and the words it starts with. */
+class LinkAsk {
+  open = $state(false);
+  words = $state('');
+}
+
+export const linkAsk = new LinkAsk();
+
+function whyNoLink(state: EditorState): Reason | null {
+  const edit = pressOn(state, (text, from, to) => insertLink(text, from, to, 'x', 'x'));
+  return 'declined' in edit ? (edit as Declined).declined : null;
+}
+
+function askForLink(state: EditorState): void {
+  const { from, to } = state.selection.main;
+  linkAsk.words = state.sliceDoc(from, to);
+  linkAsk.open = true;
+}
+
+/** What the Link window was given. With no address it is as if it were cancelled. */
+export function makeLink(address: string, shown: string): void {
+  linkAsk.open = false;
+  if (address.trim() !== '') pressNeeding([HYPERREF], (text, from, to) => insertLink(text, from, to, address, shown));
+  activeEditor.view?.focus();
+}
+
+export function cancelLink(): void {
+  linkAsk.open = false;
+  activeEditor.view?.focus();
 }
 
 /**
@@ -251,6 +314,8 @@ function inASettingsFile(): boolean {
 
 /** What a button, a menu line and the palette call it. */
 export function nameOf(id: FormatId): string {
+  if (id.startsWith('size:')) return words.format.sizes[id.slice('size:'.length) as SizeChoice];
+  if (id.startsWith('align:')) return words.format.aligns[id.slice('align:'.length) as AlignChoice];
   if (!id.startsWith('heading:')) return words.format.names[id as NamedFormat];
   const name = id.slice('heading:'.length) as Heading | 'none';
   return name === 'none' ? words.format.normalText : headingName(name, family());
@@ -284,7 +349,7 @@ export function toggleToolbar(): void {
 registerCommand({ id: 'toolbar:go', title: words.format.goTo, category: 'action', shortcut: 'F10', run: goToToolbar });
 registerCommand({ id: 'toolbar:toggle', title: words.format.showOrHide, category: 'action', run: toggleToolbar });
 
-for (const id of ['undo', 'redo', ...Object.keys(PRESSES)] as FormatId[]) {
+for (const id of ['undo', 'redo', 'link', ...Object.keys(PRESSES)] as FormatId[]) {
   const shortcut = FORMAT_KEYS[id];
   registerCommand({
     id: `format:${id}`,

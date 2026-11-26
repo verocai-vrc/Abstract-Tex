@@ -35,7 +35,12 @@ const isInline = (id: FormatId): id is FormatId & Inline => id in INLINE;
 
 /** What stands on the page by itself, and so not in the settings or after the end. */
 const isBlock = (id: FormatId): boolean =>
-  ['headingNumber', 'bullets', 'numbers', 'quotation'].includes(id) || id.startsWith('heading:');
+  ['headingNumber', 'bullets', 'numbers', 'quotation', 'pageBreak', 'contents'].includes(id) ||
+  id.startsWith('heading:') ||
+  id.startsWith('align:');
+
+/** What puts something among the words, and cannot go in a formula. */
+const isAmongWords = (id: FormatId): boolean => ['footnote', 'link'].includes(id) || id.startsWith('size:');
 
 /** Why a button does nothing here, or `null` when it does something. */
 export function whyGrey(id: FormatId, { path, facts, hasView, family, inSettings }: Where): Reason | null {
@@ -52,7 +57,11 @@ export function whyGrey(id: FormatId, { path, facts, hasView, family, inSettings
     const heading = id.slice('heading:'.length) as Heading | 'none';
     if (id !== 'headingNumber' && heading !== 'none' && !choices.includes(heading)) return 'noSuchHeading';
   }
+  if (id === 'contents' && (family === 'letter' || family === 'moderncv')) return 'noContents';
+  if (id === 'pageBreak' && family === 'beamer') return 'inSlides';
+  if (id === 'footnote' && family === 'moderncv') return 'noFootnotes'; // moderncv has no \footnote: found by building
   if (facts.place === 'formula' && isInline(id) && !INLINE[id].inFormula) return 'formula';
+  if (facts.place === 'formula' && isAmongWords(id)) return 'formula';
   return null;
 }
 

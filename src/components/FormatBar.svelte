@@ -11,7 +11,18 @@
   import { headingChoices, type Heading } from '../lib/editor/format/heading';
   import { INLINE, type Inline } from '../lib/editor/format/reader';
   import { rove, whatFits, whyGrey, type Entry, type MenuGroup, type Submenu } from '../lib/format-bar';
-  import { family, format, FORMAT_KEYS, headingName, nameOf, toggleToolbar, where, type FormatId } from '../lib/format-controller.svelte';
+  import {
+    ALIGN_CHOICES,
+    family,
+    format,
+    FORMAT_KEYS,
+    headingName,
+    nameOf,
+    SIZE_CHOICES,
+    toggleToolbar,
+    where,
+    type FormatId,
+  } from '../lib/format-controller.svelte';
   import { handledByInputMethod } from '../lib/keys';
   import { app } from '../lib/state.svelte';
   import { words } from '../lib/words';
@@ -32,7 +43,10 @@
     ['style'],
     ['bold', 'italic', 'underline'],
     ['bullets', 'numbers'],
+    ['footnote', 'link'],
   ];
+  /** Buttons that say what they do in words, as Word's own do on its Insert tab. */
+  const WORDED: ReadonlySet<FormatId> = new Set(['footnote', 'link']);
 
   const here = $derived(where());
   const greyOf = (id: FormatId): string | null => {
@@ -82,10 +96,21 @@
 
   let bar: HTMLDivElement | undefined = $state();
   let fitting = $state(GROUPS.length);
+  const sizes = $derived<Entry[]>(
+    SIZE_CHOICES.map((size) => ({ ...entry(`size:${size}`), radio: true, checked: (here.facts.size ?? 'normal') === size })),
+  );
+  const aligns = $derived<Entry[]>(
+    ALIGN_CHOICES.map((align) => ({ ...entry(`align:${align}`), radio: true, checked: (here.facts.align ?? 'rest') === align })),
+  );
   const more = $derived<MenuGroup[]>([
     ...GROUPS.slice(fitting).map((group) => group.map(folded)),
-    (['superscript', 'subscript', 'smallCaps', 'typewriter'] as const).map(entry),
+    (['superscript', 'subscript', 'strike', 'smallCaps', 'typewriter'] as const).map(entry),
     [entry('quotation')],
+    [
+      { label: words.format.size, entries: sizes },
+      { label: words.format.align, entries: aligns },
+    ],
+    [entry('pageBreak'), entry('contents')],
     [entry('clear')],
     [{ label: words.format.hide, run: hide, grey: null }],
   ]);
@@ -172,7 +197,11 @@
             onmousedown={(event) => event.preventDefault()}
             onclick={() => press(id)}
           >
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d={ICONS[id]} class:heavy={id === 'bold'} /></svg>
+            {#if WORDED.has(id)}
+              <span class="worded">{nameOf(id)}</span>
+            {:else}
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d={ICONS[id]} class:heavy={id === 'bold'} /></svg>
+            {/if}
           </button>
         {/if}
       {/each}
@@ -246,6 +275,12 @@
   .group > [aria-disabled='true'] {
     color: var(--fg-muted);
     cursor: default;
+  }
+  .worded {
+    padding: 0 4px;
+  }
+  [aria-disabled='true'] .worded {
+    text-decoration: underline dotted;
   }
   svg {
     width: 18px;

@@ -135,13 +135,19 @@ export function trimmed(text: string, from: number, to: number): { from: number;
     while (to > from && /\s/.test(text[to - 1]!)) to--;
   };
   trim();
-  for (const token of tokens(text)) {
-    if (token.kind !== 'comment') continue;
-    if (token.from > to) break;
-    if (from > token.from && from < token.to) from = Math.min(to, token.to);
-    if (to > token.from && to < token.to) to = Math.max(from, token.from);
+  // Until nothing moves: an end taken out of one comment can be trimmed back to the end of the one above.
+  // An end at a comment's end is in it, since what is put there is commented out with it.
+  const comments = [...tokens(text)].filter((token) => token.kind === 'comment');
+  for (let moved = true; moved; ) {
+    const before = [from, to];
+    for (const token of comments) {
+      if (token.from > to) break;
+      if (from > token.from && from < token.to) from = Math.min(to, token.to);
+      if (to > token.from && to <= token.to) to = Math.max(from, token.from);
+    }
+    trim();
+    moved = from !== before[0] || to !== before[1];
   }
-  trim();
   return { from, to };
 }
 

@@ -6,6 +6,7 @@ import { corpus } from './corpus';
 import { headingChoices, newSlide, setHeading, toggleNumber } from './heading';
 import { toggleInline, type Declined, type Edit } from './inline';
 import { enterInList, toggleList, toggleQuotation } from './list';
+import { insertContents, insertFootnote, insertLink, insertPageBreak, setAlign, setSize } from './insert';
 import { INLINE, tokens, type Inline } from './reader';
 
 const PLACES = 40;
@@ -149,6 +150,54 @@ describe('a press on paragraphs', () => {
         expect(balance(apply(after, again!)), where).toBe(before);
         expect(wordsOf(apply(after, again!)), where).toBe(wordsOf(text));
         if (!edit.off) expect((again as Edit).off, where).toBe(true);
+      }
+    }
+  });
+});
+
+/** Without what S18.11's presses write, and without space. */
+function wordsBesideInserts(text: string): string {
+  return text
+    .replace(/\\(?:begin|end)\{(?:center|flushleft|flushright)\}/g, '')
+    .replace(/\\(?:newpage|tableofcontents|small|large|Large|LARGE|par|footnote)(?![a-zA-Z])/g, '')
+    .replace(/[\s{}[\]]/g, '');
+}
+
+describe('a press that puts something in', () => {
+  const presses: Record<string, (text: string, from: number, to: number) => Edit | Declined> = {
+    footnote: insertFootnote,
+    'page break': insertPageBreak,
+    contents: (text, from, to) => insertContents(text, from, to, 'article'),
+    large: (text, from, to) => setSize(text, from, to, 'large'),
+    centre: (text, from, to) => setAlign(text, from, to, 'centre'),
+    link: (text, from, to) => insertLink(text, from, to, 'a.org/{x}%', 'x_{1} & 50%'),
+  };
+  /** What takes each back. */
+  const undoing: Record<string, (text: string, from: number, to: number) => Edit | Declined> = {
+    large: (text, from, to) => setSize(text, from, to, null),
+    centre: (text, from, to) => setAlign(text, from, to, null),
+  };
+  it.each(bodies.map((body) => [body.name, body] as const))('%s', (name, { text, start }) => {
+    const next = random(name.length * 15485863 + text.length);
+    const before = balance(text);
+    for (let n = 0; n < PLACES; n++) {
+      const length = next(3) === 0 ? 0 : 1 + next([12, 120, 900][next(3)]!);
+      const from = start + next(Math.max(1, text.length - start - length));
+      const to = Math.min(text.length, from + length);
+      for (const [id, press] of Object.entries(presses)) {
+        const where = `${id} ${JSON.stringify(`${text.slice(Math.max(0, from - 60), from)}«${text.slice(from, to)}»${text.slice(to, to + 60)}`)}`;
+        const edit = press(text, from, to);
+        if ('declined' in edit) continue;
+        const after = apply(text, edit);
+        expect(balance(after), where).toBe(before);
+        expect(Math.max(edit.anchor, edit.head), where).toBeLessThanOrEqual(after.length);
+        if (id === 'link') continue; // it takes the place of the words
+        if (!edit.off) expect(wordsBesideInserts(after), where).toBe(wordsBesideInserts(text));
+        const back = undoing[id];
+        if (!back || edit.off) continue;
+        const again = back(after, Math.min(edit.anchor, edit.head), Math.max(edit.anchor, edit.head));
+        if ('declined' in again) throw new Error(`taking it back was declined (${again.declined}): ${where}`);
+        expect(apply(after, again).replace(/\s+/g, ' '), where).toBe(text.replace(/\s+/g, ' '));
       }
     }
   });

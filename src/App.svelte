@@ -38,6 +38,7 @@
   import CloneWindow from './components/CloneWindow.svelte';
   import ShareWindow from './components/ShareWindow.svelte';
   import JoinWindow from './components/JoinWindow.svelte';
+  import LinkWindow from './components/LinkWindow.svelte';
   import DiffView from './components/DiffView.svelte';
   import CrashReportWindow from './components/CrashReportWindow.svelte';
   import SessionCommitOffer from './components/SessionCommitOffer.svelte';
@@ -187,6 +188,7 @@
 <CloneWindow />
 <ShareWindow />
 <JoinWindow />
+<LinkWindow />
 <DiffView />
 <SnapshotViewer />
 <AssistantReview />

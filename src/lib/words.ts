@@ -6,7 +6,7 @@
 // it is kept in is small print. Nothing here says project, repository or compile.
 
 import type { Reason } from './editor/format/reader';
-import type { NamedFormat } from './format-controller.svelte';
+import type { AlignChoice, NamedFormat, SizeChoice } from './format-controller.svelte';
 import type { Heading } from './editor/format/heading';
 import type { Colours, UnpackRefusal, Writing } from './ipc';
 
@@ -46,7 +46,25 @@ export const words = {
       bullets: 'Bulleted list',
       numbers: 'Numbered list',
       quotation: 'Quotation',
+      strike: 'Strikethrough',
+      link: 'Link',
+      footnote: 'Footnote',
+      pageBreak: 'Page break',
+      contents: 'Table of contents',
     } satisfies Record<NamedFormat, string> as Record<NamedFormat, string>,
+    size: 'Size',
+    sizes: { small: 'Small', normal: 'Normal', large: 'Large', Large: 'Larger', LARGE: 'Largest' } satisfies Record<SizeChoice, string>,
+    align: 'Align',
+    aligns: { left: 'Left', centre: 'Centre', right: 'Right', rest: 'As the rest' } satisfies Record<AlignChoice, string>,
+    linkWindow: {
+      title: 'Link',
+      address: 'Address',
+      addressExample: 'For example www.example.org',
+      shown: 'Text to show',
+      shownEmpty: 'Leave it empty to show the address.',
+      insert: 'Insert link',
+      cancel: 'Cancel',
+    },
     style: 'Style',
     styleIs: (name: string) => `Style: ${name}`,
     normalText: 'Normal text',
@@ -89,6 +107,10 @@ export const words = {
       noHeading: 'Put the cursor in a heading first.',
       noHeadings: 'A letter has no headings.',
       noSuchHeading: 'This kind of document has no such heading.',
+      noContents: 'This kind of document has no table of contents.',
+      hasContents: 'The document has a table of contents already.',
+      inSlides: 'Slides have no pages to break. Make a new slide instead.',
+      noFootnotes: 'A CV has no footnotes.',
     } satisfies Record<Reason, string> as Record<Reason, string>,
   },
 

@@ -585,6 +585,10 @@ export type Reason =
   | 'noHeading'
   | 'noHeadings'
   | 'noSuchHeading'
+  | 'noContents'
+  | 'hasContents'
+  | 'inSlides'
+  | 'noFootnotes'
   | 'noDocument'
   | 'onlyTex'
   | 'conflict';

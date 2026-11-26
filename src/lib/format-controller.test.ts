@@ -45,7 +45,7 @@ const { allCommands, paletteCommands } = await import('./commands');
 const { words } = await import('./words');
 const { look } = await import('./look.svelte');
 const { documentSettings, forgetSettings, readSettings, settingsMayHaveChanged } = await import('./settings.svelte');
-const { format, goToToolbar, pressNeeding, toggleToolbar } = await import('./format-controller.svelte');
+const { format, goToToolbar, linkAsk, makeLink, nameOf, pressNeeding, toggleToolbar } = await import('./format-controller.svelte');
 
 const calls: string[] = [];
 
@@ -205,6 +205,9 @@ async function known(settings: Settings | null): Promise<void> {
   await reading;
 }
 
+const underlined = (text: string) => text.replace('words', '\\uline{words}');
+const withLine = (text: string) => text.replace('{amsmath}', `{amsmath}\n${ULEM}`);
+
 describe('a press that needs a line', () => {
   beforeEach(() => {
     tabs.clear();
@@ -214,9 +217,7 @@ describe('a press that needs a line', () => {
     forgetSettings();
     app.project = { rootDir: '/a' } as ProjectInfo;
   });
-  const underlined = (text: string) => text.replace('words', '\\uline{words}');
-  const withLine = (text: string) => text.replace('{amsmath}', `{amsmath}\n${ULEM}`);
-
+  
   it('one Ctrl Z takes back both, in one file', async () => {
     const { doc, view } = inFront('main.tex', MAIN, 'words');
     await known(said());
@@ -490,6 +491,59 @@ describe('a press that needs a line', () => {
     format('underline');
     await doc.save();
     expect(disk.get('main.tex')).toBe('\ufeff' + underlined(withLine(MAIN)).replaceAll('\n', '\r\n'));
+  });
+});
+
+describe('what S18.11 adds', () => {
+  beforeEach(() => {
+    tabs.clear();
+    asked = [];
+    forgetSettings();
+    app.project = { rootDir: '/a' } as ProjectInfo;
+  });
+
+  it('a link is asked for, written, and brings hyperref where hyperref goes', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    await known(said({ addAt: null, addHyperrefAt: after('main.tex', 2, '\\usepackage{amsmath}') }));
+    activeEditor.view!.dispatch({ selection: { anchor: doc.text().indexOf('words'), head: doc.text().indexOf('words') + 5 } });
+    format('link');
+    expect([linkAsk.open, linkAsk.words]).toEqual([true, 'words']);
+    expect(doc.text()).toBe(MAIN);
+    makeLink('www.a.org', 'the words');
+    expect(linkAsk.open).toBe(false);
+    expect(doc.text()).toBe(MAIN.replace('{amsmath}', '{amsmath}\n\\usepackage{hyperref}').replace('words', '\\href{https://www.a.org}{the words}'));
+  });
+
+  it('a link with no address writes nothing, and one in a formula is not asked for', () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    format('link');
+    makeLink('  ', 'x');
+    expect(doc.text()).toBe(MAIN);
+    inFront('main.tex', MAIN.replace('words', '$x$'), 'x');
+    format('link');
+    expect(linkAsk.open).toBe(false);
+    expect(app.notice).toBe(words.format.reasons.formula);
+  });
+
+  it('strikethrough needs ulem too, and the rest need nothing', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    await known(said());
+    format('strike');
+    expect(doc.text()).toBe(withLine(MAIN).replace('words', '\\sout{words}'));
+    expect(asked).toEqual([]);
+    for (const id of ['footnote', 'size:large', 'align:centre', 'pageBreak', 'contents'] as const) {
+      const fresh = inFront('main.tex', MAIN, 'words').doc;
+      format(id);
+      expect(fresh.text(), id).not.toBe(MAIN);
+      expect(fresh.text(), id).not.toContain('usepackage{ulem}');
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it('size and alignment are named as the menu has them', () => {
+    expect(nameOf('size:LARGE')).toBe(words.format.sizes.LARGE);
+    expect(nameOf('align:rest')).toBe(words.format.aligns.rest);
+    expect(nameOf('pageBreak')).toBe('Page break');
   });
 });
 
