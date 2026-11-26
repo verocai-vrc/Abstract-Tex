@@ -110,12 +110,16 @@ function skipOptionalBracket(line: string, index: number): number {
  * `[short form]`, or `null` if the line does not actually have one (a malformed or line-wrapped
  * command). Shared by section titles and captions. */
 function argumentAfter(line: string, afterCommand: number): string | null {
+  return argumentSpan(line, afterCommand)?.title ?? null;
+}
+
+/** The same argument, and where its closing brace ends: where a `\label` after it goes (S18.14). */
+export function argumentSpan(line: string, afterCommand: number): { title: string; endIndex: number } | null {
   let i = afterCommand;
   while (i < line.length && /\s/.test(line[i]!)) i++;
   i = skipOptionalBracket(line, i);
   while (i < line.length && /\s/.test(line[i]!)) i++;
-  const group = extractBraceGroup(line, i);
-  return group ? group.title : null;
+  return extractBraceGroup(line, i);
 }
 
 /** The title after a sectioning command match ends at `afterCommand`, or `''` if the line does
@@ -149,7 +153,7 @@ function environmentTitle(lines: string[], beginLineIndex: number, afterBegin: n
 /** The part of a line before an unescaped `%`, which is the only part sectioning commands,
  * `\begin`, and `\label` are read from — a command written after a comment marker is not live
  * LaTeX, just text the author left themselves. */
-function activeText(line: string): string {
+export function activeText(line: string): string {
   const idx = commentIndex(line);
   return idx === -1 ? line : line.slice(0, idx);
 }

@@ -61,6 +61,7 @@ export const words = {
       'formula:numbered': 'Numbered formula',
       signs: 'Symbols…',
       cite: 'Cite',
+      reference: 'Cross-reference',
     } satisfies Record<NamedFormat, string> as Record<NamedFormat, string>,
     formula: 'Formula',
     citeWindow: {
@@ -69,6 +70,18 @@ export const words = {
       searchExample: 'For example silva 2019, or 10.1000/xyz123',
       none: 'No reference matches. A DOI, an arXiv number or an ISBN is looked up when you press Enter.',
       empty: 'The document has no references yet. Type a DOI, an arXiv number or an ISBN and press Enter.',
+      close: 'Close',
+    },
+    referenceWindow: {
+      title: 'Cross-reference',
+      search: 'Find a heading, figure, table or formula',
+      searchExample: 'For example method, or map',
+      reading: 'Reading the document…',
+      none: 'Nothing matches.',
+      empty: 'The document has no numbered headings, figures or tables with a caption, or numbered formulas yet.',
+      unread: (files: string) => `Not read, so not listed: ${files}.`,
+      moved: 'That place in the document has changed since the list was read. Open Cross-reference again.',
+      kinds: { part: 'Part', chapter: 'Chapter', section: 'Section', figure: 'Figure', table: 'Table', formula: 'Formula' },
       close: 'Close',
     },
     signsWindow: {

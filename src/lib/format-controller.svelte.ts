@@ -14,6 +14,7 @@ import { NO_FACTS, type Align, type Inline, type Reason, type Size } from './edi
 import { insertContents, insertFootnote, insertFormula, insertLink, insertPageBreak, setAlign, setSize } from './editor/format/insert';
 import { insertSign, type Sign } from './editor/format/signs';
 import { bibliographyRefusal, insertCite, whereTheyGo } from './editor/format/cite-insert';
+import { insertReference, labelFor, labelled, labelsIn, referenceTo, scanTargets, type Target } from './editor/format/targets';
 import { bibliography } from './bibliography.svelte';
 import { ipc } from './ipc';
 import { trackPaste } from './editor/paste';
@@ -46,7 +47,8 @@ export type FormatId =
   | `align:${AlignChoice}`
   | `formula:${FormulaKind}`
   | 'signs'
-  | 'cite';
+  | 'cite'
+  | 'reference';
 
 export type FormulaKind = 'line' | 'own' | 'numbered';
 export const FORMULA_KINDS: readonly FormulaKind[] = ['line', 'own', 'numbered'];
@@ -79,7 +81,7 @@ const aligned =
   (text, from, to) =>
     setAlign(text, from, to, align === 'rest' ? null : align);
 
-const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite'>, Press> = {
+const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite' | 'reference'>, Press> = {
   'formula:line': (text, from, to) => insertFormula(text, from, to, 'line'),
   'formula:own': (text, from, to) => insertFormula(text, from, to, 'own'),
   'formula:numbered': (text, from, to) => insertFormula(text, from, to, 'numbered'),
@@ -151,11 +153,12 @@ export function format(id: FormatId): void {
   }
   if (!isCitingSource(path)) return;
   // Not by the facts, which may be 100 ms old: the press looks at the text itself.
-  const reason = whyGrey(id, { ...where(), facts: NO_FACTS }) ?? (id === 'link' ? whyNoLink(view.state) : null);
+  const reason = whyGrey(id, { ...where(), facts: NO_FACTS }) ?? whyNotHere(id, view.state);
   if (reason) app.notice = words.format.reasons[reason];
   else if (id === 'link') return askForLink(view.state);
   else if (id === 'signs') return void (signsAsk.open = true);
   else if (id === 'cite') return askForCite();
+  else if (id === 'reference') return void askForReference();
   else pressNeeding(NEEDS[id] ?? [], PRESSES[id]);
   view.focus();
 }
@@ -168,9 +171,17 @@ class LinkAsk {
 
 export const linkAsk = new LinkAsk();
 
-function whyNoLink(state: EditorState): Reason | null {
-  const edit = pressOn(state, (text, from, to) => insertLink(text, from, to, 'x', 'x'));
-  return 'declined' in edit ? (edit as Declined).declined : null;
+/** What a window would write declined where the cursor is: said before the window opens, not after. */
+const TRIED: Partial<Record<FormatId, Press>> = {
+  link: (text, from, to) => insertLink(text, from, to, 'x', 'x'),
+  cite: (text, from, to) => insertCite(text, from, to, 'x'),
+  reference: (text, from, to) => insertReference(text, from, to, 'x'),
+};
+
+function whyNotHere(id: FormatId, state: EditorState): Reason | null {
+  const tried = TRIED[id];
+  const edit = tried ? pressOn(state, tried) : null;
+  return edit && 'declined' in edit ? (edit as Declined).declined : null;
 }
 
 function askForLink(state: EditorState): void {
@@ -292,6 +303,78 @@ async function addTheList(bibMade: string): Promise<void> {
         if (line >= 0) jumpToLine(line + 1);
       })(),
   });
+}
+
+/** The Cross-reference window: what it lists, read from every file of the document when it opens. */
+class ReferenceAsk {
+  open = $state(false);
+  reading = $state(false);
+  found = $state<{ file: string; target: Target }[]>([]);
+  /** The files that could not be read. */
+  unread = $state<string[]>([]);
+  /** Every label of the files read, so that a new one is like none of them. */
+  taken: ReadonlySet<string> = new Set();
+}
+
+export const referenceAsk = new ReferenceAsk();
+
+/** Opens the window, then reads the files: each from its tab if it has one, else from the disk. */
+async function askForReference(): Promise<void> {
+  referenceAsk.open = true;
+  referenceAsk.reading = true;
+  referenceAsk.found = [];
+  referenceAsk.unread = [];
+  const files = app.project?.documentFiles ?? (app.activePath ? [app.activePath] : []);
+  const found: { file: string; target: Target }[] = [];
+  const unread: string[] = [];
+  const taken = new Set<string>();
+  for (const file of files) {
+    let text: string;
+    try {
+      text = openDocument(file)?.text() ?? (await ipc.readFile(file));
+    } catch {
+      unread.push(file);
+      continue;
+    }
+    for (const target of scanTargets(text)) found.push({ file, target });
+    for (const label of labelsIn(text)) taken.add(label);
+  }
+  referenceAsk.found = found;
+  referenceAsk.unread = unread;
+  referenceAsk.taken = taken;
+  referenceAsk.reading = false;
+}
+
+export function closeReference(): void {
+  referenceAsk.open = false;
+  activeEditor.view?.focus();
+}
+
+const NO_SETTINGS = { language: null, loaded: [] } as unknown as Settings;
+
+/**
+ * `Section~\ref{…}` where the cursor is. A target with no label is given one where it stands, in its own
+ * file: in the file in front, one step with the reference; elsewhere in no history, as a settings line is.
+ * One whose line has changed since the list was read is not touched, and that is said.
+ */
+export async function referTo({ file, target }: { file: string; target: Target }): Promise<void> {
+  closeReference();
+  const { view } = activeEditor;
+  const doc = app.activeDoc;
+  if (!view || !doc) return;
+  const label = target.label ?? labelFor(target, referenceAsk.taken);
+  const written = referenceTo(target, label, documentSettings.current ?? NO_SETTINGS);
+  const press: Press = (text, from, to) => insertReference(text, from, to, written);
+  const edit = target.labelAt && target.label === null ? labelled({ ...target.labelAt, file }, label) : null;
+  const there = edit ? await openBehind(file) : null;
+  if (edit && there?.text().split('\n')[edit.line - 1] !== edit.expected) {
+    app.notice = words.format.referenceWindow.moved;
+    return;
+  }
+  const reason = pressIn(view, doc.undo, press, () => {
+    if (edit && there) there.applyLine(edit, there === doc);
+  });
+  if (reason) app.notice = words.format.reasons[reason];
 }
 
 export function cancelLink(): void {
@@ -473,7 +556,7 @@ export function toggleToolbar(): void {
 registerCommand({ id: 'toolbar:go', title: words.format.goTo, category: 'action', shortcut: 'F10', run: goToToolbar });
 registerCommand({ id: 'toolbar:toggle', title: words.format.showOrHide, category: 'action', run: toggleToolbar });
 
-for (const id of ['undo', 'redo', 'link', 'signs', 'cite', ...Object.keys(PRESSES)] as FormatId[]) {
+for (const id of ['undo', 'redo', 'link', 'signs', 'cite', 'reference', ...Object.keys(PRESSES)] as FormatId[]) {
   const shortcut = FORMAT_KEYS[id];
   registerCommand({
     id: `format:${id}`,

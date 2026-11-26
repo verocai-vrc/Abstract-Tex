@@ -42,6 +42,10 @@ vi.mock('./ipc', () => ({
       looked.push([typed, createBib]);
       return { key: 'found2024', created: true, bibMade: createBib ? 'references.bib' : null };
     },
+    readFile: async (path: string) => {
+      if (!disk.has(path)) throw new Error(`no ${path}`);
+      return disk.get(path)!;
+    },
   },
 }));
 
@@ -55,6 +59,7 @@ const { format, goToToolbar, closeSigns, linkAsk, makeLink, nameOf, pressNeeding
 const { SIGNS } = await import('./editor/format/signs');
 const { citeAsk, citeKey, citeTyped } = await import('./format-controller.svelte');
 const { bibliography } = await import('./bibliography.svelte');
+const { referenceAsk, referTo, closeReference } = await import('./format-controller.svelte');
 
 const calls: string[] = [];
 
@@ -612,6 +617,70 @@ describe('what S18.11 adds', () => {
     // Words that are no number cite the reference marked.
     await citeTyped('silva', 'silva2019');
     expect(doc.text()).toContain('\\cite{silva2019}');
+  });
+
+  describe('Cross-reference', () => {
+    const CHAPTER = 'Words.\n\\section{Method}\nMore.\n';
+    beforeEach(() => {
+      disk.clear();
+      disk.set('ch1.tex', CHAPTER);
+      app.project = { rootDir: '/a', rootFile: 'main.tex', documentFiles: ['main.tex', 'ch1.tex', 'gone.tex'] } as unknown as ProjectInfo;
+    });
+
+    it('lists what every file can be referred to, from its tab or the disk, and says what it could not read', async () => {
+      inFront('main.tex', MAIN.replace('some', '\\section{Start}\\label{sec:method}\nsome'), 'words');
+      format('reference');
+      expect(referenceAsk.open).toBe(true);
+      await settle();
+      expect(referenceAsk.found.map(({ file, target }) => [file, target.title, target.label])).toEqual([
+        ['main.tex', 'Start', 'sec:method'],
+        ['ch1.tex', 'Method', null],
+      ]);
+      expect(referenceAsk.unread).toEqual(['gone.tex']);
+      closeReference();
+      expect(referenceAsk.open).toBe(false);
+    });
+
+    it('a label is made where its target stands, in its own file, and the reference written here', async () => {
+      const { doc } = inFront('main.tex', MAIN.replace('some', '\\label{sec:method}\nsome'), 'words');
+      format('reference');
+      await settle();
+      await referTo(referenceAsk.found.find(({ file }) => file === 'ch1.tex')!);
+      expect(referenceAsk.open).toBe(false);
+      expect(doc.text()).toContain('wSection~\\ref{sec:method-2}ords');
+      expect(tabs.get('ch1.tex')!.text()).toBe(CHAPTER.replace('{Method}', '{Method}\\label{sec:method-2}'));
+    });
+
+    it('a target with a label is referred to by it, and no file but this one changes', async () => {
+      disk.set('ch1.tex', CHAPTER.replace('{Method}', '{Method}\\label{sec:m}'));
+      const { doc } = inFront('main.tex', MAIN, 'words');
+      format('reference');
+      await settle();
+      await referTo(referenceAsk.found[0]!);
+      expect(doc.text()).toBe(MAIN.replace('words', 'wSection~\\ref{sec:m}ords'));
+      expect(tabs.has('ch1.tex')).toBe(false);
+    });
+
+    it('a target that has moved since the list was read is declined', async () => {
+      const { doc } = inFront('main.tex', MAIN.replace('some', '\\section{Start}\nsome'), 'words');
+      format('reference');
+      await settle();
+      const start = referenceAsk.found[0]!;
+      doc.ytext.insert(0, '% a line\n');
+      await referTo(start);
+      expect(doc.text()).toBe(`% a line\n${MAIN.replace('some', '\\section{Start}\nsome')}`);
+      expect(app.notice).toBe(words.format.referenceWindow.moved);
+    });
+
+    it('is not opened in a formula, nor is Cite', () => {
+      bibliography.index = { files: [{ path: 'r.bib', exists: true }], entries: [], citations: [], hasNociteStar: false } as never;
+      inFront('main.tex', MAIN.replace('words', '$x$'), 'x');
+      format('reference');
+      expect(referenceAsk.open).toBe(false);
+      expect(app.notice).toBe(words.format.reasons.formula);
+      format('cite');
+      expect(citeAsk.open).toBe(false);
+    });
   });
 
   it('size and alignment are named as the menu has them', () => {

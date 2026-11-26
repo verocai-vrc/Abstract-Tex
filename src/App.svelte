@@ -41,6 +41,7 @@
   import LinkWindow from './components/LinkWindow.svelte';
   import SignsWindow from './components/SignsWindow.svelte';
   import CiteWindow from './components/CiteWindow.svelte';
+  import ReferenceWindow from './components/ReferenceWindow.svelte';
   import DiffView from './components/DiffView.svelte';
   import CrashReportWindow from './components/CrashReportWindow.svelte';
   import SessionCommitOffer from './components/SessionCommitOffer.svelte';
@@ -193,6 +194,7 @@
 <LinkWindow />
 <SignsWindow />
 <CiteWindow />
+<ReferenceWindow />
 <DiffView />
 <SnapshotViewer />
 <AssistantReview />
