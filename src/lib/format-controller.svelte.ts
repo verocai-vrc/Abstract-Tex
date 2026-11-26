@@ -22,11 +22,12 @@ import { pressIn, pressOn, writtenBy, type Press } from './editor/format/run';
 import type { EditorState } from '@codemirror/state';
 import { openSearchPanel } from '@codemirror/search';
 import { whyGrey, type Where } from './format-bar';
-import type { Settings } from './ipc';
+import type { Page, Settings } from './ipc';
 import { look, setToolbar } from './look.svelte';
 import { isCitingSource } from './paths';
 import { documentSettings, readSettings, settingsAreKnown } from './settings.svelte';
 import { app } from './state.svelte';
+import type { PageChange } from './page';
 import { words } from './words';
 
 /** Everything the bar, the keys and the palette can do. Each loop of Sprint 18 adds its own. */
@@ -51,7 +52,8 @@ export type FormatId =
   | 'cite'
   | 'reference'
   | 'comment'
-  | 'find';
+  | 'find'
+  | 'page';
 
 export type FormulaKind = 'line' | 'own' | 'numbered';
 export const FORMULA_KINDS: readonly FormulaKind[] = ['line', 'own', 'numbered'];
@@ -84,7 +86,7 @@ const aligned =
   (text, from, to) =>
     setAlign(text, from, to, align === 'rest' ? null : align);
 
-const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite' | 'reference' | 'comment' | 'find'>, Press> = {
+const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite' | 'reference' | 'comment' | 'find' | 'page'>, Press> = {
   'formula:line': (text, from, to) => insertFormula(text, from, to, 'line'),
   'formula:own': (text, from, to) => insertFormula(text, from, to, 'own'),
   'formula:numbered': (text, from, to) => insertFormula(text, from, to, 'numbered'),
@@ -165,6 +167,7 @@ export function format(id: FormatId): void {
   else if (id === 'cite') return askForCite();
   else if (id === 'reference') return void askForReference();
   else if (id === 'comment') return startComment();
+  else if (id === 'page') return void askForPage();
   else pressNeeding(NEEDS[id] ?? [], PRESSES[id]);
   view.focus();
 }
@@ -383,6 +386,40 @@ export async function referTo({ file, target }: { file: string; target: Target }
   if (reason) app.notice = words.format.reasons[reason];
 }
 
+/** The Page window (S18.17): what the whole document's page is, read from the disk once every tab is saved. */
+class PageAsk {
+  open = $state(false);
+  page = $state.raw<Page | null>(null);
+}
+
+export const pageAsk = new PageAsk();
+
+/** Opens the window at once, and fills it when the page is read: what is typed but not saved counts too. */
+async function askForPage(): Promise<void> {
+  pageAsk.page = null;
+  pageAsk.open = true;
+  await saveOpenFiles();
+  const page = await ipc.documentPage().catch(() => null);
+  if (!pageAsk.open) return;
+  if (page === null) {
+    closePage();
+    app.notice = words.format.pageWindow.noRoot;
+    return;
+  }
+  pageAsk.page = page;
+}
+
+/** What *Use these* was given. S18.18 writes it; until then the window only closes. */
+export function usePage(change: PageChange): void {
+  void change;
+  closePage();
+}
+
+export function closePage(): void {
+  pageAsk.open = false;
+  activeEditor.view?.focus();
+}
+
 export function cancelLink(): void {
   linkAsk.open = false;
   activeEditor.view?.focus();
@@ -562,7 +599,7 @@ export function toggleToolbar(): void {
 registerCommand({ id: 'toolbar:go', title: words.format.goTo, category: 'action', shortcut: 'F10', run: goToToolbar });
 registerCommand({ id: 'toolbar:toggle', title: words.format.showOrHide, category: 'action', run: toggleToolbar });
 
-for (const id of ['undo', 'redo', 'link', 'signs', 'cite', 'reference', 'find', ...Object.keys(PRESSES)] as FormatId[]) {
+for (const id of ['undo', 'redo', 'link', 'signs', 'cite', 'reference', 'find', 'page', ...Object.keys(PRESSES)] as FormatId[]) {
   const shortcut = FORMAT_KEYS[id];
   registerCommand({
     id: `format:${id}`,

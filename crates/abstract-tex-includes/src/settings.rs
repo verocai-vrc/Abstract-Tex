@@ -122,7 +122,7 @@ const LOADED_BY_CLASS: &[(&str, &str)] = &[
 ];
 
 /// A file the settings were read from.
-struct ReadFile {
+pub(crate) struct ReadFile {
     path: String,
     text: String,
     /// The offset of each line.
@@ -135,7 +135,7 @@ struct ReadFile {
 const LONGEST_LINE: usize = 10_000;
 
 impl ReadFile {
-    fn new(path: &str, text: String) -> Self {
+    pub(crate) fn new(path: &str, text: String) -> Self {
         let breaks = text.bytes().enumerate().filter(|(_, byte)| *byte == b'\n');
         let lines = std::iter::once(0).chain(breaks.map(|(at, _)| at + 1));
         ReadFile {
@@ -147,7 +147,7 @@ impl ReadFile {
     }
 
     /// 1-based, as every line here.
-    fn line_at(&self, offset: usize) -> usize {
+    pub(crate) fn line_at(&self, offset: usize) -> usize {
         self.lines.partition_point(|start| *start <= offset)
     }
 
@@ -169,7 +169,7 @@ impl ReadFile {
             .any(|(from, to)| *from < offset && offset < *to)
     }
 
-    fn place(&self, line: usize) -> Place {
+    pub(crate) fn place(&self, line: usize) -> Place {
         let text = self.line(line);
         let mut length = text.len().min(LONGEST_LINE);
         while !text.is_char_boundary(length) {
@@ -550,18 +550,18 @@ impl Named {
     }
 }
 
-fn is_condition(text: &str, command: &Command) -> bool {
+pub(crate) fn is_condition(text: &str, command: &Command) -> bool {
     command.name.starts_with("if")
         && !matches!(command.name, "iff" | "ifthenelse")
         && !text[command.to..].starts_with('{')
 }
 
-fn begins_document(text: &str, command: &Command) -> bool {
+pub(crate) fn begins_document(text: &str, command: &Command) -> bool {
     braced(text, command.to).is_some_and(|(name, _)| name == "document")
 }
 
 /// The argument of `\usepackage[…]{…}[…]` and its like, its options, and the offset past the whole.
-fn call<'a>(text: &'a str, command: &Command) -> Option<(&'a str, Vec<String>, usize)> {
+pub(crate) fn call<'a>(text: &'a str, command: &Command) -> Option<(&'a str, Vec<String>, usize)> {
     let (given, after) = match bracketed(text, command.to) {
         Some((inside, after)) => (options(inside), after),
         None => (Vec::new(), command.to),
@@ -595,7 +595,7 @@ fn has_a_chapter(text: &str) -> bool {
 
 /// A file as an editor's buffer has it, or `None` if it cannot be read. Bytes that are not UTF-8 do not
 /// matter here: every command is ASCII.
-fn text_of(path: &Path) -> Option<String> {
+pub(crate) fn text_of(path: &Path) -> Option<String> {
     let text = String::from_utf8_lossy(&fs::read(path).ok()?).into_owned();
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     Some(text.replace("\r\n", "\n").replace('\r', "\n"))
@@ -608,12 +608,12 @@ fn text_of(path: &Path) -> Option<String> {
 /// A command word, such as `\input`, outside comments and what is printed letter by letter. [`tokens`]
 /// has one for each brace too, whose name is the brace.
 #[derive(Debug)]
-struct Command<'a> {
-    name: &'a str,
+pub(crate) struct Command<'a> {
+    pub(crate) name: &'a str,
     /// Of its backslash.
-    from: usize,
+    pub(crate) from: usize,
     /// Past its last letter.
-    to: usize,
+    pub(crate) to: usize,
 }
 
 /// Environments whose inside is not LaTeX to be run.
@@ -626,7 +626,7 @@ const VERBATIM: &[&str] = &[
     "filecontents",
 ];
 
-fn commands(text: &str) -> impl Iterator<Item = Command<'_>> {
+pub(crate) fn commands(text: &str) -> impl Iterator<Item = Command<'_>> {
     tokens(text).filter(|command| !matches!(command.name, "{" | "}"))
 }
 
@@ -700,12 +700,12 @@ fn past_verbatim(text: &str, name: &str, to: usize) -> usize {
 const LONGEST_ARGUMENT: usize = 4_000;
 
 /// What the `{…}` after `at` holds, and the offset past it.
-fn braced(text: &str, at: usize) -> Option<(&str, usize)> {
+pub(crate) fn braced(text: &str, at: usize) -> Option<(&str, usize)> {
     enclosed(text, at, b'{', b'}')
 }
 
 /// The same for `[…]`, in which a `]` inside braces ends nothing.
-fn bracketed(text: &str, at: usize) -> Option<(&str, usize)> {
+pub(crate) fn bracketed(text: &str, at: usize) -> Option<(&str, usize)> {
     enclosed(text, at, b'[', b']')
 }
 
@@ -747,7 +747,7 @@ fn past_space(text: &str, from: usize) -> usize {
 }
 
 /// The options of `[…]`, without the comments in them: cut at the commas that are in no braces.
-fn options(inside: &str) -> Vec<String> {
+pub(crate) fn options(inside: &str) -> Vec<String> {
     let mut found = vec![String::new()];
     let mut depth = 0;
     let mut in_comment = false;

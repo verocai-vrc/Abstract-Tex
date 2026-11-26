@@ -259,6 +259,36 @@ export interface Settings {
   language: string | null;
 }
 
+/** How one of the five things of the Page window is read (S18.17): said by a line the app understands, the
+ * class's default, said by something it does not (then left alone), or not a thing the class has. */
+export type Reading<T> =
+  | { how: 'set'; value: T; place: Place }
+  | { how: 'default'; value: T }
+  | { how: 'own'; place: Place }
+  | { how: 'notOffered' };
+
+export type Letters = 'times' | 'palatino' | 'helvetica';
+export type Spacing = 'single' | 'oneAndAHalf' | 'double';
+export type Paper = 'a4' | 'letter';
+/** In centimetres. */
+export interface Margins {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** The whole document's page. `null` in letters and margins: as the class has them. */
+export interface Page {
+  letters: Reading<Letters | null>;
+  size: Reading<number>;
+  spacing: Reading<Spacing>;
+  paper: Reading<Paper>;
+  margins: Reading<Margins | null>;
+  /** Whether the app knows the class; of one it does not, all five are its own. */
+  knownClass: boolean;
+}
+
 export interface AddAt {
   place: Place;
   side: 'after' | 'before';
@@ -731,6 +761,8 @@ export const ipc = {
 
   /** As they are on disk; `null` with no main file. */
   documentSettings: () => invoke<Settings | null>('document_settings'),
+  /** The page the settings on disk say (S18.17), or `null` when the folder has no main file. */
+  documentPage: () => invoke<Page | null>('document_page'),
   /** The bibliography index, built fresh from disk (S7.2). Empty when there is no root file. */
   bibliographyIndex: () => invoke<BibliographyIndex>('bibliography_index'),
   /** The five bibliography health checks (S8.3), built fresh from disk. Empty when there is no

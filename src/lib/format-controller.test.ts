@@ -24,6 +24,7 @@ vi.mock('./controller.svelte', () => ({
     return tabs.get(path) ?? null;
   },
   saveOpenFiles: async () => {
+    calls.push('save');
     for (const doc of tabs.values()) await doc.saveOrSay();
   },
   openFile: async (path: string) => void (shown.push(path), (app.activePath = path)),
@@ -47,6 +48,7 @@ vi.mock('./ipc', () => ({
       looked.push([typed, createBib]);
       return { key: 'found2024', created: true, bibMade: createBib ? 'references.bib' : null };
     },
+    documentPage: async () => (calls.push('read the page'), pageOnDisk),
     readFile: async (path: string) => {
       if (!disk.has(path)) throw new Error(`no ${path}`);
       return disk.get(path)!;
@@ -65,6 +67,9 @@ const { SIGNS } = await import('./editor/format/signs');
 const { citeAsk, citeKey, citeTyped } = await import('./format-controller.svelte');
 const { bibliography } = await import('./bibliography.svelte');
 const { referenceAsk, referTo, closeReference } = await import('./format-controller.svelte');
+const { pageAsk, closePage } = await import('./format-controller.svelte');
+/** What Rust says of the page, once the tabs are saved. */
+let pageOnDisk: unknown = null;
 
 const calls: string[] = [];
 
@@ -799,5 +804,31 @@ describe('the toolbar', () => {
     const titles = allCommands().map((command) => [command.title, command.shortcut]);
     expect(titles).toContainEqual(['Go to the toolbar', 'F10']);
     expect(titles).toContainEqual(['Show or hide the toolbar', undefined]);
+  });
+});
+
+describe('Page', () => {
+  it('saves every tab, then reads the page, and opens the window on it', async () => {
+    const place = { file: 'main.tex', line: 1, text: '\\documentclass[11pt]{article}' };
+    pageOnDisk = { size: { how: 'set', value: 11, place }, knownClass: true };
+    inFront('main.tex', MAIN, 'words');
+    calls.length = 0;
+    format('page');
+    expect(pageAsk.open).toBe(true);
+    expect(pageAsk.page).toBeNull();
+    await settle();
+    expect(calls).toEqual(['save', 'read the page']);
+    expect(pageAsk.page).toEqual(pageOnDisk);
+    closePage();
+    expect(pageAsk.open).toBe(false);
+  });
+
+  it('a document with no main file says so', async () => {
+    pageOnDisk = null;
+    inFront('main.tex', MAIN, 'words');
+    format('page');
+    await settle();
+    expect(pageAsk.open).toBe(false);
+    expect(app.notice).toBe(words.format.pageWindow.noRoot);
   });
 });
