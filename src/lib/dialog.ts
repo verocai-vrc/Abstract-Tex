@@ -17,7 +17,8 @@ export function nextFocusIndex(count: number, current: number, backwards: boolea
   return current < 0 || current >= count - 1 ? 0 : current + 1;
 }
 
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href]';
+// `tabindex="-1"` leaves out the radios of a group that are not its Tab stop (`radios.ts`).
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]), select:not([disabled]), a[href]';
 
 /** Focus `node` now — or, if it holds a text field, that, so someone can start typing — keep Tab inside it, and give focus back to what had it when it is removed. */
 /** The fields a dialog's first answer can go in. */

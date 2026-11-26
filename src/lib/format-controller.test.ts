@@ -48,8 +48,17 @@ vi.mock('./ipc', () => ({
       looked.push([typed, createBib]);
       return { key: 'found2024', created: true, bibMade: createBib ? 'references.bib' : null };
     },
-    documentPage: async () => (calls.push('read the page'), pageOnDisk),
-    planPage: async (change: unknown) => (calls.push('plan'), (planned.change = change), planned.answer),
+    documentPage: async () => {
+      calls.push('read the page');
+      if (pageOnDisk instanceof Error) throw pageOnDisk;
+      return pageOnDisk;
+    },
+    planPage: async (change: unknown) => {
+      calls.push('plan');
+      planned.change = change;
+      if (planned.answer instanceof Error) throw planned.answer;
+      return planned.answer;
+    },
     readFile: async (path: string) => {
       if (!disk.has(path)) throw new Error(`no ${path}`);
       return disk.get(path)!;
@@ -71,7 +80,7 @@ const { referenceAsk, referTo, closeReference } = await import('./format-control
 const { pageAsk, closePage, usePage } = await import('./format-controller.svelte');
 /** What Rust plans for the Page window's change, and the change it was asked for. */
 const planned: { change: unknown; answer: unknown } = { change: null, answer: null };
-/** What Rust says of the page, once the tabs are saved. */
+/** What Rust says of the page, once the tabs are saved; an `Error` is a question that failed. */
 let pageOnDisk: unknown = null;
 
 const calls: string[] = [];
@@ -575,7 +584,7 @@ describe('what S18.11 adds', () => {
     putSign(SIGNS.find((s) => s.command === '\\alpha')!);
     putSign(SIGNS.find((s) => s.command === '\\mathbb{R}')!);
     expect(signsAsk.open).toBe(true);
-    expect(doc.text()).toBe(MAIN.replace('{amsmath}', '{amsmath}\n\\usepackage{amssymb}').replace('words', () => 'w$\\alpha$$\\mathbb{R}$ords'));
+    expect(doc.text()).toBe(MAIN.replace('{amsmath}', '{amsmath}\n\\usepackage{amssymb}').replace('words', () => 'w$\\alpha\\mathbb{R}$ords'));
     closeSigns();
     expect(signsAsk.open).toBe(false);
     inFront('main.tex', MAIN.replace('words', '% words'), 'words');
@@ -887,5 +896,19 @@ describe('Page', () => {
     await settle();
     expect(pageAsk.open).toBe(false);
     expect(app.notice).toBe(words.format.pageWindow.noRoot);
+  });
+
+  it('a question to Rust that fails is not taken for a folder with no main file', async () => {
+    pageOnDisk = new Error('the app has no project open');
+    inFront('main.tex', MAIN, 'words');
+    format('page');
+    await settle();
+    expect(pageAsk.open).toBe(false);
+    expect(app.notice).toBe(words.format.pageWindow.unread);
+
+    planned.answer = new Error('the app has no project open');
+    await usePage({ size: 12 });
+    expect(app.notice).toBe(words.format.pageWindow.failed);
+    planned.answer = null;
   });
 });

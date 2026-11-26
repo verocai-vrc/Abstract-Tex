@@ -7,6 +7,7 @@
   import type { Letters, Page, Paper, Place, Reading, Spacing } from '../lib/ipc';
   import { handledByInputMethod } from '../lib/keys';
   import { pageChange, startingChoices, type PageChoices } from '../lib/page';
+  import { isTabStop, radioArrows } from '../lib/radios';
   import { words } from '../lib/words';
 
   const said = words.format.pageWindow;
@@ -85,12 +86,12 @@
             </div>
           {/if}
           {#if offered(page.size)}
-            <div class="row" role="radiogroup" aria-labelledby="page-size">
+            <div class="row" role="radiogroup" aria-labelledby="page-size" tabindex="-1" onkeydown={radioArrows}>
               <span class="name" id="page-size">{said.size}</span>
               <div>
                 <div class="choices">
                   {#each SIZES as size (size)}
-                    <label><input type="radio" name="page-size" value={size} bind:group={choices.size} /> {size}</label>
+                    <label><input type="radio" name="page-size" value={size} bind:group={choices.size} tabindex={isTabStop(size, choices?.size, SIZES) ? 0 : -1} /> {size}</label>
                   {/each}
                 </div>
                 {@render setIn(page.size)}
@@ -98,12 +99,12 @@
             </div>
           {/if}
           {#if offered(page.spacing)}
-            <div class="row" role="radiogroup" aria-labelledby="page-spacing">
+            <div class="row" role="radiogroup" aria-labelledby="page-spacing" tabindex="-1" onkeydown={radioArrows}>
               <span class="name" id="page-spacing">{said.spacing}</span>
               <div>
                 <div class="choices">
                   {#each SPACINGS as spacing (spacing)}
-                    <label><input type="radio" name="page-spacing" value={spacing} bind:group={choices.spacing} /> {said.spacingNames[spacing]}</label>
+                    <label><input type="radio" name="page-spacing" value={spacing} bind:group={choices.spacing} tabindex={isTabStop(spacing, choices?.spacing, SPACINGS) ? 0 : -1} /> {said.spacingNames[spacing]}</label>
                   {/each}
                 </div>
                 {@render setIn(page.spacing)}
@@ -111,12 +112,12 @@
             </div>
           {/if}
           {#if offered(page.paper)}
-            <div class="row" role="radiogroup" aria-labelledby="page-paper">
+            <div class="row" role="radiogroup" aria-labelledby="page-paper" tabindex="-1" onkeydown={radioArrows}>
               <span class="name" id="page-paper">{said.paper}</span>
               <div>
                 <div class="choices">
                   {#each PAPERS as paper (paper)}
-                    <label><input type="radio" name="page-paper" value={paper} bind:group={choices.paper} /> {said.paperNames[paper]}</label>
+                    <label><input type="radio" name="page-paper" value={paper} bind:group={choices.paper} tabindex={isTabStop(paper, choices?.paper, PAPERS) ? 0 : -1} /> {said.paperNames[paper]}</label>
                   {/each}
                 </div>
                 {@render setIn(page.paper)}

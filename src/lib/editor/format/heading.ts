@@ -60,7 +60,8 @@ export function setHeading(text: string, from: number, to: number, heading: Excl
   const caret = from === to;
   if (caret && headings.length > 0) return edited(marks, from, to);
   const at = caret ? ontoWords(text, from) : from;
-  const blocks = blocksIn(text, at, caret ? at : to);
+  const found = blocksIn(text, at, caret ? at : to);
+  const blocks = caret ? found.map((block) => lineOf(text, nodes, block, at)) : found;
   if (blocks.length === 0 && headings.length === 0) {
     if (!caret) return declined('noWords');
     const line = text.slice(text.lastIndexOf('\n', from - 1) + 1, lineEnd(text, from));
@@ -137,6 +138,34 @@ function headingsIn(text: string, nodes: readonly Node[], from: number, to: numb
   };
   walk(nodes);
   return out;
+}
+
+/**
+ * With a cursor, the part of its paragraph on the cursor's line. One Enter does not start a paragraph, but
+ * a Word user who chooses a heading on one line means that line. A line that does not stand on its own (a
+ * brace or a formula opened on it and closed on another) gives the whole paragraph, as before.
+ */
+function lineOf(text: string, nodes: readonly Node[], block: { from: number; to: number }, at: number): { from: number; to: number } {
+  const lineStart = Math.max(block.from, text.lastIndexOf('\n', at - 1) + 1);
+  const lineStop = Math.min(block.to, lineEnd(text, at));
+  if (lineStart === block.from && lineStop === block.to) return block;
+  // The nodes on the line, found at the depth where one holds both ends of the paragraph.
+  let level = nodes;
+  for (;;) {
+    const holder = level.find((n) => n.from < block.from && n.to > block.to);
+    const part = holder?.parts.find((p) => p.from <= block.from && p.to >= block.to);
+    if (!part) break;
+    level = part.nodes;
+  }
+  const onLine = level.filter((n) => n.to > lineStart && n.from < lineStop);
+  // A node that runs past either end of the line (a brace or formula closed on another) keeps it whole.
+  if (onLine.some((n) => n.from < lineStart || n.to > lineStop)) return block;
+  // Not the spaces around it, nor a comment at its end: a `}` after `%` would not be read.
+  const words = onLine.filter((n) => n.type !== 'space' && n.type !== 'comment' && n.type !== 'blank');
+  const first = words[0];
+  const last = words[words.length - 1];
+  if (!first || !last) return block;
+  return { from: first.from, to: last.to };
 }
 
 /** A heading stands in the document itself: not in a list, a table, a quotation or a slide. */

@@ -29,6 +29,18 @@ describe('a citation', () => {
     expect(draw('% a‸')).toBe('comment');
     expect(draw('\\begin{fi‸gure}')).toBe('name');
   });
+
+  it('the same reference twice in a row is declined, and says so', () => {
+    expect(draw('as said~\\cite{k}‸')).toBe('citedHere');
+    expect(draw('as said~\\cite{k} ‸')).toBe('citedHere');
+    expect(draw('as said~\\citep[p.~3]{a, k}‸')).toBe('citedHere');
+    expect(draw('\\cite{k,a‸}')).toBe('citedHere');
+    expect(draw('\\cite{a‸,k}')).toBe('citedHere');
+    // Another key, or the same one further on, is cited as before.
+    expect(draw('\\cite{kk}‸')).toBe('\\cite{kk}~\\cite{k}‸');
+    expect(draw('\\cite{k} and so ‸')).toBe('\\cite{k} and so \\cite{k}‸');
+    expect(draw('\\cite{k}\n\n‸')).toBe('\\cite{k}\n\n\\cite{k}‸');
+  });
 });
 
 const entry = (key: string, author: string, year: string, title: string): BibEntrySummary =>

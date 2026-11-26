@@ -130,6 +130,8 @@ export const words = {
       whole: 'Whole document',
       reading: 'Reading the document…',
       noRoot: 'This folder has no main file, so it has no page to set.',
+      unread: "The document's page could not be read. Try Page again.",
+      failed: "Nothing was changed: the document's page could not be read. Try Page again.",
       letters: 'Letters',
       asItHas: 'As the document has it',
       noneTaken: 'Its own (see below)',
@@ -235,6 +237,7 @@ export const words = {
       byHand: 'The references here are written by hand at the end of the document. Cite one by typing \\cite{ and its name.',
       biblatex: 'The document is set up for biblatex but names no file of references. Add \\addbibresource{references.bib} to its settings first.',
       noEnd: 'The document has no \\end{document}, so there is nowhere to put its list of references.',
+      citedHere: 'That reference is cited here already.',
     } satisfies Record<Reason, string> as Record<Reason, string>,
   },
 

@@ -593,6 +593,7 @@ export type Reason =
   | 'byHand'
   | 'biblatex'
   | 'noEnd'
+  | 'citedHere'
   | 'noDocument'
   | 'onlyTex'
   | 'conflict';

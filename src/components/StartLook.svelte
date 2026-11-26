@@ -1,6 +1,7 @@
 <script lang="ts">
   // Text and colours (S17.11): how the window looks on this computer. Every choice is made at once.
   import { COLOURS, look, setColours, setTextSize, setToolbar, setWritingLetters, TEXT_SIZES, WRITINGS } from '../lib/look.svelte';
+  import { isTabStop, radioArrows } from '../lib/radios';
   import { words } from '../lib/words';
 </script>
 
@@ -8,10 +9,10 @@
 <section>
   <h2 id="start-look-text">{words.textSize}</h2>
   <p class="muted" id="start-look-size">{words.textSizeHint}</p>
-  <div class="choices" role="radiogroup" aria-labelledby="start-look-text" aria-describedby="start-look-size">
+  <div class="choices" role="radiogroup" tabindex="-1" onkeydown={radioArrows} aria-labelledby="start-look-text" aria-describedby="start-look-size">
     {#each TEXT_SIZES as size (size)}
       <label>
-        <input type="radio" name="text-size" value={size} checked={look.textSize === size} onchange={() => void setTextSize(size)} />
+        <input type="radio" name="text-size" value={size} checked={look.textSize === size} tabindex={isTabStop(size, look.textSize, TEXT_SIZES) ? 0 : -1} onchange={() => void setTextSize(size)} />
         {words.percent(size)}
       </label>
     {/each}
@@ -19,10 +20,10 @@
 </section>
 <section>
   <h2 id="start-look-colours">{words.coloursTitle}</h2>
-  <div class="choices" role="radiogroup" aria-labelledby="start-look-colours">
+  <div class="choices" role="radiogroup" tabindex="-1" onkeydown={radioArrows} aria-labelledby="start-look-colours">
     {#each COLOURS as colours (colours)}
       <label>
-        <input type="radio" name="colours" value={colours} checked={look.colours === colours} onchange={() => void setColours(colours)} />
+        <input type="radio" name="colours" value={colours} checked={look.colours === colours} tabindex={isTabStop(colours, look.colours, COLOURS) ? 0 : -1} onchange={() => void setColours(colours)} />
         {words.colours[colours]}
       </label>
     {/each}
@@ -31,10 +32,10 @@
 <section>
   <h2 id="start-look-writing">{words.writingTitle}</h2>
   <p class="muted" id="start-look-letters">{words.writingHint}</p>
-  <div class="choices" role="radiogroup" aria-labelledby="start-look-writing" aria-describedby="start-look-letters">
+  <div class="choices" role="radiogroup" tabindex="-1" onkeydown={radioArrows} aria-labelledby="start-look-writing" aria-describedby="start-look-letters">
     {#each WRITINGS as writing (writing)}
       <label class={writing}>
-        <input type="radio" name="writing" value={writing} checked={look.writing === writing} onchange={() => void setWritingLetters(writing)} />
+        <input type="radio" name="writing" value={writing} checked={look.writing === writing} tabindex={isTabStop(writing, look.writing, WRITINGS) ? 0 : -1} onchange={() => void setWritingLetters(writing)} />
         {words.writing[writing]}
       </label>
     {/each}

@@ -420,8 +420,14 @@ async function askForPage(): Promise<void> {
   pageAsk.page = null;
   pageAsk.open = true;
   await saveOpenFiles();
-  const page = await ipc.documentPage().catch(() => null);
+  // A question that fails is told apart from a folder with no main file, which Rust answers with `null`.
+  const page = await ipc.documentPage().catch(() => 'failed' as const);
   if (!pageAsk.open) return;
+  if (page === 'failed') {
+    closePage();
+    app.notice = words.format.pageWindow.unread;
+    return;
+  }
   if (page === null) {
     closePage();
     app.notice = words.format.pageWindow.noRoot;
@@ -450,8 +456,9 @@ export async function usePage(change: PageChange): Promise<void> {
   const said = words.format.pageWindow;
   closePage();
   await saveOpenFiles();
-  const plan = await ipc.planPage(change).catch(() => null);
-  if (!plan) return tell(said.noRoot);
+  const plan = await ipc.planPage(change).catch(() => 'failed' as const);
+  if (plan === 'failed') return tell(said.failed);
+  if (plan === null) return tell(said.noRoot);
   const refused = plan.refused;
   if (refused?.why === 'setIn') {
     const { file, line } = refused.what;

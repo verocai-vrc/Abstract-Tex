@@ -16,17 +16,39 @@ import { placeIn, tree, type Reason } from './reader';
 export function insertCite(text: string, from: number, to: number, key: string): Edit | Declined {
   const inCite = citeContextAt(text.slice(0, to), to);
   if (inCite) {
+    if (keysAround(text, to).includes(key)) return { declined: 'citedHere' };
     const before = text[to - 1];
     const insert = before === '{' || before === ',' ? key : `,${key}`;
     return { changes: [{ from: to, to, insert }], anchor: to + insert.length, head: to + insert.length };
   }
   const { place } = placeIn(tree(text), from, to);
   if (place !== 'text') return { declined: place };
+  if (keysJustBefore(text, to).includes(key)) return { declined: 'citedHere' };
   // Tied to the word it follows, as a cross-reference is, so that "too[1]" is never printed.
   const glued = to > 0 && /[\p{L}\p{N}.,;:!?'’)\]}]/u.test(text[to - 1]!);
   const insert = `${glued ? '~' : ''}\\cite{${key}}`;
   return { changes: [{ from: to, to, insert }], anchor: to + insert.length, head: to + insert.length };
 }
+
+/** The keys of the `{…}` the cursor at `at` is inside: from its `{` to its `}`, on the cursor's line. */
+function keysAround(text: string, at: number): string[] {
+  const open = text.lastIndexOf('{', at - 1);
+  let close = text.indexOf('}', at);
+  const lineEnd = text.indexOf('\n', at);
+  if (close < 0 || (lineEnd >= 0 && lineEnd < close)) close = lineEnd < 0 ? text.length : lineEnd;
+  return splitKeys(text.slice(open + 1, close));
+}
+
+/**
+ * The keys of a cite that ends just before `at` on the same line, a `~` and spaces between allowed; none if
+ * there is none. Only the last few hundred letters are looked at: a cite is never longer.
+ */
+function keysJustBefore(text: string, at: number): string[] {
+  const cite = /\\[a-zA-Z]*cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{([^{}]*)\}~?[ \t]*$/.exec(text.slice(Math.max(0, at - 400), at));
+  return cite ? splitKeys(cite[1]!) : [];
+}
+
+const splitKeys = (list: string): string[] => list.split(',').map((each) => each.trim());
 
 /** The entries whose author, year, title or key have every word typed, best first. */
 export function searchEntries(entries: readonly BibEntrySummary[], typed: string): BibEntrySummary[] {

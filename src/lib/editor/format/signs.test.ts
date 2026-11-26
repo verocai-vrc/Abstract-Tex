@@ -51,6 +51,11 @@ describe('a sign', () => {
     ['§ in prose', put('\\S'), 'a ‸', 'a \\S{}‸'],
     ['§ in a formula', put('\\S'), '$a‸$', '$a\\mbox{\\S{}}‸$'],
     ['± in a formula', put('\\pm'), '$a‸$', '$a\\pm ‸$'],
+    ['≪ just after a formula joins it', put('\\ll'), 'a $\\leq$‸ b', 'a $\\leq\\ll$‸ b'],
+    ['≪ after a formula and a space does not', put('\\ll'), 'a $\\leq$ ‸b', 'a $\\leq$ $\\ll$‸b'],
+    ['≪ after a dollar sign is its own', put('\\ll'), 'costs 5\\$‸', 'costs 5\\$$\\ll$‸'],
+    ['≪ after a display formula is its own', put('\\ll'), '$$a$$‸', '$$a$$$\\ll$‸'],
+    ['§ just after a formula is still text', put('\\S'), '$a$‸', '$a$\\S{}‸'],
   ])('%s', (_name, press, before, after) => expect(draw(before, press)).toBe(after));
 
   it('is declined in a comment and a name', () => {

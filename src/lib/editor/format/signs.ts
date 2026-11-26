@@ -228,7 +228,16 @@ const declined = (reason: Reason): Declined => ({ declined: reason });
 
 /** A sign in the place of the selection: in a formula its command, among words its text or `$command$`. */
 export function insertSign(text: string, from: number, to: number, sign: Sign): Edit | Declined {
-  const { place } = placeIn(tree(text), from, to);
+  const nodes = tree(text);
+  const { place } = placeIn(nodes, from, to);
+  if (place === 'text' && from === to && sign.inText === undefined) {
+    // Just after a `$…$` (the sign before, most often) the command goes in at its end, so that signs
+    // pressed one after the other make one formula and not `$\leq$$\ll$`.
+    const before = placeIn(nodes, from - 1, from - 1);
+    if (before.place === 'formula' && before.formula?.[1] === from - 1 && text[from - 1] === '$') {
+      return { changes: [{ from: from - 1, to: from - 1, insert: sign.command }], anchor: from + sign.command.length, head: from + sign.command.length };
+    }
+  }
   let insert: string;
   if (place === 'formula') {
     insert = TEXT_ONLY(sign) ? `\\mbox{${sign.inText}}` : sign.command;
