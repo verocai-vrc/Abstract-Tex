@@ -22,6 +22,26 @@ export const words = {
   problems: 'Problems',
 
   // The toolbar (S18.4). A button, its tooltip and its line in the palette have one name.
+  // CodeMirror's find and replace (S18.16), as `EditorState.phrases`: its own English, in ours.
+  find: {
+    Find: 'Find',
+    Replace: 'Replace with',
+    next: 'Next',
+    previous: 'Previous',
+    all: 'Select all',
+    'match case': 'Match case',
+    regexp: 'Pattern',
+    'by word': 'Whole words',
+    replace: 'Replace',
+    'replace all': 'Replace all',
+    close: 'Close',
+    'current match': 'found now',
+    'replaced $ matches': 'Replaced $ times',
+    'replaced match on line $': 'Replaced on line $',
+    'Go to line': 'Go to line',
+    go: 'Go',
+    'on line': 'on line',
+  } as Record<string, string>,
   // The Comments panel (S14.3c; S18.15 for a document with no Git).
   comments: {
     title: 'Comments',
@@ -81,6 +101,7 @@ export const words = {
       cite: 'Cite',
       reference: 'Cross-reference',
       comment: 'Comment',
+      find: 'Find',
     } satisfies Record<NamedFormat, string> as Record<NamedFormat, string>,
     formula: 'Formula',
     citeWindow: {

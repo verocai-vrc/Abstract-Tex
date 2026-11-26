@@ -76,6 +76,13 @@ describe.each(Object.entries(palettes))('%s', (name, palette) => {
     expect(failures).toEqual([]);
   });
 
+  it(`text on a found word, and on the one found now, reads at ${enough}:1 (S18.16)`, () => {
+    for (const tint of ['match', 'match-current']) {
+      const ratio = contrast(rgb(palette.fg!), over(palette[tint]!, palette['bg-editor']!));
+      expect(ratio, `fg on ${tint}`).toBeGreaterThanOrEqual(enough);
+    }
+  });
+
   it(`text on a primary button reads at ${enough}:1`, () => {
     expect(contrast(rgb(palette['accent-fg']!), rgb(palette['accent']!))).toBeGreaterThanOrEqual(enough);
   });

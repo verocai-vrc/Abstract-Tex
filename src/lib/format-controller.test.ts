@@ -30,6 +30,10 @@ vi.mock('./controller.svelte', () => ({
   jumpToLine: (line: number) => void shown.push(String(line)),
   startComment: () => void calls.push('comment'),
 }));
+vi.mock('@codemirror/search', async (original) => ({
+  ...(await original<typeof import('@codemirror/search')>()),
+  openSearchPanel: () => (calls.push('find'), true),
+}));
 /** Each question to Rust, waiting for its answer; `null` is a folder with no main file. */
 let asked: Array<(answer: Settings | null) => void> = [];
 const remembered: unknown[] = [];
@@ -689,6 +693,14 @@ describe('what S18.11 adds', () => {
     format('comment');
     expect(calls).toContain('comment');
     expect(app.notice).toBeNull();
+  });
+
+  it('Find opens the panel in any file, and is in the palette with its key', () => {
+    open('a word', 2, 'references.bib');
+    format('find');
+    expect(calls).toEqual(['find']);
+    const entry = allCommands().find((command) => command.id === 'format:find');
+    expect([entry?.title, entry?.shortcut]).toEqual(['Find', 'Ctrl F']);
   });
 
   it('size and alignment are named as the menu has them', () => {

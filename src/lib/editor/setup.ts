@@ -44,6 +44,7 @@ import { pasteCiteHandler, pasteTracking, type PasteCiteRequester } from './past
 import { forwardSearchKeymap, type ForwardSearchRequester } from './synctex';
 import { typewriterModeExtension } from './typewriter';
 import { wordPasteHandler } from './word-paste';
+import { words } from '../words';
 
 // `Compartment` is CodeMirror's slot for an extension that needs to change after the editor is
 // built, without tearing the whole `EditorView` down: `compartment.reconfigure(newExtension)` is
@@ -117,6 +118,64 @@ const theme = EditorView.theme({
   // CodeMirror's own tooltip box is light grey whatever the theme; without this the hover text
   // (which inherits `--fg`) is near-white on near-white in the dark theme.
   '.cm-tooltip': { backgroundColor: 'var(--bg-panel)', color: 'var(--fg)', border: '1px solid var(--border)' },
+});
+
+/**
+ * CodeMirror's find and replace (S18.16), in the app's own colours and sizes: in the dark looks it was a
+ * light grey box. Only tokens here, so each of the looks has it right; the panel stays where it is.
+ */
+export const searchTheme = EditorView.theme({
+  // Above the text only. CodeMirror's own 300 put an open panel over the start screen, which covers the text.
+  '.cm-panels': { backgroundColor: 'var(--bg-panel)', color: 'var(--fg)', zIndex: '1' },
+  '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
+  '.cm-panels.cm-panels-bottom': { borderTop: '1px solid var(--border)' },
+  '.cm-panel.cm-search': {
+    padding: '8px 36px 8px 10px',
+    fontFamily: 'var(--font-ui)',
+    fontSize: '14px',
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: '6px',
+  },
+  '.cm-panel.cm-search br': { flexBasis: '100%', height: '0' },
+  '.cm-panel.cm-search label': { display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--fg)', fontSize: '14px' },
+  '.cm-panel.cm-search input[type=checkbox]': { accentColor: 'var(--accent)', width: '16px', height: '16px', margin: '0' },
+  '.cm-panel.cm-search [name=close]': {
+    color: 'var(--fg-muted)',
+    fontSize: '20px',
+    minWidth: '32px',
+    minHeight: '32px',
+    top: '6px',
+    right: '6px',
+  },
+  '.cm-textfield': {
+    minHeight: '32px',
+    padding: '4px 8px',
+    font: 'inherit',
+    color: 'var(--fg)',
+    backgroundColor: 'var(--bg-editor)',
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius)',
+  },
+  '.cm-textfield:focus': { outline: '2px solid var(--accent)', outlineOffset: '-1px' },
+  '.cm-button': {
+    minHeight: '32px',
+    padding: '4px 12px',
+    margin: '0',
+    font: 'inherit',
+    color: 'var(--fg)',
+    backgroundImage: 'none',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius)',
+  },
+  '.cm-button:hover': { backgroundColor: 'var(--bg-hover)' },
+  '.cm-button:active': { backgroundImage: 'none', backgroundColor: 'var(--bg-selected)' },
+  '.cm-searchMatch': { backgroundColor: 'var(--match)', outline: 'none' },
+  '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'var(--match-current)' },
+  '.cm-searchMatch-selected': { backgroundColor: 'var(--match-current)' },
+  '.cm-selectionMatch': { backgroundColor: 'var(--bg-selected)' },
 });
 
 const hoverTheme = EditorView.baseTheme({
@@ -241,6 +300,8 @@ export function createEditor(
       // real `Awareness`; the undo manager stays the document's own either way.
       yCollab(doc.ytext, awareness, { undoManager: doc.undo }),
       theme,
+      searchTheme,
+      EditorState.phrases.of(words.find),
       // S4.5's two writing modes: pure view behaviour behind a `Compartment` each, so
       // `setFocusMode`/`setTypewriterMode` can flip them per keystroke of the command palette
       // rather than needing a fresh `createEditor` call.

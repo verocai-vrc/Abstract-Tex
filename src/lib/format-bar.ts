@@ -47,7 +47,7 @@ const isAmongWords = (id: FormatId): boolean =>
 export function whyGrey(id: FormatId, { path, facts, hasView, family, inSettings }: Where): Reason | null {
   if (path === null) return 'noDocument';
   if (!hasView) return 'conflict';
-  if (id === 'undo' || id === 'redo') return null;
+  if (id === 'undo' || id === 'redo' || id === 'find') return null;
   if (!isCitingSource(path)) return 'onlyTex';
   if (id === 'comment') return null; // any words can be commented on, in a formula or a comment of LaTeX too
   if (facts.place === 'comment' || facts.place === 'verbatim') return facts.place;

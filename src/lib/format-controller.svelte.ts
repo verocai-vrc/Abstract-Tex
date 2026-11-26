@@ -20,6 +20,7 @@ import { ipc } from './ipc';
 import { trackPaste } from './editor/paste';
 import { pressIn, pressOn, writtenBy, type Press } from './editor/format/run';
 import type { EditorState } from '@codemirror/state';
+import { openSearchPanel } from '@codemirror/search';
 import { whyGrey, type Where } from './format-bar';
 import type { Settings } from './ipc';
 import { look, setToolbar } from './look.svelte';
@@ -49,7 +50,8 @@ export type FormatId =
   | 'signs'
   | 'cite'
   | 'reference'
-  | 'comment';
+  | 'comment'
+  | 'find';
 
 export type FormulaKind = 'line' | 'own' | 'numbered';
 export const FORMULA_KINDS: readonly FormulaKind[] = ['line', 'own', 'numbered'];
@@ -82,7 +84,7 @@ const aligned =
   (text, from, to) =>
     setAlign(text, from, to, align === 'rest' ? null : align);
 
-const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite' | 'reference' | 'comment'>, Press> = {
+const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite' | 'reference' | 'comment' | 'find'>, Press> = {
   'formula:line': (text, from, to) => insertFormula(text, from, to, 'line'),
   'formula:own': (text, from, to) => insertFormula(text, from, to, 'own'),
   'formula:numbered': (text, from, to) => insertFormula(text, from, to, 'numbered'),
@@ -136,6 +138,7 @@ export const FORMAT_KEYS: Partial<Record<FormatId, string>> = {
   bold: 'Ctrl B',
   italic: 'Ctrl I',
   underline: 'Ctrl U',
+  find: 'Ctrl F',
 };
 
 const REASONS: ReadonlySet<string> = new Set(Object.values(words.format.reasons));
@@ -152,6 +155,7 @@ export function format(id: FormatId): void {
     view.focus();
     return;
   }
+  if (id === 'find') return void openSearchPanel(view); // in any file, as Ctrl F
   if (!isCitingSource(path)) return;
   // Not by the facts, which may be 100 ms old: the press looks at the text itself.
   const reason = whyGrey(id, { ...where(), facts: NO_FACTS }) ?? whyNotHere(id, view.state);
@@ -558,7 +562,7 @@ export function toggleToolbar(): void {
 registerCommand({ id: 'toolbar:go', title: words.format.goTo, category: 'action', shortcut: 'F10', run: goToToolbar });
 registerCommand({ id: 'toolbar:toggle', title: words.format.showOrHide, category: 'action', run: toggleToolbar });
 
-for (const id of ['undo', 'redo', 'link', 'signs', 'cite', 'reference', ...Object.keys(PRESSES)] as FormatId[]) {
+for (const id of ['undo', 'redo', 'link', 'signs', 'cite', 'reference', 'find', ...Object.keys(PRESSES)] as FormatId[]) {
   const shortcut = FORMAT_KEYS[id];
   registerCommand({
     id: `format:${id}`,

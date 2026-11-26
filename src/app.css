@@ -25,6 +25,9 @@
   --error: #b0322a;
   --error-bg: rgba(176, 50, 42, 0.08);
   --ok-bg: rgba(44, 120, 75, 0.12);
+  /* Find and replace (S18.16): every word found, and the one found now. */
+  --match: rgba(230, 170, 0, 0.28);
+  --match-current: rgba(230, 140, 0, 0.55);
 
   --syn-command: #1f3a5f;
   --syn-keyword: #7a2e8a;
@@ -61,6 +64,8 @@
   --error: #ef7a70;
   --error-bg: rgba(239, 122, 112, 0.1);
   --ok-bg: rgba(108, 207, 142, 0.14);
+  --match: rgba(230, 180, 92, 0.22);
+  --match-current: rgba(230, 160, 60, 0.42);
 
   --syn-command: #8fb3e6;
   --syn-keyword: #d19ae0;
@@ -93,6 +98,8 @@
   --error: #7d0f0a;
   --error-bg: rgba(125, 15, 10, 0.07);
   --ok-bg: rgba(11, 74, 36, 0.1);
+  --match: rgba(255, 205, 0, 0.45);
+  --match-current: rgba(255, 150, 0, 0.7);
 
   --syn-command: #0b2d6b;
   --syn-keyword: #4f1260;
@@ -124,6 +131,8 @@
   --error: #ffb3ac;
   --error-bg: rgba(255, 130, 120, 0.12);
   --ok-bg: rgba(108, 207, 142, 0.16);
+  --match: rgba(255, 210, 122, 0.25);
+  --match-current: rgba(255, 170, 60, 0.42);
 
   --syn-command: #a9ccff;
   --syn-keyword: #ecb9f7;

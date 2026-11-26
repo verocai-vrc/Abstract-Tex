@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { words } from '../words';
 import { searchKeymap } from '@codemirror/search';
 import { SHORTCUTS } from '../shortcuts';
 import { formatKeymap } from './format/run';
@@ -70,5 +72,32 @@ describe('the formatting keys', () => {
 
   it('are not there where nothing is formatted', () => {
     expect(editorKeymap().map((binding) => binding.key)).not.toContain('Mod-b');
+  });
+});
+
+describe('the search panel (S18.16)', () => {
+  const source = readFileSync(new URL('./setup.ts', import.meta.url), 'utf8');
+  const searchThemeSource = source.slice(source.indexOf('export const searchTheme'), source.indexOf('});', source.indexOf('export const searchTheme')));
+
+  it('themes every part of CodeMirror’s search panel by token', () => {
+    expect(searchThemeSource).not.toBe('');
+    for (const part of ['.cm-panels', '.cm-panel.cm-search', '.cm-textfield', '.cm-button', '.cm-searchMatch', '.cm-searchMatch-selected'])
+      expect(searchThemeSource).toContain(`'${part}`);
+    expect(searchThemeSource).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
+    expect(searchThemeSource).toContain('var(--match)');
+    expect(searchThemeSource).toContain('var(--match-current)');
+    // CodeMirror puts its panels at 300: above the start screen and Text and colours (40), which cover the text.
+    expect(searchThemeSource).toMatch(/'\.cm-panels': \{[^}]*zIndex: '1'/);
+    // and the editor is given it, with the words
+    expect(source).toMatch(/\n\s+searchTheme,\n\s+EditorState\.phrases\.of\(words\.find\),/);
+  });
+
+  it('every phrase the panel asks for has words', () => {
+    const library = readFileSync(new URL('../../../node_modules/@codemirror/search/dist/index.js', import.meta.url), 'utf8');
+    const asked = new Set([...library.matchAll(/phrase\((?:view, )?"([^"]+)"/g)].map((m) => m[1]!));
+    expect(asked.size).toBeGreaterThan(10);
+    expect([...asked].filter((phrase) => !(phrase in words.find))).toEqual([]);
+    expect(words.find.regexp).toBe('Pattern');
+    expect(words.find['by word']).toBe('Whole words');
   });
 });
