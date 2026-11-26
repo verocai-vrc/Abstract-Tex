@@ -14,6 +14,7 @@
   import {
     ALIGN_CHOICES,
     family,
+    FORMULA_KINDS,
     format,
     FORMAT_KEYS,
     headingName,
@@ -37,13 +38,14 @@
     bullets: 'M6.5 3.5H14M6.5 8H14M6.5 12.5H14M2.5 3.5h1M2.5 8h1M2.5 12.5h1',
     numbers: 'M6.5 3.5H14M6.5 8H14M6.5 12.5H14M2 2.5l1.2-1v4.2M1.8 10.6c.4-1 2.2-.9 2.2.3 0 .9-1.6 1.6-2.2 2.8h2.4',
   };
-  /** The buttons, in groups; `style` is the menu of headings. */
-  const GROUPS: (FormatId | 'style')[][] = [
+  /** The buttons, in groups; `style` is the menu of headings, and `formula` the menu of formulas. */
+  type Slot = FormatId | 'style' | 'formula';
+  const GROUPS: Slot[][] = [
     ['undo', 'redo'],
     ['style'],
     ['bold', 'italic', 'underline'],
     ['bullets', 'numbers'],
-    ['footnote', 'link'],
+    ['formula', 'footnote', 'link'],
   ];
   /** Buttons that say what they do in words, as Word's own do on its Insert tab. */
   const WORDED: ReadonlySet<FormatId> = new Set(['footnote', 'link']);
@@ -78,8 +80,15 @@
   }
 
   /** What a button is in More. */
-  const folded = (id: FormatId | 'style'): Entry | Submenu =>
-    id === 'style' ? { label: words.format.style, entries: styles.flat() } : entry(id);
+  const folded = (id: Slot): Entry | Submenu =>
+    id === 'style'
+      ? { label: words.format.style, entries: styles.flat() }
+      : id === 'formula'
+        ? { label: words.format.formula, entries: formulas }
+        : entry(id);
+
+  const formulas = $derived<Entry[]>(FORMULA_KINDS.map((kind) => entry(`formula:${kind}`)));
+  const formulaGrey = $derived(greyOf('formula:line'));
 
   // The line's heading; what the document's own menu has no line for (a \part) is named all the same.
   const heading = $derived((here.facts.heading ?? 'none') as Heading | 'none');
@@ -109,6 +118,7 @@
     [
       { label: words.format.size, entries: sizes },
       { label: words.format.align, entries: aligns },
+      entry('signs'),
     ],
     [entry('pageBreak'), entry('contents')],
     [entry('clear')],
@@ -184,6 +194,18 @@
           >
             {#snippet button()}<span class="style">{styleName}</span>{/snippet}
           </FormatMenu>
+        {:else if id === 'formula'}
+          <FormatMenu
+            label={words.format.formula}
+            groups={[formulas]}
+            stop="formula"
+            tabindex={current === 'formula' ? 0 : -1}
+            title={formulaGrey === null ? undefined : words.format.greyTooltip(words.format.formula, formulaGrey)}
+            grey={formulaGrey}
+            onfocus={() => (last = 'formula')}
+          >
+            {#snippet button()}{words.format.formula}{/snippet}
+          </FormatMenu>
         {:else}
           {@const grey = greyOf(id)}
           <button
@@ -192,7 +214,7 @@
             aria-label={nameOf(id)}
             aria-pressed={pressedOf(id)}
             aria-disabled={grey !== null}
-            title={tooltip(id, grey)}
+            title={WORDED.has(id) && grey === null ? undefined : tooltip(id, grey)}
             onfocus={() => (last = id)}
             onmousedown={(event) => event.preventDefault()}
             onclick={() => press(id)}

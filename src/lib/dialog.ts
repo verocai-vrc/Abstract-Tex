@@ -20,11 +20,14 @@ export function nextFocusIndex(count: number, current: number, backwards: boolea
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href]';
 
 /** Focus `node` now — or, if it holds a text field, that, so someone can start typing — keep Tab inside it, and give focus back to what had it when it is removed. */
+/** The fields a dialog's first answer can go in. */
+export const FIRST_ANSWER = 'input[type="text"], input[type="search"], input:not([type]), textarea';
+
 export function modalFocus(node: HTMLElement) {
   const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   // The dialog itself is only a fallback: it needs to hold focus for `Escape` to be heard, but a
   // form is better served by putting the caret where the first answer goes.
-  (node.querySelector<HTMLElement>('input[type="text"], input:not([type]), textarea') ?? node).focus();
+  (node.querySelector<HTMLElement>(FIRST_ANSWER) ?? node).focus();
 
   function onKeydown(event: KeyboardEvent) {
     if (event.key !== 'Tab') return;

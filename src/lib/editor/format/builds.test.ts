@@ -11,8 +11,9 @@ import { describe, expect, it } from 'vitest';
 import { headingChoices, headingFamily, newSlide, setHeading, toggleNumber, type Family, type Heading } from './heading';
 import { applied, toggleInline, type Declined, type Edit } from './inline';
 import { toggleList, toggleQuotation } from './list';
-import { insertContents, insertFootnote, insertLink, insertPageBreak, setAlign, setSize } from './insert';
+import { insertContents, insertFootnote, insertFormula, insertLink, insertPageBreak, setAlign, setSize } from './insert';
 import { INLINE, type Inline } from './reader';
+import { insertSign, SIGNS } from './signs';
 
 const TECTONIC = resolve('src-tauri/binaries/tectonic-x86_64-unknown-linux-gnu');
 const TEMPLATES = ['blank', 'essay', 'paper', 'report', 'thesis', 'slides', 'letter', 'cv'];
@@ -49,6 +50,7 @@ function pressesFor(family: Family): Record<string, Press> {
   if (family !== 'moderncv') presses.footnote = insertFootnote; // grey there: moderncv has no \\footnote
   presses.link = (text, from, to) => insertLink(text, from, to, 'www.example.org/a%20b#c', 'the words & 50%');
   if (family !== 'beamer') presses['page break'] = insertPageBreak;
+  for (const kind of ['line', 'own', 'numbered'] as const) presses[`formula ${kind}`] = (text, from, to) => insertFormula(text, from, to, kind);
   for (const size of ['small', 'large', 'Large', 'LARGE'] as const) presses[`size ${size}`] = (text, from, to) => setSize(text, from, to, size);
   for (const align of ['left', 'centre', 'right'] as const) presses[`align ${align}`] = (text, from, to) => setAlign(text, from, to, align);
   return presses;
@@ -132,4 +134,27 @@ describe.runIf(import.meta.env.MODE === 'builds')('every press, built', () => {
       if (!process.env.KEEP_BUILDS) rmSync(folder, { recursive: true, force: true });
     }
   }, 1_200_000); // two builds; a cold cache fetches what they load
+
+  it('every sign, among words and in a formula', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'abstract-tex-builds-signs-'));
+    try {
+      let text = 'A\n';
+      for (const sign of SIGNS) {
+        text = applied(text, (insertSign(text, text.length - 1, text.length - 1, sign) as Edit).changes);
+        const inFormula = `${text.slice(0, -1)} $x  y$\n`;
+        const at = inFormula.length - 4;
+        text = applied(inFormula, (insertSign(inFormula, at, at, sign) as Edit).changes);
+        text = `${text.slice(0, -1)}\n\nB\n`;
+      }
+      writeFileSync(
+        join(folder, 'main.tex'),
+        `\\documentclass{article}\n\\usepackage{amssymb}\n\\begin{document}\n${text}\\end{document}\n`,
+      );
+      const made = build(folder);
+      expect(made.status, made.said).toBe(0);
+      expect([...made.missing]).toEqual([]);
+    } finally {
+      if (!process.env.KEEP_BUILDS) rmSync(folder, { recursive: true, force: true });
+    }
+  }, 600_000);
 });

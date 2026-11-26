@@ -154,6 +154,44 @@ export function insertContents(text: string, from: number, to: number, family: F
 }
 
 // ---------------------------------------------------------------------------
+// Formula
+// ---------------------------------------------------------------------------
+
+const DISPLAYS: Readonly<Record<'own' | 'numbered', [string, string]>> = {
+  own: ['\\[', '\\]'],
+  numbered: ['\\begin{equation}', '\\end{equation}'],
+};
+
+/**
+ * A formula: in the line, round the selection or empty with the cursor in it; or on lines of its own after
+ * the line the cursor is in, in the paragraph, numbered or not.
+ */
+export function insertFormula(text: string, from: number, to: number, kind: 'line' | 'own' | 'numbered'): Edit | Declined {
+  const nodes = tree(text);
+  const refused = whyNotInWords(text, nodes, from, to);
+  if (refused) return declined(refused);
+  if (kind === 'line') {
+    if (from !== to && (!isWhole(nodes, from, to) || /\n[ \t]*\n/.test(text.slice(from, to)))) return declined('selectWords');
+    return edited(
+      [
+        { from, to: from, insert: '$', opens: true },
+        { from: to, to, insert: '$' },
+      ],
+      from,
+      to,
+    );
+  }
+  // It goes after the line the selection ends in: that is where it must be able to stand, as a line of its own.
+  const end = lineEnd(text, to);
+  const there = whyNoBlockHere(text, nodes, end, end);
+  if (there) return declined(there);
+  const [open, close] = DISPLAYS[kind];
+  // On one line: an empty formula with a line of nothing between would end the paragraph inside it.
+  const before = `\n${open} `;
+  return { changes: [{ from: end, to: end, insert: `${before} ${close}` }], anchor: end + before.length, head: end + before.length };
+}
+
+// ---------------------------------------------------------------------------
 // Size
 // ---------------------------------------------------------------------------
 

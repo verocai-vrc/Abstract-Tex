@@ -11,7 +11,8 @@ import { headingChoices, headingFamily, newSlide, setHeading, toggleNumber, type
 import { clearFormatting, toggleInline, type Declined } from './editor/format/inline';
 import { toggleList, toggleQuotation } from './editor/format/list';
 import { NO_FACTS, type Align, type Inline, type Reason, type Size } from './editor/format/reader';
-import { insertContents, insertFootnote, insertLink, insertPageBreak, setAlign, setSize } from './editor/format/insert';
+import { insertContents, insertFootnote, insertFormula, insertLink, insertPageBreak, setAlign, setSize } from './editor/format/insert';
+import { insertSign, type Sign } from './editor/format/signs';
 import { pressIn, pressOn, writtenBy, type Press } from './editor/format/run';
 import type { EditorState } from '@codemirror/state';
 import { whyGrey, type Where } from './format-bar';
@@ -38,7 +39,12 @@ export type FormatId =
   | 'pageBreak'
   | 'contents'
   | `size:${SizeChoice}`
-  | `align:${AlignChoice}`;
+  | `align:${AlignChoice}`
+  | `formula:${FormulaKind}`
+  | 'signs';
+
+export type FormulaKind = 'line' | 'own' | 'numbered';
+export const FORMULA_KINDS: readonly FormulaKind[] = ['line', 'own', 'numbered'];
 
 export type SizeChoice = Size | 'normal';
 export type AlignChoice = Align | 'rest';
@@ -68,7 +74,10 @@ const aligned =
   (text, from, to) =>
     setAlign(text, from, to, align === 'rest' ? null : align);
 
-const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link'>, Press> = {
+const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs'>, Press> = {
+  'formula:line': (text, from, to) => insertFormula(text, from, to, 'line'),
+  'formula:own': (text, from, to) => insertFormula(text, from, to, 'own'),
+  'formula:numbered': (text, from, to) => insertFormula(text, from, to, 'numbered'),
   strike: inline('strike'),
   footnote: insertFootnote,
   pageBreak: insertPageBreak,
@@ -140,6 +149,7 @@ export function format(id: FormatId): void {
   const reason = whyGrey(id, { ...where(), facts: NO_FACTS }) ?? (id === 'link' ? whyNoLink(view.state) : null);
   if (reason) app.notice = words.format.reasons[reason];
   else if (id === 'link') return askForLink(view.state);
+  else if (id === 'signs') return void (signsAsk.open = true);
   else pressNeeding(NEEDS[id] ?? [], PRESSES[id]);
   view.focus();
 }
@@ -167,6 +177,26 @@ function askForLink(state: EditorState): void {
 export function makeLink(address: string, shown: string): void {
   linkAsk.open = false;
   if (address.trim() !== '') pressNeeding([HYPERREF], (text, from, to) => insertLink(text, from, to, address, shown));
+  activeEditor.view?.focus();
+}
+
+/** The Symbols window: open or not. It stays open after a sign, so that several can be taken. */
+class SignsAsk {
+  open = $state(false);
+}
+
+export const signsAsk = new SignsAsk();
+
+const AMSSYMB = { package: 'amssymb', line: '\\usepackage{amssymb}' } as const;
+
+/** A sign from the Symbols window, where the cursor is; the text keeps the cursor, not the focus. */
+export function putSign(sign: Sign): void {
+  const needs: Need[] = sign.needs ? [{ ...AMSSYMB, command: sign.command.replace(/\{.*$/, '') }] : [];
+  pressNeeding(needs, (text, from, to) => insertSign(text, from, to, sign));
+}
+
+export function closeSigns(): void {
+  signsAsk.open = false;
   activeEditor.view?.focus();
 }
 
@@ -349,7 +379,7 @@ export function toggleToolbar(): void {
 registerCommand({ id: 'toolbar:go', title: words.format.goTo, category: 'action', shortcut: 'F10', run: goToToolbar });
 registerCommand({ id: 'toolbar:toggle', title: words.format.showOrHide, category: 'action', run: toggleToolbar });
 
-for (const id of ['undo', 'redo', 'link', ...Object.keys(PRESSES)] as FormatId[]) {
+for (const id of ['undo', 'redo', 'link', 'signs', ...Object.keys(PRESSES)] as FormatId[]) {
   const shortcut = FORMAT_KEYS[id];
   registerCommand({
     id: `format:${id}`,

@@ -6,7 +6,7 @@ import { corpus } from './corpus';
 import { headingChoices, newSlide, setHeading, toggleNumber } from './heading';
 import { toggleInline, type Declined, type Edit } from './inline';
 import { enterInList, toggleList, toggleQuotation } from './list';
-import { insertContents, insertFootnote, insertLink, insertPageBreak, setAlign, setSize } from './insert';
+import { insertContents, insertFootnote, insertFormula, insertLink, insertPageBreak, setAlign, setSize } from './insert';
 import { INLINE, tokens, type Inline } from './reader';
 
 const PLACES = 40;
@@ -158,7 +158,8 @@ describe('a press on paragraphs', () => {
 /** Without what S18.11's presses write, and without space. */
 function wordsBesideInserts(text: string): string {
   return text
-    .replace(/\\(?:begin|end)\{(?:center|flushleft|flushright)\}/g, '')
+    .replace(/\\(?:begin|end)\{(?:center|flushleft|flushright|equation)\}/g, '')
+    .replace(/\\[[\]]|\$/g, '')
     .replace(/\\(?:newpage|tableofcontents|small|large|Large|LARGE|par|footnote)(?![a-zA-Z])/g, '')
     .replace(/[\s{}[\]]/g, '');
 }
@@ -171,6 +172,9 @@ describe('a press that puts something in', () => {
     large: (text, from, to) => setSize(text, from, to, 'large'),
     centre: (text, from, to) => setAlign(text, from, to, 'centre'),
     link: (text, from, to) => insertLink(text, from, to, 'a.org/{x}%', 'x_{1} & 50%'),
+    'formula in the line': (text, from, to) => insertFormula(text, from, to, 'line'),
+    'formula of its own': (text, from, to) => insertFormula(text, from, to, 'own'),
+    'numbered formula': (text, from, to) => insertFormula(text, from, to, 'numbered'),
   };
   /** What takes each back. */
   const undoing: Record<string, (text: string, from: number, to: number) => Edit | Declined> = {

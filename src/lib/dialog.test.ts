@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextFocusIndex } from './dialog';
+import { FIRST_ANSWER, nextFocusIndex } from './dialog';
 
 describe('nextFocusIndex', () => {
   it('moves forward and wraps from the last to the first', () => {
@@ -25,5 +25,11 @@ describe('nextFocusIndex', () => {
   it('keeps a single control where it is', () => {
     expect(nextFocusIndex(1, 0, false)).toBe(0);
     expect(nextFocusIndex(1, 0, true)).toBe(0);
+  });
+});
+
+describe('where a dialog puts the caret', () => {
+  it('in the first field that takes words, a search field among them', () => {
+    expect(FIRST_ANSWER.split(', ')).toEqual(expect.arrayContaining(['input[type="text"]', 'input[type="search"]', 'input:not([type])', 'textarea']));
   });
 });

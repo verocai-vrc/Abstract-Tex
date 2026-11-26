@@ -45,7 +45,8 @@ const { allCommands, paletteCommands } = await import('./commands');
 const { words } = await import('./words');
 const { look } = await import('./look.svelte');
 const { documentSettings, forgetSettings, readSettings, settingsMayHaveChanged } = await import('./settings.svelte');
-const { format, goToToolbar, linkAsk, makeLink, nameOf, pressNeeding, toggleToolbar } = await import('./format-controller.svelte');
+const { format, goToToolbar, closeSigns, linkAsk, makeLink, nameOf, pressNeeding, putSign, signsAsk, toggleToolbar } = await import('./format-controller.svelte');
+const { SIGNS } = await import('./editor/format/signs');
 
 const calls: string[] = [];
 
@@ -538,6 +539,32 @@ describe('what S18.11 adds', () => {
       expect(fresh.text(), id).not.toContain('usepackage{ulem}');
     }
     expect(asked).toEqual([]);
+  });
+
+  it('a sign is written where the cursor is, with amssymb when it needs it, and the window stays open', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    await known(said());
+    format('signs');
+    expect(signsAsk.open).toBe(true);
+    putSign(SIGNS.find((s) => s.command === '\\alpha')!);
+    putSign(SIGNS.find((s) => s.command === '\\mathbb{R}')!);
+    expect(signsAsk.open).toBe(true);
+    expect(doc.text()).toBe(MAIN.replace('{amsmath}', '{amsmath}\n\\usepackage{amssymb}').replace('words', () => 'w$\\alpha$$\\mathbb{R}$ords'));
+    closeSigns();
+    expect(signsAsk.open).toBe(false);
+    inFront('main.tex', MAIN.replace('words', '% words'), 'words');
+    putSign(SIGNS[0]!);
+    expect(app.notice).toBe(words.format.reasons.comment);
+    expect(asked).toEqual([]);
+  });
+
+  it('a formula goes in the line, or on lines of its own', () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    format('formula:line');
+    expect(doc.text()).toBe(MAIN.replace('words', () => 'w$$ords'));
+    const fresh = inFront('main.tex', MAIN, 'words').doc;
+    format('formula:numbered');
+    expect(fresh.text()).toContain('\\begin{equation}  \\end{equation}');
   });
 
   it('size and alignment are named as the menu has them', () => {

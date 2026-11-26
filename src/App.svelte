@@ -39,6 +39,7 @@
   import ShareWindow from './components/ShareWindow.svelte';
   import JoinWindow from './components/JoinWindow.svelte';
   import LinkWindow from './components/LinkWindow.svelte';
+  import SignsWindow from './components/SignsWindow.svelte';
   import DiffView from './components/DiffView.svelte';
   import CrashReportWindow from './components/CrashReportWindow.svelte';
   import SessionCommitOffer from './components/SessionCommitOffer.svelte';
@@ -189,6 +190,7 @@
 <ShareWindow />
 <JoinWindow />
 <LinkWindow />
+<SignsWindow />
 <DiffView />
 <SnapshotViewer />
 <AssistantReview />
