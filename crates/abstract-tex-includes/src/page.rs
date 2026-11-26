@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::graph::resolve_include_argument;
 use crate::scan::is_literal_argument;
@@ -32,7 +32,7 @@ pub enum Reading<T> {
     NotOffered,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Letters {
     Times,
@@ -40,7 +40,7 @@ pub enum Letters {
     Helvetica,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Spacing {
     Single,
@@ -48,7 +48,7 @@ pub enum Spacing {
     Double,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Paper {
     A4,
@@ -56,7 +56,7 @@ pub enum Paper {
 }
 
 /// The four margins, in centimetres.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Margins {
     pub left: f32,
     pub right: f32,
@@ -80,7 +80,7 @@ pub struct Page {
 
 /// The kinds of class, by what they let the window choose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Family {
+pub(crate) enum Family {
     /// `article`, `report`, `book`, `letter` and their kin.
     Standard,
     /// KOMA-Script: `scrartcl`, `scrreprt`, `scrbook`.
@@ -94,7 +94,7 @@ enum Family {
 }
 
 impl Family {
-    fn of(class: &str) -> Family {
+    pub(crate) fn of(class: &str) -> Family {
         match class {
             "article" | "report" | "book" | "letter" | "extarticle" | "extreport" | "extbook"
             | "extletter" | "amsart" | "amsbook" => Family::Standard,
@@ -528,7 +528,7 @@ impl SaidAt for Paper {}
 
 /// A size the window offers is set; any other is the document's own.
 #[derive(Clone, Copy)]
-enum Size {
+pub(crate) enum Size {
     Offered(u8),
     Other,
 }
@@ -543,7 +543,7 @@ impl Size {
 }
 
 /// `12pt` (or, after `fontsize=`, `12`) as a size, if it is one.
-fn size_of(option: &str) -> Option<Size> {
+pub(crate) fn size_of(option: &str) -> Option<Size> {
     let number = option.strip_suffix("pt").unwrap_or(option);
     let points: f32 = number.parse().ok()?;
     Some(match points {
@@ -555,7 +555,7 @@ fn size_of(option: &str) -> Option<Size> {
 }
 
 /// `a4paper`, `letterpaper`, `paper=a4` and `paper=letter`, as the window has them.
-fn paper_of(option: &str) -> Option<Paper> {
+pub(crate) fn paper_of(option: &str) -> Option<Paper> {
     match option.replace(' ', "").as_str() {
         "a4paper" | "paper=a4" | "paper=a4paper" => Some(Paper::A4),
         "letterpaper" | "paper=letter" | "paper=letterpaper" => Some(Paper::Letter),
@@ -564,7 +564,7 @@ fn paper_of(option: &str) -> Option<Paper> {
 }
 
 /// Another paper, or another way of saying one, such as `a5paper`, `paper=a5` or `paperwidth=…`.
-fn is_a_paper(key: &str) -> bool {
+pub(crate) fn is_a_paper(key: &str) -> bool {
     key.ends_with("paper") || key.starts_with("paper") || key == "landscape"
 }
 
@@ -642,7 +642,7 @@ fn sets_the_letters(name: &str) -> bool {
 }
 
 /// `key=value` as its two halves; an option without `=` is all key.
-fn split(option: &str) -> (&str, Option<&str>) {
+pub(crate) fn split(option: &str) -> (&str, Option<&str>) {
     match option.split_once('=') {
         Some((key, value)) => (key.trim(), Some(value.trim())),
         None => (option.trim(), None),

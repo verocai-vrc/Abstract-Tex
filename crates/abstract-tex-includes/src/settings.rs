@@ -74,18 +74,7 @@ pub struct Settings {
 
 /// Reads the settings of the document whose root file is `root_relative`.
 pub fn read_settings(project_dir: &Path, root_relative: &Path) -> Settings {
-    let mut reading = Reading {
-        project_dir,
-        base_dir: root_relative.parent().unwrap_or(Path::new("")).to_path_buf(),
-        settings: Settings::default(),
-        begun: None,
-        class_end: None,
-        files: Vec::new(),
-        open: Vec::new(),
-        condition: None,
-        units: Vec::new(),
-    };
-    reading.file(&root_relative.to_string_lossy().replace('\\', "/"), 0);
+    let reading = walk(project_dir, root_relative);
     let add_at = reading.add_at(&["hyperref", "cleveref"]);
     let add_hyperref_at = reading.add_at(&["cleveref"]);
     let mut settings = reading.settings;
@@ -101,6 +90,52 @@ pub fn read_settings(project_dir: &Path, root_relative: &Path) -> Settings {
         .filter_map(|node| text_of(&project_dir.join(&node.path)))
         .any(|text| has_a_chapter(&text));
     settings
+}
+
+/// The line to write after, for a line that must come after this one (S18.18): this one, or else the last
+/// line of the group, condition or call it is in, so that what is written stands outside all of them,
+/// after the class and before the document. `None` if there is no such line.
+pub(crate) fn line_to_stand_after(project_dir: &Path, root_relative: &Path, place: &Place) -> Option<Place> {
+    let reading = walk(project_dir, root_relative);
+    reading.begun?;
+    let file = reading.files.iter().position(|file| file.path == place.file)?;
+    let read = &reading.files[file];
+    let mut line = place.line as usize;
+    while line >= 1 && line <= read.lines.len() {
+        if reading.is_safe(Spot { file, line }, Side::After) {
+            return Some(read.place(line));
+        }
+        // Out of the outermost thing the end of this line is in, to the line where it ends.
+        let offset = read.end_of(line);
+        let end = read
+            .inside
+            .iter()
+            .filter(|(from, to)| *from < offset && offset < *to)
+            .map(|(_, to)| *to)
+            .max()?;
+        if end == usize::MAX {
+            return None;
+        }
+        line = read.line_at(end - 1).max(line + 1);
+    }
+    None
+}
+
+/// The walk through the settings, in the order LaTeX reads them.
+fn walk<'a>(project_dir: &'a Path, root_relative: &Path) -> Reading<'a> {
+    let mut reading = Reading {
+        project_dir,
+        base_dir: root_relative.parent().unwrap_or(Path::new("")).to_path_buf(),
+        settings: Settings::default(),
+        begun: None,
+        class_end: None,
+        files: Vec::new(),
+        open: Vec::new(),
+        condition: None,
+        units: Vec::new(),
+    };
+    reading.file(&root_relative.to_string_lossy().replace('\\', "/"), 0);
+    reading
 }
 
 /// How deep one file may read another. No document does this; a mistake could.

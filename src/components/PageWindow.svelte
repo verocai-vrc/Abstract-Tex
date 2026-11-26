@@ -37,7 +37,7 @@
   }
 
   function use(): void {
-    if (change) usePage(change);
+    if (change) void usePage(change);
   }
 
   function onKeydown(event: KeyboardEvent): void {

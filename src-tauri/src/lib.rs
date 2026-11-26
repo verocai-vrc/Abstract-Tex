@@ -201,6 +201,7 @@ pub fn run() {
             commands::lsp_respond,
             document_settings::document_settings,
             document_settings::document_page,
+            document_settings::page_plan,
             commands::bibliography_index,
             commands::bibliography_health,
             commands::identify_paste,

@@ -409,10 +409,57 @@ async function askForPage(): Promise<void> {
   pageAsk.page = page;
 }
 
-/** What *Use these* was given. S18.18 writes it; until then the window only closes. */
-export function usePage(change: PageChange): void {
-  void change;
+/** Whether an edit's lines still stand where it expects them. */
+function stillThere(text: string, { line, expected }: LineEdit): boolean {
+  const lines = text.split('\n');
+  return expected.split('\n').every((each, i) => lines[line - 1 + i] === each);
+}
+
+/** `a`, `a and b`, `a, b and c`. */
+function listed(names: readonly string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/**
+ * What *Use these* was given (S18.18). Rust plans it from the disk, with every tab saved first, and tries it
+ * on a copy. Each file it changes is opened behind and changed in one undo step of its own; if one of them
+ * is no longer as the plan read it, none is changed.
+ */
+export async function usePage(change: PageChange): Promise<void> {
+  const said = words.format.pageWindow;
   closePage();
+  await saveOpenFiles();
+  const plan = await ipc.planPage(change).catch(() => null);
+  if (!plan) return tell(said.noRoot);
+  const refused = plan.refused;
+  if (refused?.why === 'setIn') {
+    const { file, line } = refused.what;
+    return tell(said.setInRefused(file, line), {
+      label: words.format.showLine,
+      run: () => void openFile(file).then(() => jumpToLine(line)),
+    });
+  }
+  if (refused?.why === 'unreadable') return tell(said.unreadable(refused.what));
+  if (refused?.why === 'noPlace') return tell(said.noPlace);
+
+  const files: string[] = [];
+  for (const edit of plan.edits) if (!files.includes(edit.file)) files.push(edit.file);
+  const docs = new Map<string, OpenDocument>();
+  for (const file of files) {
+    const doc = await openBehind(file);
+    if (!doc) return tell(said.unreadable(file));
+    docs.set(file, doc);
+  }
+  // Every line is looked at before the first is changed: all of them, or none.
+  const moved = plan.edits.find((edit) => !stillThere(docs.get(edit.file)!.text(), edit));
+  if (moved) return tell(said.changed(moved.file));
+  for (const file of files) {
+    const doc = docs.get(file)!;
+    doc.undo.stopCapturing();
+    for (const edit of plan.edits.filter((each) => each.file === file)) doc.applyLine(edit);
+    doc.undo.stopCapturing();
+  }
+  if (files.length > 0) tell(said.done(listed(files)));
 }
 
 export function closePage(): void {

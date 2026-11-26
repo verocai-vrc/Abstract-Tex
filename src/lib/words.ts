@@ -146,6 +146,12 @@ export const words = {
       setIn: (file: string, line: number) => `Set in ${file}, line ${line}`,
       stranger: (file: string, line: number) =>
         `This document’s class lays out its own page, so it is left as it is. Set in ${file}, line ${line}.`,
+      setInRefused: (file: string, line: number) =>
+        `Nothing was changed: ${file}, line ${line}, sets this its own way and would win. Change it there, or take that line away first.`,
+      unreadable: (file: string) => `Nothing was changed: ${file} could not be read.`,
+      noPlace: 'Nothing was changed: no line of the settings is a safe place to add one.',
+      changed: (file: string) => `Nothing was changed: ${file} changed while the page was being set. Open Page and try again.`,
+      done: (files: string) => `The page is set, in ${files}. Ctrl Z in each file takes it back.`,
       cancel: 'Cancel',
       use: 'Use these',
       close: 'Close',

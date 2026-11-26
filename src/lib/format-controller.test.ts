@@ -49,6 +49,7 @@ vi.mock('./ipc', () => ({
       return { key: 'found2024', created: true, bibMade: createBib ? 'references.bib' : null };
     },
     documentPage: async () => (calls.push('read the page'), pageOnDisk),
+    planPage: async (change: unknown) => (calls.push('plan'), (planned.change = change), planned.answer),
     readFile: async (path: string) => {
       if (!disk.has(path)) throw new Error(`no ${path}`);
       return disk.get(path)!;
@@ -67,7 +68,9 @@ const { SIGNS } = await import('./editor/format/signs');
 const { citeAsk, citeKey, citeTyped } = await import('./format-controller.svelte');
 const { bibliography } = await import('./bibliography.svelte');
 const { referenceAsk, referTo, closeReference } = await import('./format-controller.svelte');
-const { pageAsk, closePage } = await import('./format-controller.svelte');
+const { pageAsk, closePage, usePage } = await import('./format-controller.svelte');
+/** What Rust plans for the Page window's change, and the change it was asked for. */
+const planned: { change: unknown; answer: unknown } = { change: null, answer: null };
 /** What Rust says of the page, once the tabs are saved. */
 let pageOnDisk: unknown = null;
 
@@ -821,6 +824,57 @@ describe('Page', () => {
     expect(pageAsk.page).toEqual(pageOnDisk);
     closePage();
     expect(pageAsk.open).toBe(false);
+  });
+
+  describe('Use these', () => {
+    const PREAMBLE = '\\usepackage{amsmath}\n\\usepackage{setspace}\n';
+    const classLine = '\\documentclass{article}';
+    const edits = [
+      { file: 'main.tex', line: 1, expected: classLine, text: '\\documentclass[12pt]{article}', how: 'replace' },
+      { file: 'preamble.tex', line: 2, expected: '\\usepackage{setspace}', text: '\\doublespacing', how: 'after' },
+      { file: 'preamble.tex', line: 1, expected: '\\usepackage{amsmath}', text: '\\usepackage{geometry}', how: 'after' },
+    ];
+    beforeEach(() => {
+      disk.clear();
+      disk.set('preamble.tex', PREAMBLE);
+      tabs.delete('preamble.tex');
+    });
+
+    it('applies each edit to its file, behind, one undo step a file, and says which files', async () => {
+      const { doc } = inFront('main.tex', MAIN, 'words');
+      planned.answer = { edits, refused: null };
+      calls.length = 0;
+      await usePage({ size: 12, spacing: 'double' });
+      expect(calls.slice(0, 2)).toEqual(['save', 'plan']);
+      expect(planned.change).toEqual({ size: 12, spacing: 'double' });
+      expect(doc.text()).toBe(MAIN.replace(classLine, '\\documentclass[12pt]{article}'));
+      const preamble = tabs.get('preamble.tex')!;
+      expect(preamble.text()).toBe('\\usepackage{amsmath}\n\\usepackage{geometry}\n\\usepackage{setspace}\n\\doublespacing\n');
+      expect(app.activePath).toBe('main.tex');
+      expect(app.notice).toBe(words.format.pageWindow.done('main.tex and preamble.tex'));
+      preamble.undo.undo();
+      expect(preamble.text()).toBe(PREAMBLE);
+    });
+
+    it('a file that changed since it was read stops all of them, and is said', async () => {
+      const { doc } = inFront('main.tex', MAIN, 'words');
+      disk.set('preamble.tex', '\\usepackage{amsmath}\n\\usepackage{xcolor}\n');
+      planned.answer = { edits, refused: null };
+      await usePage({ size: 12, spacing: 'double' });
+      expect(doc.text()).toBe(MAIN);
+      expect(tabs.get('preamble.tex')!.text()).toBe('\\usepackage{amsmath}\n\\usepackage{xcolor}\n');
+      expect(app.notice).toBe(words.format.pageWindow.changed('preamble.tex'));
+    });
+
+    it('what would not take is said, with where it is set', async () => {
+      const { doc } = inFront('main.tex', MAIN, 'words');
+      const place = { file: 'main.tex', line: 2, text: '\\KOMAoptions{fontsize=12pt}' };
+      planned.answer = { edits: [], refused: { why: 'setIn', what: place } };
+      await usePage({ size: 10 });
+      expect(doc.text()).toBe(MAIN);
+      expect(app.notice).toBe(words.format.pageWindow.setInRefused('main.tex', 2));
+      expect(app.noticeAction?.label).toBe(words.format.showLine);
+    });
   });
 
   it('a document with no main file says so', async () => {

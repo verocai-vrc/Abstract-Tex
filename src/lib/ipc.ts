@@ -4,6 +4,8 @@
 // so if a shape changes on one side, change it here in the same commit.
 
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import type { LineEdit } from './document';
+import type { PageChange } from './page';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ask, open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
@@ -287,6 +289,15 @@ export interface Page {
   margins: Reading<Margins | null>;
   /** Whether the app knows the class; of one it does not, all five are its own. */
   knownClass: boolean;
+}
+
+/** Why the Page window writes nothing: a line that would win over what it writes, a file it could not
+ * read, or no safe place for a line. */
+export type PageRefusal = { why: 'setIn'; what: Place } | { why: 'unreadable'; what: string } | { why: 'noPlace' };
+
+export interface PagePlan {
+  edits: LineEdit[];
+  refused: PageRefusal | null;
 }
 
 export interface AddAt {
@@ -763,6 +774,8 @@ export const ipc = {
   documentSettings: () => invoke<Settings | null>('document_settings'),
   /** The page the settings on disk say (S18.17), or `null` when the folder has no main file. */
   documentPage: () => invoke<Page | null>('document_page'),
+  /** The edits that make the page what was chosen, tried on a copy first; or why none can be (S18.18). */
+  planPage: (change: PageChange) => invoke<PagePlan | null>('page_plan', { change }),
   /** The bibliography index, built fresh from disk (S7.2). Empty when there is no root file. */
   bibliographyIndex: () => invoke<BibliographyIndex>('bibliography_index'),
   /** The five bibliography health checks (S8.3), built fresh from disk. Empty when there is no
