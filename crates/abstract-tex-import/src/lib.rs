@@ -9,6 +9,7 @@
 pub mod choose;
 pub mod crowd;
 pub mod named_files;
+pub mod picture;
 pub mod staged;
 pub mod unpack;
 

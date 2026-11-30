@@ -73,6 +73,10 @@ async-trait = "0.1"
 flate2 = "1"
 # Already in the app through `url`.
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+# S19.2: a picture that the engine cannot read (GIF, WebP, BMP, TIFF) becomes a PNG when it comes into a
+# document, and S19.7 makes the small pictures shown in the text. Pure Rust, no network, MIT or Apache; only
+# the decoders named here, and PNG and JPEG are the only encoders used.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff"] }
 # Reading .zip archives (S17.9). Without its default features, which would bring encryption and five
 # compression methods nobody's document uses: only deflate, done by the `flate2` above.
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }

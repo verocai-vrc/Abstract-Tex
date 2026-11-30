@@ -12,6 +12,7 @@
 //! - [`opening`]  — which opening is the current one, and whether it was stopped.
 //! - [`synctex`]  — cursor-to-PDF and PDF-to-cursor lookups over `abstract-tex-synctex`.
 //! - [`document_settings`] — what the document's settings say, for the toolbar.
+//! - [`figures`] — pictures coming into the document: chosen, pasted or dropped (S19.2).
 //! - [`bibliography`] — the `.bib` index: files, entries, citations, rebuilt from disk on change.
 //! - [`preferences`] — what the person chose for the app on this computer.
 //! - [`recents`]  — the documents used last, in the app's own config folder.
@@ -31,6 +32,7 @@ pub mod compile;
 pub mod consent;
 pub mod crash;
 pub mod document_settings;
+pub mod figures;
 pub mod finished_pdf;
 pub mod first_paint;
 pub mod fragile_command;
@@ -202,6 +204,8 @@ pub fn run() {
             document_settings::document_settings,
             document_settings::document_page,
             document_settings::page_plan,
+            figures::place_picture_file,
+            figures::place_picture_bytes,
             commands::bibliography_index,
             commands::bibliography_health,
             commands::identify_paste,

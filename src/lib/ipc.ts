@@ -246,6 +246,21 @@ export interface Place {
 }
 
 /** What the part before `\begin{document}` says. `files` are those read there, the root first. */
+/** A picture in the document (S19.2): what goes in `\includegraphics{…}`, whether it became a PNG, and
+ * whether a file was written (`false` when one already there was used). */
+export interface PlacedPicture {
+  written: string;
+  converted: boolean;
+  copied: boolean;
+}
+
+/** Why a picture did not come in (`figures.rs`). */
+export type PictureFailure =
+  | { kind: 'noDocument' | 'read' | 'write' }
+  | { kind: 'kind'; extension: string }
+  | { kind: 'tooLarge'; bytes: number }
+  | { kind: 'other'; message: string };
+
 export interface Settings {
   class: { name: string; options: string[]; place: Place } | null;
   usesChapters: boolean;
@@ -769,6 +784,13 @@ export const ipc = {
   lspNotify: (method: string, params: unknown) => invoke<void>('lsp_notify', { method, params }),
   /** Answer a request the server made of us, quoting the id from its `lsp` event. */
   lspRespond: (id: unknown, result: unknown) => invoke<void>('lsp_respond', { id, result }),
+
+  /** S19.2: a chosen or dropped picture, copied into the document (or used where it is, when it is there
+   * already). Rejects with a `PictureFailure`. */
+  placePictureFile: (path: string) => invoke<PlacedPicture>('place_picture_file', { path }),
+  /** S19.2: a pasted picture's bytes, sent raw; its name, if any, percent-encoded in a header. */
+  placePictureBytes: (bytes: Uint8Array, name: string | null) =>
+    invoke<PlacedPicture>('place_picture_bytes', bytes, { headers: { 'x-picture-name': name ? encodeURIComponent(name) : '' } }),
 
   /** As they are on disk; `null` with no main file. */
   documentSettings: () => invoke<Settings | null>('document_settings'),
