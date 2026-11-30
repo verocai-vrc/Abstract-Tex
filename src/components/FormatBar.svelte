@@ -10,6 +10,7 @@
   import { activeEditor } from '../lib/editor/active-view.svelte';
   import { headingChoices, type Heading } from '../lib/editor/format/heading';
   import { INLINE, type Inline } from '../lib/editor/format/reader';
+  import { PICTURE_SIZE_CHOICES } from '../lib/editor/format/picture';
   import { rove, whatFits, whyGrey, type Entry, type MenuGroup, type Submenu } from '../lib/format-bar';
   import {
     ALIGN_CHOICES,
@@ -55,6 +56,8 @@
     if (id === 'bullets') return list === 'itemize';
     if (id === 'numbers') return list === 'enumerate';
     if (id === 'quotation') return quotation;
+    if (id.startsWith('picture:') && id !== 'picture:file' && id !== 'picture:replace')
+      return activeEditor.facts.picture?.size === id.slice('picture:'.length);
     return id in INLINE ? inline[id as Inline] : undefined;
   };
   const tooltip = (id: FormatId, grey: string | null): string =>
@@ -86,7 +89,12 @@
 
   const formulas = $derived<Entry[]>(FORMULA_KINDS.map((kind) => entry(`formula:${kind}`)));
   const formulaGrey = $derived(greyOf('formula:line'));
-  const pictures = $derived<Entry[][]>([[entry('picture:file')]]);
+  // The sizes and Replace only on a picture; From a file… always.
+  const pictures = $derived<Entry[][]>(
+    activeEditor.facts.picture
+      ? [PICTURE_SIZE_CHOICES.map((size) => entry(`picture:${size}`)), [entry('picture:replace')], [entry('picture:file')]]
+      : [[entry('picture:file')]],
+  );
   const pictureGrey = $derived(greyOf('picture:file'));
 
   // The line's heading; what the document's own menu has no line for (a \part) is named all the same.

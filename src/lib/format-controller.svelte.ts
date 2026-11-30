@@ -17,7 +17,7 @@ import { insertSign, type Sign } from './editor/format/signs';
 import { bibliographyRefusal, insertCite, whereTheyGo } from './editor/format/cite-insert';
 import { insertReference, labelFor, labelled, labelsIn, referenceTo, scanTargets, type Target } from './editor/format/targets';
 import { picturesAmong } from './editor/picture-paste';
-import { insertFigure, pictureLabel } from './editor/format/picture';
+import { insertFigure, PICTURE_SIZE_CHOICES, pictureLabel, replacePicture, setPictureSize, type PictureSize } from './editor/format/picture';
 import { live } from './live.svelte';
 import { bibliography } from './bibliography.svelte';
 import { ipc } from './ipc';
@@ -58,7 +58,9 @@ export type FormatId =
   | 'comment'
   | 'find'
   | 'page'
-  | 'picture:file';
+  | 'picture:file'
+  | `picture:${PictureSize}`
+  | 'picture:replace';
 
 export type FormulaKind = 'line' | 'own' | 'numbered';
 export const FORMULA_KINDS: readonly FormulaKind[] = ['line', 'own', 'numbered'];
@@ -112,7 +114,8 @@ const aligned =
   (text, from, to) =>
     setAlign(text, from, to, align === 'rest' ? null : align);
 
-const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite' | 'reference' | 'comment' | 'find' | 'page' | 'picture:file'>, Press> = {
+const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite' | 'reference' | 'comment' | 'find' | 'page' | 'picture:file' | 'picture:replace'>, Press> = {
+  ...(Object.fromEntries(PICTURE_SIZE_CHOICES.map((size) => [`picture:${size}`, (text: string, from: number, to: number) => setPictureSize(text, from, to, size)])) as Record<`picture:${PictureSize}`, Press>),
   'formula:line': (text, from, to) => insertFormula(text, from, to, 'line'),
   'formula:own': (text, from, to) => insertFormula(text, from, to, 'own'),
   'formula:numbered': (text, from, to) => insertFormula(text, from, to, 'numbered'),
@@ -195,6 +198,7 @@ export function format(id: FormatId): void {
   else if (id === 'comment') return startComment();
   else if (id === 'page') return void askForPage();
   else if (id === 'picture:file') return void pictureFromFile();
+  else if (id === 'picture:replace') return void pictureReplaced();
   else pressNeeding(NEEDS[id] ?? [], PRESSES[id]);
   view.focus();
 }
@@ -212,6 +216,7 @@ const TRIED: Partial<Record<FormatId, Press>> = {
   link: (text, from, to) => insertLink(text, from, to, 'x', 'x'),
   cite: (text, from, to) => insertCite(text, from, to, 'x'),
   reference: (text, from, to) => insertReference(text, from, to, 'x'),
+  'picture:replace': (text, from, to) => replacePicture(text, from, to, 'x'),
 };
 
 function whyNotHere(id: FormatId, state: EditorState): Reason | null {
@@ -719,6 +724,26 @@ export function dropPictures(paths: string[], at: number, view: EditorView): voi
   })().finally(() => place.release());
 }
 
+/**
+ * Picture ▸ Replace the picture…: one file chosen and placed, and the picture at the cursor shows it. Its
+ * size, caption and label stay as they are.
+ */
+async function pictureReplaced(): Promise<void> {
+  const { pictures } = words;
+  const view = activeEditor.view;
+  const path = app.activePath;
+  const [chosen] = (await ipc.pickPictures(pictures.chooseTitle, pictures.pictures, pictures.everyFile)) ?? [];
+  if (!chosen || !view) return;
+  let placed: PlacedPicture;
+  try {
+    placed = await ipc.placePictureFile(chosen);
+  } catch (failure) {
+    return tell(pictureFailure(failure));
+  }
+  if (activeEditor.view !== view || app.activePath !== path) return tell(words.pictures.elsewhere(placed.written));
+  pressNeeding([], (text, from, to) => replacePicture(text, from, to, placed.written));
+}
+
 function pictureFailure(failure: unknown): string {
   const kind = (failure as Partial<PictureFailure> | null)?.kind;
   const sentences = words.pictures.failed;
@@ -796,7 +821,7 @@ registerCommand({
   run: toggleToolbar,
 });
 
-for (const id of ['undo', 'redo', 'link', 'signs', 'cite', 'reference', 'comment', 'find', 'page', 'picture:file', ...Object.keys(PRESSES)] as FormatId[]) {
+for (const id of ['undo', 'redo', 'link', 'signs', 'cite', 'reference', 'comment', 'find', 'page', 'picture:file', 'picture:replace', ...Object.keys(PRESSES)] as FormatId[]) {
   const shortcut = FORMAT_KEYS[id];
   registerCommand({
     id: `format:${id}`,

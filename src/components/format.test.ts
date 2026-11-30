@@ -100,7 +100,7 @@ describe('every item of the bar, of More and of its menus', async () => {
         : slot === 'formula'
           ? FORMULA_KINDS.map((kind): Id => `formula:${kind}`)
           : slot === 'picture'
-            ? ['picture:file']
+            ? ['picture:small', 'picture:medium', 'picture:full', 'picture:replace', 'picture:file']
             : [slot],
     ),
     ...MORE_ITEMS.flat(),

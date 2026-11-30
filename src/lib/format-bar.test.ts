@@ -127,3 +127,21 @@ describe('the keys in a row', () => {
     expect(typeahead(labels, 2, 'z')).toBe(2);
   });
 });
+
+describe('a picture size', () => {
+  const withPicture = (picture: { size: 'small' | null } | null | undefined): Where => ({
+    ...given({}),
+    facts: { ...NO_FACTS, picture },
+  });
+
+  it('is grey with no picture at the cursor, and Replace with it', () => {
+    expect(whyGrey('picture:small', withPicture(null))).toBe('noPicture');
+    expect(whyGrey('picture:replace', withPicture(null))).toBe('noPicture');
+    expect(whyGrey('picture:file', withPicture(null))).toBeNull();
+  });
+
+  it('is not grey on a picture, nor while it is not known where the cursor is', () => {
+    expect(whyGrey('picture:full', withPicture({ size: 'small' }))).toBeNull();
+    expect(whyGrey('picture:full', withPicture(undefined))).toBeNull();
+  });
+});

@@ -7,6 +7,7 @@
 
 import type { EditorView } from '@codemirror/view';
 import { isCitingSource } from '../paths';
+import { pictureAt } from './format/picture';
 import { factsAt, NO_FACTS, WINDOW_CHARS, windowAround, type Facts } from './format/reader';
 
 class ActiveEditor {
@@ -66,5 +67,6 @@ function readFacts(view: EditorView): void {
     return;
   }
   const { text, base } = windowAround(view.state.doc, from, to);
-  activeEditor.facts = factsAt(text, from - base, to - base);
+  const picture = pictureAt(text, from - base, to - base);
+  activeEditor.facts = { ...factsAt(text, from - base, to - base), picture: picture && { size: picture.size } };
 }

@@ -1191,4 +1191,65 @@ describe('Picture ▸ From a file…', () => {
       expect(text.indexOf('figures/a.png')).toBeLessThan(text.indexOf('more'));
     });
   });
+
+  describe('its size, and replacing it', () => {
+    const PICTURED = '\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\\includegraphics{figures/a.png}\n\\end{document}\n';
+
+    it('a size is written where the cursor is on a picture', async () => {
+      const { doc } = inFront('main.tex', PICTURED, 'figures');
+      await known(said({ loaded: ['graphicx'] }));
+      format('picture:small');
+      expect(doc.text()).toContain('\\includegraphics[width=0.5\\linewidth]{figures/a.png}');
+    });
+
+    it('with no picture there, nothing is written and why is said', async () => {
+      const { doc } = inFront('main.tex', BODY, 'words');
+      await known(said({ loaded: ['graphicx'] }));
+      format('picture:full');
+      expect(doc.text()).toBe(BODY);
+      expect(app.notice).toBe(words.format.reasons.noPicture);
+    });
+
+    it('Replace the picture… places the file chosen and swaps the name only', async () => {
+      picked.paths = ['/x/b.jpg'];
+      const { doc } = inFront('main.tex', PICTURED, 'figures');
+      await known(said({ loaded: ['graphicx'] }));
+      format('picture:replace');
+      await settle();
+      expect(placing.map((p) => p.path)).toEqual(['/x/b.jpg']);
+      placing.shift()!.resolve(placed('figures/b.jpg'));
+      await settle();
+      expect(doc.text()).toBe(PICTURED.replace('figures/a.png', 'figures/b.jpg'));
+    });
+
+    it('Replace, with another tab in front when the file arrives: nothing is written, and where it is is said', async () => {
+      picked.paths = ['/x/b.jpg'];
+      const { doc } = inFront('main.tex', PICTURED, 'figures');
+      format('picture:replace');
+      await settle();
+      inFront('other.tex', 'other words', 'words');
+      placing.shift()!.resolve(placed('figures/b.jpg'));
+      await settle();
+      expect(doc.text()).toBe(PICTURED);
+      expect(app.notice).toBe(words.pictures.elsewhere('figures/b.jpg'));
+    });
+
+    it('Replace, with the picker cancelled, does nothing', async () => {
+      picked.paths = null;
+      const { doc } = inFront('main.tex', PICTURED, 'figures');
+      format('picture:replace');
+      await settle();
+      expect(placing).toEqual([]);
+      expect(doc.text()).toBe(PICTURED);
+    });
+
+    it('Replace with no picture at the cursor says so, and opens no picker', async () => {
+      const { doc } = inFront('main.tex', BODY, 'words');
+      format('picture:replace');
+      await settle();
+      expect(placing).toEqual([]);
+      expect(doc.text()).toBe(BODY);
+      expect(app.notice).toBe(words.format.reasons.noPicture);
+    });
+  });
 });

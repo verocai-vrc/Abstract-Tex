@@ -8,7 +8,7 @@ import { toggleInline, type Declined, type Edit } from './inline';
 import { enterInList, toggleList, toggleQuotation } from './list';
 import { insertContents, insertFootnote, insertFormula, insertLink, insertPageBreak, setAlign, setSize } from './insert';
 import { INLINE, tokens, type Inline } from './reader';
-import { insertFigure } from './picture';
+import { insertFigure, pictureAt, PICTURE_SIZE_CHOICES, PICTURE_SIZES, setPictureSize } from './picture';
 
 const PLACES = 40;
 const KINDS = Object.keys(INLINE) as Inline[];
@@ -226,6 +226,32 @@ describe('a figure', () => {
       const out = after.slice(0, edit.changes[0]!.from) + after.slice(edit.changes[0]!.from).replace(figure[0], '');
       expect(out.replace(/\s+/g, ' '), where).toBe(text.replace(/\s+/g, ' '));
       expect(after.slice(edit.anchor - '\\caption{'.length, edit.anchor + 1), where).toBe('\\caption{}');
+    }
+  });
+});
+
+describe("a picture's size", () => {
+  it.each(bodies.map((body) => [body.name, body] as const))('%s', (name, { text, start }) => {
+    const next = random(name.length * 6151 + text.length);
+    for (let n = 0; n < PLACES; n++) {
+      const at = start + next(Math.max(1, text.length - start));
+      const placed = insertFigure(text, at, at, 'figures/a.png', 'fig:a', 'article');
+      if ('declined' in placed) continue;
+      // A figure put in, then sized again and again: one width, the name kept, and nothing else touched.
+      let now = apply(text, placed);
+      let caret = placed.anchor;
+      for (let k = 0; k < 3; k++) {
+        const size = PICTURE_SIZE_CHOICES[next(3)]!;
+        const edit = setPictureSize(now, caret, caret, size);
+        if ('declined' in edit) throw new Error(`declined ${edit.declined} at ${caret}`);
+        const after = apply(now, edit);
+        const [was, is] = [pictureAt(now, caret, caret)!, pictureAt(after, edit.anchor, edit.head)!];
+
+        expect(is.size).toBe(size);
+        expect(after.slice(0, is.from) + after.slice(is.to), name).toBe(now.slice(0, was.from) + now.slice(was.to));
+        expect(after.slice(is.from, is.to)).toBe(`\\includegraphics[width=${PICTURE_SIZES[size]}\\linewidth]{figures/a.png}`);
+        [now, caret] = [after, edit.anchor];
+      }
     }
   });
 });

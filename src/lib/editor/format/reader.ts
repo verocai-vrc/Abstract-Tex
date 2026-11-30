@@ -9,6 +9,7 @@
 // window may cut an environment or a group in two; what is left over of it is kept as such and is
 // never an error, because the author's document is not wrong for being longer than our window.
 
+import type { PictureSize } from './picture';
 import type { Text } from '@codemirror/state';
 
 // ---------------------------------------------------------------------------
@@ -597,7 +598,8 @@ export type Reason =
   | 'noDocument'
   | 'onlyTex'
   | 'conflict'
-  | 'inFloat';
+  | 'inFloat'
+  | 'noPicture';
 
 export interface Piece {
   from: number;
@@ -906,6 +908,8 @@ export interface Facts {
   quotation: boolean;
   align: Align | null;
   size: Size | null;
+  /** The picture at the cursor and its size (S19.6); `null` with none, absent while it is not known. */
+  picture?: { size: PictureSize | null } | null;
 }
 
 const KINDS = Object.keys(INLINE) as Inline[];

@@ -67,10 +67,14 @@ export function whyGrey(id: FormatId, { path, facts, hasView, family, inSettings
   if (id === 'contents' && (family === 'letter' || family === 'moderncv')) return 'noContents';
   if (id === 'pageBreak' && family === 'beamer') return 'inSlides';
   if (id === 'footnote' && family === 'moderncv') return 'noFootnotes'; // moderncv has no \footnote: found by building
+  if (isPictureChange(id) && facts.picture === null) return 'noPicture';
   if (facts.place === 'formula' && isInline(id) && !INLINE[id].inFormula) return 'formula';
   if (facts.place === 'formula' && isAmongWords(id)) return 'formula';
   return null;
 }
+
+/** A size, or Replace: what needs a picture at the cursor. */
+const isPictureChange = (id: FormatId): boolean => id.startsWith('picture:') && id !== 'picture:file';
 
 /** Where a key goes in a row or a menu of `count`, round both ends. */
 export function rove(count: number, at: number, key: string): number {
