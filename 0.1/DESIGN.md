@@ -390,10 +390,15 @@ needs and a language server has no opinion about:
 - **Maths preview on hover.** KaTeX renders the expression under the cursor in a popover. Cheap
   to build, disproportionately pleasant, and catches bracket errors before a compile does.
 - **Paste that understands context.** Paste a DOI and it becomes a `\cite` plus a new `.bib`
-  entry. Paste from Word and the paragraphs and signs come along. Promised for v1.0 and not built
-  yet: an image is written to `figures/` with a `figure` environment around it, and a spreadsheet
-  range becomes a `tabular` (Sprint 19); bold, headings, lists and footnotes come along from Word
-  (Sprint 21).
+  entry. Paste from Word and the paragraphs and signs come along. Paste a picture (a screenshot,
+  *Copy image*) and its file is written to `figures/`, under a safe name, with a floating `figure`
+  around it, after the paragraph; GIF, WebP, BMP and TIFF become PNG on the way in. Paste a range
+  from a spreadsheet and it becomes a table with three rules (`booktabs`) whose text wraps
+  (`tabularx`), its number columns right-aligned; inside a table, its rows join that table
+  (Sprint 19). Bold, headings, lists and footnotes come along from Word (Sprint 21).
+- **Pictures in the text.** Under each line with `\includegraphics`, a small picture of what it
+  names, drawn between the lines: nothing of the text is hidden. *Pictures in the text* in
+  *Text and colours* turns them off. A name that finds no file says so in their place.
 - **Table editing.** A grid view that round-trips `tabular` faithfully. Hand-editing alignment
   characters is the single most tedious act in LaTeX. Deferred to post-v1.0 — valuable, but not
   on the critical path.
@@ -711,6 +716,8 @@ init so *Changes* never fills with `.aux` files.
 | **Write loop** | Typing | Compile on 700 ms idle. The PDF pane holds its scroll position and does not flash. A failed compile leaves the last good PDF on screen — never a blank pane. |
 | **Format** | A button of the toolbar, or `Ctrl B`, `I`, `U` | The selection, or the word the cursor is in, gets its command; pressed again it comes off. Paragraphs, items of a list and cells of a table each get their own, because a command cannot hold a paragraph break. Half a command is not understood: nothing changes, and a sentence says what to select. |
 | **Fix an error** | Compile fails | *Problems* opens with a sentence, not a log. Click jumps to the line. Where the fix is unambiguous, one action applies it. |
+| **Picture** | *Picture* in the toolbar, a paste, or a file dropped on the text | The file is copied into the document's folder (`figures/`, or the first `\graphicspath` folder), never renamed or moved where it was; a floating figure goes after the paragraph with the cursor in its caption, and `graphicx` is added and said. Inside a figure, *Picture* changes its size (half, 80%, the full width) or replaces it. In a live session it is said that the other person sees it once they have the file. |
+| **Table** | *Table* in the toolbar, or a paste from a spreadsheet | A grid picks rows and columns; a table with three rules, text that wraps and the caption above goes after the paragraph. Inside a table, *Table* adds a row above or below, a column left or right, or deletes one; a column crossed by merged cells is left alone, and a sentence says so. |
 | **Add a citation** | Paste a DOI, or *Cite* | Entry fetched, deduplicated, appended to `.bib`, `\cite` inserted at the cursor. No browser, no dialog. *Cite* lists the document's references by author, title and year, and takes a DOI, an arXiv number or an ISBN too. With no bibliography yet, the first reference makes one and says so. |
 | **Comment** | *Comment*, with text selected | Kept with the document: in its Git history if its folder has one, on this computer if not, and carried across the day it gets one. |
 | **Page** | *Page* in the toolbar | What the document's settings say about letters, size, spacing, paper and margins, and a choice for each. What it does not understand it says, with the file and the line, and leaves alone. |
