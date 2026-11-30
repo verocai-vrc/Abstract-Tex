@@ -11,6 +11,7 @@ pub mod crowd;
 pub mod named_files;
 pub mod picture;
 pub mod staged;
+pub mod thumbnail;
 pub mod unpack;
 
 pub use choose::{document_folder, has_tex, kind_of, FileKind};

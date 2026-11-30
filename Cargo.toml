@@ -93,3 +93,18 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# S19.7: a 6000×4000 photo took 9 s to make small in a dev build, and the app runs one while it is written.
+# Only the picture codecs are optimised; everything else builds as before.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.zune-core]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3

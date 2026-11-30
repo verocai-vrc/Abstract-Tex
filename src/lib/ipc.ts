@@ -255,6 +255,12 @@ export type FileDrop =
   | { type: 'drop'; paths: string[]; x: number; y: number }
   | { type: 'leave' };
 
+/** Where an `\includegraphics` line's file is (S19.7), and whether pdf.js draws it. */
+export interface FoundPicture {
+  file: string;
+  kind: 'image' | 'pdf';
+}
+
 export interface PlacedPicture {
   written: string;
   converted: boolean;
@@ -804,6 +810,13 @@ export const ipc = {
   /** S19.4: the clipboard's picture, read by Rust (WebKitGTK gives the page none); `null` when the clipboard
    * holds text or no picture. */
   placeClipboardPicture: () => invoke<PlacedPicture | null>('place_clipboard_picture'),
+
+  /** S19.7: the file `\includegraphics{written}` shows, found as the engine finds it; `null` when it is not there. */
+  findPicture: (written: string) => invoke<FoundPicture | null>('find_picture', { written }),
+  /** S19.7: a found picture made at most 200 pixels tall, as raw PNG bytes. Rejects with a `PictureFailure`. */
+  pictureThumbnail: (file: string) => invoke<ArrayBuffer>('picture_thumbnail', { file }),
+  /** S19.7: a found PDF picture's bytes, for pdf.js; rejects with `tooLarge` over 20 MB. */
+  picturePdf: (file: string) => invoke<ArrayBuffer>('picture_pdf', { file }),
 
   /** As they are on disk; `null` with no main file. */
   documentSettings: () => invoke<Settings | null>('document_settings'),

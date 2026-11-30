@@ -3,8 +3,10 @@
 //! pictures of page one that Home shows, S17.15.)
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use abstract_tex_import::picture::{place_picture, png_from_rgba, PictureError, Placed, Source};
+use abstract_tex_import::thumbnail::{find_picture as find_picture_in, Thumbnails};
 use serde::Serialize;
 use tauri::State;
 
@@ -189,6 +191,102 @@ fn clipboard_picture() -> Option<Vec<u8>> {
     )
 }
 
+/// The file an `\includegraphics` line shows (S19.7), and whether the window draws it with pdf.js.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct FoundPicture {
+    pub file: String,
+    /// `"image"` or `"pdf"`.
+    pub kind: &'static str,
+}
+
+/// Small pictures already made, for the whole app: the last 200, at most 200 pixels tall.
+fn thumbnails() -> &'static Thumbnails {
+    static MADE: OnceLock<Thumbnails> = OnceLock::new();
+    MADE.get_or_init(|| Thumbnails::new(200, 200))
+}
+
+/// A PDF picture larger than this is not drawn under its line.
+const LARGEST_PDF: u64 = 20 * 1024 * 1024;
+
+/// Where `\includegraphics{written}` finds its file, as the engine would; `None` when it is not there.
+#[tauri::command]
+pub async fn find_picture(
+    state: State<'_, AppState>,
+    written: String,
+) -> Result<Option<FoundPicture>, PictureFailure> {
+    let (root_dir, root_file) = open_document(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let settings = abstract_tex_includes::read_settings(&root_dir, &root_file);
+        find_picture_in(&root_dir, &settings.graphics_paths, &written).map(|file| FoundPicture {
+            kind: if file
+                .extension()
+                .is_some_and(|ending| ending.eq_ignore_ascii_case("pdf"))
+            {
+                "pdf"
+            } else {
+                "image"
+            },
+            file: file.to_string_lossy().into_owned(),
+        })
+    })
+    .await
+    .map_err(|error| PictureFailure::Other {
+        message: to_message(error),
+    })
+}
+
+/// A file of the open document's folder, and only of it: the window names it, and could name any file.
+fn inside_document(state: &AppState, file: &str) -> Result<PathBuf, PictureFailure> {
+    let (root_dir, _) = open_document(state)?;
+    inside(&root_dir, file).ok_or(PictureFailure::Read)
+}
+
+/// `file` on its real path, if that is in `root_dir`.
+fn inside(root_dir: &Path, file: &str) -> Option<PathBuf> {
+    let root = root_dir.canonicalize().ok()?;
+    let file = Path::new(file).canonicalize().ok()?;
+    file.starts_with(&root).then_some(file)
+}
+
+/// A PDF's bytes, if it is no larger than `largest`.
+fn pdf_bytes(file: &Path, largest: u64) -> Result<Vec<u8>, PictureFailure> {
+    let length = std::fs::metadata(file).map_err(|_| PictureFailure::Read)?.len();
+    if length > largest {
+        return Err(PictureFailure::TooLarge { bytes: length });
+    }
+    std::fs::read(file).map_err(|_| PictureFailure::Read)
+}
+
+/// The small picture of a file `find_picture` found, as raw PNG bytes.
+#[tauri::command]
+pub async fn picture_thumbnail(
+    state: State<'_, AppState>,
+    file: String,
+) -> Result<tauri::ipc::Response, PictureFailure> {
+    let file = inside_document(&state, &file)?;
+    let made = tauri::async_runtime::spawn_blocking(move || thumbnails().get(&file))
+        .await
+        .map_err(|error| PictureFailure::Other {
+            message: to_message(error),
+        })??;
+    Ok(tauri::ipc::Response::new(made.as_ref().clone()))
+}
+
+/// A PDF picture's bytes, raw, for pdf.js to draw its first page; refused over 20 MB.
+#[tauri::command]
+pub async fn picture_pdf(
+    state: State<'_, AppState>,
+    file: String,
+) -> Result<tauri::ipc::Response, PictureFailure> {
+    let file = inside_document(&state, &file)?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || pdf_bytes(&file, LARGEST_PDF))
+        .await
+        .map_err(|error| PictureFailure::Other {
+            message: to_message(error),
+        })??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 /// A header holds ASCII only, so the window sends the name as `encodeURIComponent` writes it. `None` when it
 /// is not that.
 fn percent_decoded(encoded: &str) -> Option<String> {
@@ -211,6 +309,33 @@ fn percent_decoded(encoded: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_file_of_the_document_is_given_to_the_window() {
+        let document = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(document.path().join("a.png"), b"a").unwrap();
+        std::fs::write(outside.path().join("b.png"), b"b").unwrap();
+        let a = document.path().join("a.png");
+        assert!(inside(document.path(), a.to_str().unwrap()).is_some());
+        let b = outside.path().join("b.png");
+        assert_eq!(inside(document.path(), b.to_str().unwrap()), None);
+        let escape = document
+            .path()
+            .join("../")
+            .join(outside.path().file_name().unwrap())
+            .join("b.png");
+        assert_eq!(inside(document.path(), escape.to_str().unwrap()), None);
+    }
+
+    #[test]
+    fn a_pdf_over_the_limit_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = dir.path().join("a.pdf");
+        std::fs::write(&pdf, b"%PDF-1.4 twelve").unwrap();
+        assert_eq!(pdf_bytes(&pdf, 15).unwrap().len(), 15);
+        assert_eq!(pdf_bytes(&pdf, 14), Err(PictureFailure::TooLarge { bytes: 15 }));
+    }
 
     #[test]
     fn a_name_comes_percent_encoded() {
