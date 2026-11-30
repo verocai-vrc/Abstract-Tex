@@ -70,6 +70,7 @@ const settings = (over: Partial<Settings> = {}): Settings => ({
   addAt: null,
   addHyperrefAt: null,
   language: null,
+  graphicsPaths: [],
   ...over,
 });
 const BODY = '\\begin{document}\na\n\\end{document}\n';

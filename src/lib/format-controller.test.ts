@@ -59,6 +59,9 @@ vi.mock('./ipc', () => ({
       if (planned.answer instanceof Error) throw planned.answer;
       return planned.answer;
     },
+    pickPictures: async () => picked.paths,
+    placePictureFile: (path: string) =>
+      new Promise((resolve, reject) => void placing.push({ path, resolve, reject })),
     readFile: async (path: string) => {
       if (!disk.has(path)) throw new Error(`no ${path}`);
       return disk.get(path)!;
@@ -78,12 +81,16 @@ const { citeAsk, citeKey, citeTyped } = await import('./format-controller.svelte
 const { bibliography } = await import('./bibliography.svelte');
 const { referenceAsk, referTo, closeReference } = await import('./format-controller.svelte');
 const { pageAsk, closePage, usePage } = await import('./format-controller.svelte');
+const { live } = await import('./live.svelte');
 /** What Rust plans for the Page window's change, and the change it was asked for. */
 const planned: { change: unknown; answer: unknown } = { change: null, answer: null };
 /** What Rust says of the page, once the tabs are saved; an `Error` is a question that failed. */
 let pageOnDisk: unknown = null;
 
 const calls: string[] = [];
+/** What the picker answers, and each picture Rust is placing, waiting for its answer. */
+const picked: { paths: string[] | null } = { paths: null };
+let placing: Array<{ path: string; resolve: (placed: unknown) => void; reject: (failure: unknown) => void }> = [];
 
 /** A view that only dispatches and takes the focus, over `word`, with the cursor in it. */
 function open(doc: string, at: number, path = 'main.tex') {
@@ -232,6 +239,7 @@ const said = (over: Partial<Settings> = {}): Settings => ({
   addAt: after('main.tex', 2, '\\usepackage{amsmath}'),
   addHyperrefAt: after('main.tex', 2, '\\usepackage{amsmath}'),
   language: null,
+  graphicsPaths: [],
   ...over,
 });
 
@@ -750,6 +758,7 @@ describe('headings', () => {
       addAt: null,
       addHyperrefAt: null,
       language: null,
+      graphicsPaths: [],
     };
   };
 
@@ -910,5 +919,140 @@ describe('Page', () => {
     await usePage({ size: 12 });
     expect(app.notice).toBe(words.format.pageWindow.failed);
     planned.answer = null;
+  });
+});
+
+describe('Picture ▸ From a file…', () => {
+  const placed = (written: string) => ({ written, converted: false, copied: true });
+  const FIGURE = (written: string, label: string) =>
+    `\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.8\\linewidth]{${written}}\n  \\caption{}\n  \\label{${label}}\n\\end{figure}`;
+  const BODY = '\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\nsome words\n\nmore\n';
+
+  beforeEach(async () => {
+    tabs.clear();
+    disk.clear();
+    asked = [];
+    placing = [];
+    picked.paths = ['/home/a/Field Site.png'];
+    live.status = new Map();
+    forgetSettings();
+    app.project = { rootDir: '/a' } as ProjectInfo;
+  });
+
+  it('places the chosen file, then puts the figure after the paragraph, with graphicx known', async () => {
+    const { doc, view } = inFront('main.tex', BODY, 'words');
+    await known(said({ loaded: ['graphicx'] }));
+    format('picture:file');
+    await settle();
+    expect(placing.map((p) => p.path)).toEqual(['/home/a/Field Site.png']);
+    placing.shift()!.resolve(placed('figures/field-site.png'));
+    await settle();
+    expect(doc.text()).toBe(BODY.replace('some words\n', `some words\n\n${FIGURE('figures/field-site.png', 'fig:field-site')}\n`));
+    expect(view.state.selection.main.head).toBe(doc.text().indexOf('\\caption{') + '\\caption{'.length);
+    expect(app.notice).toBe(words.pictures.added('figures/field-site.png'));
+  });
+
+  it('one press is one undo step, and Ctrl Z leaves the file', async () => {
+    const { doc } = inFront('main.tex', BODY, 'words');
+    await known(said({ loaded: ['graphicx'] }));
+    format('picture:file');
+    await settle();
+    placing.shift()!.resolve(placed('figures/a.png'));
+    await settle();
+    doc.undo.undo();
+    expect(doc.text()).toBe(BODY);
+  });
+
+  it('graphicx is added when the document lacks it, and both are said', async () => {
+    const main = BODY.replace('\\usepackage{graphicx}', '\\usepackage{amsmath}');
+    const { doc } = inFront('main.tex', main, 'words');
+    await known(said());
+    format('picture:file');
+    await settle();
+    placing.shift()!.resolve(placed('figures/a.png'));
+    await settle();
+    expect(doc.text()).toContain('\\usepackage{amsmath}\n\\usepackage{graphicx}');
+    expect(app.notice).toBe(`${words.pictures.added('figures/a.png')} ${words.format.added('\\usepackage{graphicx}')}`);
+  });
+
+  it('the cursor moved during the picker: the figure follows the cursor of the moment the file arrived', async () => {
+    const { doc, view } = inFront('main.tex', BODY, 'words');
+    await known(said({ loaded: ['graphicx'] }));
+    format('picture:file');
+    await settle();
+    view.dispatch({ selection: { anchor: BODY.indexOf('more') } });
+    placing.shift()!.resolve(placed('figures/a.png'));
+    await settle();
+    expect(doc.text()).toBe(`${BODY.slice(0, -1)}\n\n${FIGURE('figures/a.png', 'fig:a')}\n`);
+  });
+
+  it('another tab in front when the file arrives: nothing is written, and the notice says where the picture is', async () => {
+    const { doc } = inFront('main.tex', BODY, 'words');
+    await known(said({ loaded: ['graphicx'] }));
+    format('picture:file');
+    await settle();
+    inFront('other.tex', 'other words', 'words');
+    placing.shift()!.resolve(placed('figures/a.png'));
+    await settle();
+    expect(doc.text()).toBe(BODY);
+    expect(app.notice).toBe(words.pictures.elsewhere('figures/a.png'));
+  });
+
+  it('several chosen become several figures, in order', async () => {
+    picked.paths = ['/x/a.png', '/x/b.png'];
+    const { doc } = inFront('main.tex', BODY, 'words');
+    await known(said({ loaded: ['graphicx'] }));
+    format('picture:file');
+    await settle();
+    placing.shift()!.resolve(placed('figures/a.png'));
+    await settle();
+    placing.shift()!.resolve(placed('figures/b.png'));
+    await settle();
+    expect(doc.text().indexOf('figures/a.png')).toBeLessThan(doc.text().indexOf('figures/b.png'));
+    expect(doc.text()).toContain('\\label{fig:b}');
+  });
+
+  it('a kind no engine reads is said, and nothing is written', async () => {
+    const { doc } = inFront('main.tex', BODY, 'words');
+    await known(said({ loaded: ['graphicx'] }));
+    format('picture:file');
+    await settle();
+    placing.shift()!.reject({ kind: 'kind', extension: 'heic' });
+    await settle();
+    expect(doc.text()).toBe(BODY);
+    expect(app.notice).toBe(words.pictures.failed.kind);
+  });
+
+  it('a picture that fails stops the ones after it, and what is said is why', async () => {
+    picked.paths = ['/x/a.heic', '/x/b.png'];
+    const { doc } = inFront('main.tex', BODY, 'words');
+    await known(said({ loaded: ['graphicx'] }));
+    format('picture:file');
+    await settle();
+    placing.shift()!.reject({ kind: 'kind', extension: 'heic' });
+    await settle();
+    expect(placing).toEqual([]);
+    expect(doc.text()).toBe(BODY);
+    expect(app.notice).toBe(words.pictures.failed.kind);
+  });
+
+  it('a live session adds its sentence to the notice', async () => {
+    inFront('main.tex', BODY, 'words');
+    live.status = new Map([['main.tex', 'connected' as never]]);
+    await known(said({ loaded: ['graphicx'] }));
+    format('picture:file');
+    await settle();
+    placing.shift()!.resolve(placed('figures/a.png'));
+    await settle();
+    expect(app.notice).toBe(`${words.pictures.added('figures/a.png')} ${words.pictures.live}`);
+  });
+
+  it('a cancelled picker does nothing', async () => {
+    picked.paths = null;
+    const { doc } = inFront('main.tex', BODY, 'words');
+    format('picture:file');
+    await settle();
+    expect(placing).toEqual([]);
+    expect(doc.text()).toBe(BODY);
   });
 });

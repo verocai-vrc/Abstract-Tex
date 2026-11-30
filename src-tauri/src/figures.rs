@@ -62,9 +62,18 @@ impl From<Placed> for PlacedPicture {
     }
 }
 
-/// The folder new pictures go in, and how their names are written. S19.3 reads `\graphicspath` here.
-fn destination(_root_dir: &Path, _root_file: &Path) -> (String, String) {
-    ("figures".to_string(), "figures/".to_string())
+/// The folder new pictures go in, and how their names are written: the first folder the document names
+/// in `\graphicspath`, with names written bare, as graphicx then finds them; or else `figures/`.
+fn destination(root_dir: &Path, root_file: &Path) -> (String, String) {
+    let settings = abstract_tex_includes::read_settings(root_dir, root_file);
+    match settings
+        .graphics_paths
+        .into_iter()
+        .find(|folder| !folder.is_empty())
+    {
+        Some(folder) => (folder, String::new()),
+        None => ("figures".to_string(), "figures/".to_string()),
+    }
 }
 
 fn open_document(state: &AppState) -> Result<(PathBuf, PathBuf), PictureFailure> {

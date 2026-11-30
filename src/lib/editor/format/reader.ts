@@ -596,7 +596,8 @@ export type Reason =
   | 'citedHere'
   | 'noDocument'
   | 'onlyTex'
-  | 'conflict';
+  | 'conflict'
+  | 'inFloat';
 
 export interface Piece {
   from: number;

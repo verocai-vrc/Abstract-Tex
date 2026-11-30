@@ -2,6 +2,8 @@ import { EditorSelection, EditorState, type Transaction } from '@codemirror/stat
 import type { EditorView } from '@codemirror/view';
 import { describe, expect, it } from 'vitest';
 import { defaultKeymap } from '@codemirror/commands';
+import { ensureSyntaxTree, StreamLanguage } from '@codemirror/language';
+import { stex } from '@codemirror/legacy-modes/mode/stex';
 import { SHORTCUTS } from '../../shortcuts';
 import { toggleInline, type Declined } from './inline';
 import { mark, read } from './marks';
@@ -85,6 +87,18 @@ describe('several ranges', () => {
 });
 
 describe('a press', () => {
+  it('tried twice on a parsed state, leaves that state as it was (S19.3)', () => {
+    // Trying a press made a state of the longer text, whose parse stopped where the view ends. The
+    // language's parse context gave it the very list of skipped ranges the live state holds, so the stop
+    // went into that one too, past its end; the next try threw a RangeError.
+    const doc = `\\begin{document}\n${'Words in a paragraph.\n'.repeat(300)}\\end{document}\n`;
+    const state = EditorState.create({ doc, selection: { anchor: 20 }, extensions: StreamLanguage.define(stex) });
+    ensureSyntaxTree(state, state.doc.length, 5000);
+    const grow: Press = (text, from) => ({ changes: [{ from, to: from, insert: 'x'.repeat(200) }], anchor: from, head: from });
+    pressOn(state, grow);
+    expect(() => pressOn(state, grow)).not.toThrow();
+  });
+
   it('finds its place far down a long document', () => {
     const lines = Array.from({ length: 5000 }, (_, i) => `word${i}`);
     const doc = lines.join('\n');

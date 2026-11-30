@@ -274,6 +274,8 @@ export interface Settings {
   addHyperrefAt: AddAt | null;
   /** The main language, as `babel` or `polyglossia` call it. */
   language: string | null;
+  /** The folders `\graphicspath` names, in order, as written (S19.3). */
+  graphicsPaths: string[];
 }
 
 /** How one of the five things of the Page window is read (S18.17): said by a line the app understands, the
@@ -844,6 +846,19 @@ export const ipc = {
     ];
     const chosen = await openDialog({ multiple: false, title, filters });
     return typeof chosen === 'string' ? chosen : null;
+  },
+
+  /** S19.3: pictures to put in, several at once. The kinds the engines read, and those made PNG on the way
+   * in; every file can be shown too, so that one of another kind is said, not unfindable. `null` if cancelled. */
+  pickPictures: async (title: string, pictures: string, everyFile: string): Promise<string[] | null> => {
+    const filters = [
+      { name: pictures, extensions: ['png', 'jpg', 'jpeg', 'pdf', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'PNG', 'JPG', 'JPEG', 'PDF'] },
+      { name: everyFile, extensions: ['*'] },
+    ];
+    const chosen = await openDialog({ multiple: true, title, filters });
+    if (chosen === null) return null;
+    const paths = Array.isArray(chosen) ? chosen : [chosen];
+    return paths.length > 0 ? paths : null;
   },
 
   /** S11.5b: the folder a clone goes *into*; the clone makes its own folder inside it. Resolves to

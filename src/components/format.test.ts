@@ -99,7 +99,9 @@ describe('every item of the bar, of More and of its menus', async () => {
         ? ['heading:none', ...headingChoices('article').map((name): Id => `heading:${name}`), 'headingNumber']
         : slot === 'formula'
           ? FORMULA_KINDS.map((kind): Id => `formula:${kind}`)
-          : [slot],
+          : slot === 'picture'
+            ? ['picture:file']
+            : [slot],
     ),
     ...MORE_ITEMS.flat(),
     ...SIZE_CHOICES.map((size): Id => `size:${size}`),

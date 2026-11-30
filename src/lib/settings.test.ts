@@ -24,6 +24,7 @@ const settings = (name: string, files = ['main.tex', 'preamble.tex']): Settings 
   addAt: null,
   addHyperrefAt: null,
   language: null,
+  graphicsPaths: [],
 });
 
 const className = () => documentSettings.current?.class?.name;

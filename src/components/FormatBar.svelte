@@ -80,10 +80,14 @@
       ? { label: words.format.style, entries: styles.flat() }
       : id === 'formula'
         ? { label: words.format.formula, entries: formulas }
-        : entry(id);
+        : id === 'picture'
+          ? { label: words.format.picture, entries: pictures.flat() }
+          : entry(id);
 
   const formulas = $derived<Entry[]>(FORMULA_KINDS.map((kind) => entry(`formula:${kind}`)));
   const formulaGrey = $derived(greyOf('formula:line'));
+  const pictures = $derived<Entry[][]>([[entry('picture:file')]]);
+  const pictureGrey = $derived(greyOf('picture:file'));
 
   // The line's heading; what the document's own menu has no line for (a \part) is named all the same.
   const heading = $derived((here.facts.heading ?? 'none') as Heading | 'none');
@@ -184,6 +188,18 @@
             onfocus={() => (last = 'style')}
           >
             {#snippet button()}<span class="style">{styleName}</span>{/snippet}
+          </FormatMenu>
+        {:else if id === 'picture'}
+          <FormatMenu
+            label={words.format.picture}
+            groups={pictures}
+            stop="picture"
+            tabindex={current === 'picture' ? 0 : -1}
+            title={pictureGrey === null ? undefined : words.format.greyTooltip(words.format.picture, pictureGrey)}
+            grey={pictureGrey}
+            onfocus={() => (last = 'picture')}
+          >
+            {#snippet button()}{words.format.picture}{/snippet}
           </FormatMenu>
         {:else if id === 'formula'}
           <FormatMenu

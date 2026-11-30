@@ -106,7 +106,7 @@ export function insertLink(text: string, from: number, to: number, typed: string
 /** What a line of its own may stand inside. */
 const HOLDS_BLOCKS: ReadonlySet<string> = new Set(['document', 'letter', 'frame', 'center', 'flushleft', 'flushright', 'quote', 'quotation', 'minipage']);
 
-function whyNoBlockHere(text: string, nodes: readonly Node[], from: number, to: number): Reason | null {
+export function whyNoBlockHere(text: string, nodes: readonly Node[], from: number, to: number): Reason | null {
   const refused = whyNotInWords(text, nodes, from, to);
   if (refused) return refused;
   const around = enclosing(nodes, from, to);

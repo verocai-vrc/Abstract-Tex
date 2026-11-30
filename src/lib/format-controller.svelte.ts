@@ -15,6 +15,8 @@ import { insertContents, insertFootnote, insertFormula, insertLink, insertPageBr
 import { insertSign, type Sign } from './editor/format/signs';
 import { bibliographyRefusal, insertCite, whereTheyGo } from './editor/format/cite-insert';
 import { insertReference, labelFor, labelled, labelsIn, referenceTo, scanTargets, type Target } from './editor/format/targets';
+import { insertFigure, pictureLabel } from './editor/format/picture';
+import { live } from './live.svelte';
 import { bibliography } from './bibliography.svelte';
 import { ipc } from './ipc';
 import { trackPaste } from './editor/paste';
@@ -22,7 +24,7 @@ import { pressIn, pressOn, writtenBy, type Press } from './editor/format/run';
 import type { EditorState } from '@codemirror/state';
 import { openSearchPanel } from '@codemirror/search';
 import { whyGrey, type Where } from './format-bar';
-import type { Page, Settings } from './ipc';
+import type { Page, PictureFailure, PlacedPicture, Settings } from './ipc';
 import { look, setToolbar } from './look.svelte';
 import { isCitingSource } from './paths';
 import { documentSettings, readSettings, settingsAreKnown } from './settings.svelte';
@@ -53,7 +55,8 @@ export type FormatId =
   | 'reference'
   | 'comment'
   | 'find'
-  | 'page';
+  | 'page'
+  | 'picture:file';
 
 export type FormulaKind = 'line' | 'own' | 'numbered';
 export const FORMULA_KINDS: readonly FormulaKind[] = ['line', 'own', 'numbered'];
@@ -65,13 +68,13 @@ export const ALIGN_CHOICES: readonly AlignChoice[] = ['left', 'centre', 'right',
 
 /** What the bar has, in groups: `style` is the menu of headings, and `formula` the menu of formulas. What does
  * not fit goes into More, from the right. */
-export type Slot = FormatId | 'style' | 'formula';
+export type Slot = FormatId | 'style' | 'formula' | 'picture';
 export const BAR_GROUPS: readonly (readonly Slot[])[] = [
   ['undo', 'redo'],
   ['style'],
   ['bold', 'italic', 'underline'],
   ['bullets', 'numbers'],
-  ['formula', 'cite', 'footnote', 'link', 'reference'],
+  ['picture', 'formula', 'cite', 'footnote', 'link', 'reference'],
   ['comment', 'find', 'page'],
 ];
 
@@ -107,7 +110,7 @@ const aligned =
   (text, from, to) =>
     setAlign(text, from, to, align === 'rest' ? null : align);
 
-const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite' | 'reference' | 'comment' | 'find' | 'page'>, Press> = {
+const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite' | 'reference' | 'comment' | 'find' | 'page' | 'picture:file'>, Press> = {
   'formula:line': (text, from, to) => insertFormula(text, from, to, 'line'),
   'formula:own': (text, from, to) => insertFormula(text, from, to, 'own'),
   'formula:numbered': (text, from, to) => insertFormula(text, from, to, 'numbered'),
@@ -189,6 +192,7 @@ export function format(id: FormatId): void {
   else if (id === 'reference') return void askForReference();
   else if (id === 'comment') return startComment();
   else if (id === 'page') return void askForPage();
+  else if (id === 'picture:file') return void pictureFromFile();
   else pressNeeding(NEEDS[id] ?? [], PRESSES[id]);
   view.focus();
 }
@@ -505,10 +509,10 @@ export function cancelLink(): void {
  * The lines go in with it where the settings are known and their files are open; or else they are added in
  * a moment, behind what is typed meanwhile.
  */
-export function pressNeeding(needs: readonly Need[], press: Press): void {
+export function pressNeeding(needs: readonly Need[], press: Press): Reason | 'noPlace' | null {
   const { view } = activeEditor;
   const doc = app.activeDoc;
-  if (!view || !doc) return;
+  if (!view || !doc) return 'noDocument';
   const written = needs.length > 0 ? writtenBy(view.state, press) : '';
   const needed = needs.filter((need) => written.includes(need.command));
   const settings = documentSettings.current;
@@ -516,7 +520,7 @@ export function pressNeeding(needs: readonly Need[], press: Press): void {
   const edits = isKnown ? linesFor(settings, needed) : [];
   if (edits === null) {
     tell(words.format.noPlace(linesOf(needed)));
-    return;
+    return 'noPlace';
   }
   const docs = edits.map((edit) => openDocument(edit.file));
   const isNow = isKnown && docs.every((each) => each !== undefined);
@@ -528,9 +532,10 @@ export function pressNeeding(needs: readonly Need[], press: Press): void {
   });
   if (reason) app.notice = words.format.reasons[reason];
   else if (app.notice && REASONS.has(app.notice)) app.notice = null;
-  if (reason || needed.length === 0) return;
+  if (reason || needed.length === 0) return reason;
   if (!isAdded) void addSoon(needed);
   else if (edits.length > 0) tellAdded(edits);
+  return null;
 }
 
 const linesOf = (needs: readonly Need[]): string => needs.map((need) => need.line).join(' ');
@@ -611,6 +616,66 @@ function tellAdded(edits: readonly LineEdit[]): void {
   doc?.undo.on('stack-item-popped', undone);
 }
 
+// ---------------------------------------------------------------------------
+// Pictures (S19.3)
+// ---------------------------------------------------------------------------
+
+export const GRAPHICX: Need = { package: 'graphicx', line: '\\usepackage{graphicx}', command: '\\includegraphics' };
+
+/** Picture ▸ From a file…: the picker, then each picture chosen, in order. */
+async function pictureFromFile(): Promise<void> {
+  const { pictures } = words;
+  const paths = await ipc.pickPictures(pictures.chooseTitle, pictures.pictures, pictures.everyFile);
+  let after: number | undefined;
+  for (const path of paths ?? []) {
+    const end = await placeAndInsert(() => ipc.placePictureFile(path), after);
+    if (end === null) return;
+    after = end; // the next one goes after this one, not into its caption
+  }
+}
+
+/**
+ * Waits for Rust to place a picture, then puts its figure where the cursor is at that moment, in the tab that
+ * asked. With another tab or document in front by then, nothing is written: the file is in the folder, and
+ * the notice says so. Where the figure ends, or `null` when none went in. `after`: put it there instead,
+ * as a picture after another.
+ */
+export async function placeAndInsert(place: () => Promise<PlacedPicture>, after?: number): Promise<number | null> {
+  const view = activeEditor.view;
+  const path = app.activePath;
+  let placed: PlacedPicture;
+  try {
+    placed = await place();
+  } catch (failure) {
+    tell(pictureFailure(failure));
+    return null;
+  }
+  if (!view || activeEditor.view !== view || app.activePath !== path) {
+    tell(words.pictures.elsewhere(placed.written));
+    return null;
+  }
+  if (after !== undefined && after <= view.state.doc.length) view.dispatch({ selection: { anchor: after } });
+  const label = pictureLabel(placed.written, labelsIn(view.state.doc.toString()));
+  const before = app.notice;
+  const reason = pressNeeding([GRAPHICX], (text, from, to) => insertFigure(text, from, to, placed.written, label, family()));
+  if (reason) return null;
+  const said = [words.pictures.added(placed.written)];
+  if (path && live.status.has(path)) said.push(words.pictures.live);
+  // A settings line added with it has said so already, with *Show it*: both are kept.
+  if (app.notice && app.notice !== before) said.push(app.notice);
+  app.notice = said.join(' ');
+  const text = view.state.doc.toString();
+  const caret = view.state.selection.main.head;
+  const closes = text.slice(caret).match(/\\end\{(?:figure|center)\}/);
+  return closes ? caret + closes.index! + closes[0].length : caret;
+}
+
+function pictureFailure(failure: unknown): string {
+  const kind = (failure as Partial<PictureFailure> | null)?.kind;
+  const sentences = words.pictures.failed;
+  return kind && kind in sentences ? sentences[kind as keyof typeof sentences] : sentences.other;
+}
+
 export function family(): Family {
   const settings = documentSettings.current;
   return headingFamily(settings?.class?.name ?? null, settings?.usesChapters ?? false);
@@ -682,7 +747,7 @@ registerCommand({
   run: toggleToolbar,
 });
 
-for (const id of ['undo', 'redo', 'link', 'signs', 'cite', 'reference', 'comment', 'find', 'page', ...Object.keys(PRESSES)] as FormatId[]) {
+for (const id of ['undo', 'redo', 'link', 'signs', 'cite', 'reference', 'comment', 'find', 'page', 'picture:file', ...Object.keys(PRESSES)] as FormatId[]) {
   const shortcut = FORMAT_KEYS[id];
   registerCommand({
     id: `format:${id}`,

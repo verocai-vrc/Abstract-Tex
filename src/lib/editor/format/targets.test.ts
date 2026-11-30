@@ -12,6 +12,7 @@ const settings: Settings = {
   addAt: null,
   addHyperrefAt: null,
   language: null,
+  graphicsPaths: [],
 };
 
 const target = (kind: Target['kind'], title = 'T'): Target => ({ kind, title, line: 1, label: null, labelAt: null });

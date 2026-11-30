@@ -8,6 +8,7 @@ import { toggleInline, type Declined, type Edit } from './inline';
 import { enterInList, toggleList, toggleQuotation } from './list';
 import { insertContents, insertFootnote, insertFormula, insertLink, insertPageBreak, setAlign, setSize } from './insert';
 import { INLINE, tokens, type Inline } from './reader';
+import { insertFigure } from './picture';
 
 const PLACES = 40;
 const KINDS = Object.keys(INLINE) as Inline[];
@@ -203,6 +204,28 @@ describe('a press that puts something in', () => {
         if ('declined' in again) throw new Error(`taking it back was declined (${again.declined}): ${where}`);
         expect(apply(after, again).replace(/\s+/g, ' '), where).toBe(text.replace(/\s+/g, ' '));
       }
+    }
+  });
+});
+
+describe('a figure', () => {
+  it.each(bodies.map((body) => [body.name, body] as const))('%s', (name, { text, start }) => {
+    const next = random(name.length * 7907 + text.length);
+    const before = balance(text);
+    for (let n = 0; n < PLACES; n++) {
+      const length = next(3) === 0 ? 0 : 1 + next([12, 120, 900][next(3)]!);
+      const from = start + next(Math.max(1, text.length - start - length));
+      const to = Math.min(text.length, from + length);
+      const where = JSON.stringify(`${text.slice(Math.max(0, from - 60), from)}«${text.slice(from, to)}»${text.slice(to, to + 60)}`);
+      const edit = insertFigure(text, from, to, 'figures/a.png', 'fig:a', 'article');
+      if ('declined' in edit) continue;
+      const after = apply(text, edit);
+      expect(balance(after), where).toBe(before);
+      // Only the figure is new: taken out, the text is as it was, but for the blank lines around it.
+      const figure = /\\begin\{figure\}\[htbp\][\s\S]*?\\end\{figure\}/.exec(after.slice(edit.changes[0]!.from))!;
+      const out = after.slice(0, edit.changes[0]!.from) + after.slice(edit.changes[0]!.from).replace(figure[0], '');
+      expect(out.replace(/\s+/g, ' '), where).toBe(text.replace(/\s+/g, ' '));
+      expect(after.slice(edit.anchor - '\\caption{'.length, edit.anchor + 1), where).toBe('\\caption{}');
     }
   });
 });

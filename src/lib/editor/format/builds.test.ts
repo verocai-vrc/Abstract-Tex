@@ -15,6 +15,7 @@ import { insertContents, insertFootnote, insertFormula, insertLink, insertPageBr
 import { INLINE, type Inline } from './reader';
 import { insertSign, SIGNS } from './signs';
 import { insertCite, whereTheyGo } from './cite-insert';
+import { insertFigure, pictureLabel } from './picture';
 
 const TECTONIC = resolve('src-tauri/binaries/tectonic-x86_64-unknown-linux-gnu');
 const TEMPLATES = ['blank', 'essay', 'paper', 'report', 'thesis', 'slides', 'letter', 'cv'];
@@ -75,6 +76,14 @@ function wordsFile(folder: string): string {
   const main = readFileSync(join(folder, 'main.tex'), 'utf8');
   const included = /\\include\{([^}]+)\}/.exec(main);
   return included ? `${included[1]}.tex` : 'main.tex';
+}
+
+/** Builds a folder's `main.tex` with pdfLaTeX, where it is installed: whether it built, and what it said. `null`
+ * when there is no pdfLaTeX here. */
+function buildWithPdfLatex(folder: string): { status: number | null; said: string } | null {
+  const run = spawnSync('pdflatex', ['-interaction=nonstopmode', '-halt-on-error', 'main.tex'], { cwd: folder, encoding: 'utf8', timeout: 600_000 });
+  if (run.error) return null;
+  return { status: run.status, said: run.stdout.slice(-3000) };
 }
 
 /** Builds a folder's `main.tex`: whether it built, what it said, and the characters it could not print. */
@@ -185,4 +194,47 @@ describe.runIf(import.meta.env.MODE === 'builds')('every press, built', () => {
       if (!process.env.KEEP_BUILDS) rmSync(folder, { recursive: true, force: true });
     }
   }, 600_000);
+
+  // S19.3: a figure of each kind the engines read, put in as *Picture* puts it, in every template.
+  it.each(TEMPLATES)('a picture of each kind in %s', (template) => {
+    const folder = mkdtempSync(join(tmpdir(), `abstract-tex-builds-picture-${template}-`));
+    try {
+      cpSync(join('templates', template), folder, { recursive: true });
+      const pdfLatexBefore = buildWithPdfLatex(folder);
+      cpSync('fixtures/pictures', join(folder, 'figures'), { recursive: true });
+      const main = readFileSync(join(folder, 'main.tex'), 'utf8');
+      const className = /\\documentclass(?:\[[^\]]*\])?\{([^}]+)\}/.exec(main)![1]!;
+      const family = headingFamily(className, className === 'report' || className === 'book');
+      const file = wordsFile(folder);
+      let text = readFileSync(join(folder, file), 'utf8');
+      const end = file === 'main.tex' ? bodyEnd(text, family) : text.length;
+      const words = 'Pictures zqx go here.';
+      text = `${text.slice(0, end)}${family === 'beamer' ? `\\begin{frame}{P}\n${words}\n\\end{frame}\n\n` : `${words}\n\n`}${text.slice(end)}`;
+      let at = text.indexOf('zqx');
+      for (const written of ['figures/field-site.png', 'figures/river.jpg', 'figures/plot.pdf']) {
+        const edit = insertFigure(text, at, at, written, pictureLabel(written, new Set()), family);
+        if ('declined' in edit) throw new Error(`${written} was declined (${edit.declined})`);
+        text = applied(text, edit.changes);
+        const floats = family !== 'letter' && family !== 'moderncv';
+        // After the block just put in: a figure's cursor is in its caption, a centred picture's after it.
+        at = floats ? text.indexOf('\\end{figure}', edit.anchor) : text.lastIndexOf('\\end{center}', edit.anchor);
+        at = text.indexOf('\n', at);
+      }
+      writeFileSync(join(folder, file), text);
+      const everything = [readFileSync(join(folder, 'main.tex'), 'utf8'), existsSync(join(folder, 'preamble.tex')) ? readFileSync(join(folder, 'preamble.tex'), 'utf8') : ''].join('\n');
+      if (!everything.includes('{graphicx}') && family !== 'beamer') {
+        writeFileSync(join(folder, 'main.tex'), readFileSync(join(folder, 'main.tex'), 'utf8').replace('\\begin{document}', '\\usepackage{graphicx}\n\\begin{document}'));
+      }
+      const made = build(folder);
+      expect(made.status, made.said).toBe(0);
+      expect(readFileSync(join(folder, 'out', 'main.log'), 'utf8')).not.toMatch(/Unable to load picture|File `[^']*' not found/);
+      // pdfLaTeX, for a template that it builds as it is.
+      if (pdfLatexBefore?.status === 0) {
+        const again = buildWithPdfLatex(folder)!;
+        expect(again.status, again.said).toBe(0);
+      }
+    } finally {
+      if (!process.env.KEEP_BUILDS) rmSync(folder, { recursive: true, force: true });
+    }
+  }, 1_200_000);
 });

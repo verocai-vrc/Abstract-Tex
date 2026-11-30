@@ -65,6 +65,23 @@ export const words = {
     made: (file: string) => `The first reference is in ${file}, a new file, and the list of references now ends the document.`,
     madeOnly: (file: string) => `The first reference is in ${file}, a new file. Name it in the document with \\bibliography{references}.`,
   },
+  /** Pictures coming into a document (S19.3). */
+  pictures: {
+    chooseTitle: 'Choose a picture',
+    pictures: 'Pictures',
+    everyFile: 'Every file',
+    added: (written: string) => `Added ${written}. Write its caption between the braces.`,
+    live: 'The other person will see it once they have the file.',
+    elsewhere: (written: string) => `${written} is in the document's folder. Put it in where you want it from Picture.`,
+    failed: {
+      kind: "Abstract can't use this kind of picture. Save it as PNG or PDF, then add it again.",
+      tooLarge: 'That picture is over 100 MB, too large to keep with a document. Make it smaller, then add it again.',
+      read: "That picture could not be read. Check that it is still where it was, then try again.",
+      write: "The picture could not be copied into the document's folder. Check that there is room on the disk.",
+      noDocument: 'Open a document first.',
+      other: 'The picture could not be added.',
+    },
+  },
   format: {
     toolbar: 'Formatting',
     more: 'More',
@@ -103,8 +120,10 @@ export const words = {
       comment: 'Comment',
       find: 'Find',
       page: 'Page',
+      'picture:file': 'Picture from a file…',
     } satisfies Record<NamedFormat, string> as Record<NamedFormat, string>,
     formula: 'Formula',
+    picture: 'Picture',
     citeWindow: {
       title: 'Cite',
       search: 'Find a reference, or type its DOI, arXiv number or ISBN',
@@ -224,6 +243,7 @@ export const words = {
       nothingToClear: 'There is no formatting here to take off.',
       noteInHeading: 'A heading cannot hold a footnote.',
       notHere: 'This cannot go inside a list, a table, a quotation or the like. Put the cursor outside it.',
+      inFloat: 'A picture or a table cannot go inside another. Put the cursor outside this one.',
       paragraph: 'Put the cursor in a paragraph, or on an empty line.',
       insideSlide: 'A heading goes between two slides. Put the cursor outside the slide.',
       noHeading: 'Put the cursor in a heading first.',

@@ -70,6 +70,8 @@ pub struct Settings {
     pub add_hyperref_at: Option<AddAt>,
     /// The main language, as `babel` or `polyglossia` call it.
     pub language: Option<String>,
+    /// The folders `\graphicspath` names, in order, as written (`images/`); where new pictures go (S19.3).
+    pub graphics_paths: Vec<String>,
 }
 
 /// Reads the settings of the document whose root file is `root_relative`.
@@ -292,6 +294,11 @@ impl Reading<'_> {
                 "setdefaultlanguage" | "setmainlanguage" => {
                     if let Some((language, _, _)) = call(&text, &command) {
                         self.settings.language = Some(language.trim().to_string());
+                    }
+                }
+                "graphicspath" if self.begun.is_none() => {
+                    if let Some((folders, _)) = braced(&text, command.to) {
+                        self.settings.graphics_paths = groups_in(folders);
                     }
                 }
                 "begin" if begins_document(&text, &command) => self.begun = Some(spot),
@@ -606,6 +613,17 @@ pub(crate) fn call<'a>(text: &'a str, command: &Command) -> Option<(&'a str, Vec
     Some((argument, given, end))
 }
 
+/// The `{…}` groups of `\graphicspath`'s argument, each one's text: `{a/}{b/}` gives `a/` and `b/`.
+fn groups_in(argument: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut at = 0;
+    while let Some((inside, after)) = braced(argument, at) {
+        found.push(inside.trim().to_string());
+        at = after;
+    }
+    found
+}
+
 /// `main=`, or else the last option that is a language.
 fn language_in(options: &[String]) -> Option<String> {
     let main = options.iter().find_map(|option| option.strip_prefix("main="));
@@ -831,6 +849,15 @@ mod tests {
 
     fn read_files(files: &[(&str, &str)]) -> Settings {
         read_settings(project(files).path(), Path::new("main.tex"))
+    }
+
+    #[test]
+    fn graphicspath_folders_are_read_in_order() {
+        let settings = read("\\documentclass{article}\n\\usepackage{graphicx}\n\\graphicspath{{images/}{./plots/}}\n\\begin{document}\n\\end{document}");
+        assert_eq!(settings.graphics_paths, ["images/", "./plots/"]);
+        let none =
+            read("\\documentclass{article}\n\\begin{document}\n\\graphicspath{{late/}}\n\\end{document}");
+        assert!(none.graphics_paths.is_empty(), "only the settings say it");
     }
 
     fn read(main: &str) -> Settings {
