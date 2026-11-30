@@ -374,6 +374,7 @@ pub struct PreferencesView {
     text_size: u16,
     colours: Colours,
     toolbar: bool,
+    pictures: bool,
     writing: Writing,
 }
 
@@ -386,6 +387,7 @@ pub struct PreferencesChange {
     text_size: Option<u16>,
     colours: Option<Colours>,
     toolbar: Option<bool>,
+    pictures: Option<bool>,
     writing: Option<Writing>,
 }
 
@@ -418,6 +420,9 @@ impl PreferencesChange {
                 }
                 if let Some(toolbar) = self.toolbar {
                     kept.toolbar = toolbar;
+                }
+                if let Some(pictures) = self.pictures {
+                    kept.pictures = pictures;
                 }
                 if let Some(writing) = self.writing {
                     kept.writing = writing;
@@ -461,6 +466,7 @@ fn view<R: Runtime>(app: &AppHandle<R>, preferences: Preferences) -> Preferences
         text_size: preferences.text_size,
         colours: preferences.colours,
         toolbar: preferences.toolbar,
+        pictures: preferences.pictures,
         writing: preferences.writing,
     }
 }
@@ -1041,6 +1047,9 @@ mod tests {
         assert!(!change(r#"{"toolbar": false}"#).unwrap().toolbar);
         let kept = change(r#"{"writing": "typewriter"}"#).unwrap();
         assert_eq!((kept.writing, kept.toolbar), (Writing::Typewriter, false));
+        let kept = change(r#"{"pictures": false}"#).unwrap();
+        assert_eq!((kept.pictures, kept.toolbar), (false, false));
+        assert!(change(r#"{"pictures": true}"#).unwrap().pictures);
     }
 
     #[test]

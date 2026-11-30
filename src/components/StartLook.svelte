@@ -1,6 +1,6 @@
 <script lang="ts">
   // Text and colours (S17.11): how the window looks on this computer. Every choice is made at once.
-  import { COLOURS, look, setColours, setTextSize, setToolbar, setWritingLetters, TEXT_SIZES, WRITINGS } from '../lib/look.svelte';
+  import { COLOURS, look, setColours, setTextSize, setPictures, setToolbar, setWritingLetters, TEXT_SIZES, WRITINGS } from '../lib/look.svelte';
   import { isTabStop, radioArrows } from '../lib/radios';
   import { words } from '../lib/words';
 </script>
@@ -47,6 +47,15 @@
     <label>
       <input type="checkbox" checked={look.toolbar} onchange={(event) => void setToolbar(event.currentTarget.checked)} />
       {words.toolbarShown}
+    </label>
+  </div>
+</section>
+<section>
+  <h2 id="start-look-pictures">{words.picturesTitle}</h2>
+  <div class="choices" role="group" aria-labelledby="start-look-pictures">
+    <label>
+      <input type="checkbox" checked={look.pictures} onchange={(event) => void setPictures(event.currentTarget.checked)} />
+      {words.picturesShown}
     </label>
   </div>
 </section>

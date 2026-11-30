@@ -1,5 +1,5 @@
 //! What the person chose for the app on this computer (S17.6): where new documents are kept, their
-//! name, how big the text is, which colours, whether the toolbar is shown, and the letters prose is written in.
+//! name, how big the text is, which colours, whether the toolbar and the small pictures are shown, and the letters prose is written in.
 //!
 //! Kept in the app's own config folder (`preferences.toml`), never in a document. It must never be a
 //! reason that the app does not start: a file that cannot be read is the defaults, and one value that
@@ -52,6 +52,8 @@ pub struct Preferences {
     pub text_size: u16,
     pub colours: Colours,
     pub toolbar: bool,
+    /// The small pictures under each `\includegraphics` line (S19.8).
+    pub pictures: bool,
     pub writing: Writing,
 }
 
@@ -63,6 +65,7 @@ impl Default for Preferences {
             text_size: TEXT_SIZES[0],
             colours: Colours::default(),
             toolbar: true,
+            pictures: true,
             writing: Writing::default(),
         }
     }
@@ -146,6 +149,10 @@ fn understood(table: toml::Table) -> Preferences {
             .get("toolbar")
             .and_then(|value| value.as_bool())
             .unwrap_or(true),
+        pictures: table
+            .get("pictures")
+            .and_then(|value| value.as_bool())
+            .unwrap_or(true),
         writing: table
             .get("writing")
             .and_then(|value| value.clone().try_into().ok())
@@ -188,6 +195,15 @@ mod tests {
         assert!(kept("author = \"Ana\"").toolbar);
         assert!(kept("toolbar = \"no\"").toolbar);
         assert!(!kept("toolbar = false").toolbar);
+    }
+
+    #[test]
+    fn pictures_in_the_text_are_shown_unless_turned_off() {
+        assert!(Preferences::default().pictures);
+        assert!(kept("author = \"Ana\"").pictures);
+        assert!(kept("pictures = 1").pictures);
+        let read = kept("pictures = false\ntoolbar = false");
+        assert_eq!((read.pictures, read.toolbar), (false, false));
     }
 
     #[test]

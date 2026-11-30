@@ -17,7 +17,7 @@ vi.mock('./ipc', () => ({
 
 const { app } = await import('./state.svelte');
 const { startScreen } = await import('./start.svelte');
-const { applyRememberedLook, look, resolveLook, setColours, setTextSize, setToolbar, setWritingLetters, zoomMissingFromPixelRatio } = await import('./look.svelte');
+const { applyRememberedLook, look, resolveLook, setColours, setPictures, setTextSize, setToolbar, setWritingLetters, zoomMissingFromPixelRatio } = await import('./look.svelte');
 const { allCommands } = await import('./commands');
 await import('./start-controller.svelte');
 
@@ -33,7 +33,7 @@ vi.stubGlobal('matchMedia', (query: string) => ({
   addEventListener: (_kind: string, listener: () => void) => listeners.push(listener),
 }));
 
-const kept: Preferences = { place: { path: '/d', parts: ['d'] }, author: '', textSize: 100, colours: 'match', toolbar: true, writing: 'reading' };
+const kept: Preferences = { place: { path: '/d', parts: ['d'] }, author: '', textSize: 100, colours: 'match', toolbar: true, pictures: true, writing: 'reading' };
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -45,6 +45,7 @@ beforeEach(() => {
   look.textSize = 100;
   look.colours = 'match';
   look.toolbar = true;
+  look.pictures = true;
   look.writing = 'reading';
   root.dataset = {};
   system.dark = system.moreContrast = false;
@@ -78,6 +79,21 @@ describe('the toolbar (S18.5)', () => {
     answers.preferences = () => ({ ...kept, toolbar: false });
     await applyRememberedLook();
     expect(look.toolbar).toBe(false);
+  });
+});
+
+describe('pictures in the text (S19.8)', () => {
+  it('are shown until someone turns them off, and that is remembered', async () => {
+    expect(look.pictures).toBe(true);
+    await setPictures(false);
+    expect(ipcCalls).toEqual([['setPreferences', { pictures: false }]]);
+    expect([look.pictures, startScreen.preferences?.pictures]).toEqual([false, false]);
+  });
+
+  it('are as they were left when the window opens', async () => {
+    answers.preferences = () => ({ ...kept, pictures: false });
+    await applyRememberedLook();
+    expect(look.pictures).toBe(false);
   });
 });
 

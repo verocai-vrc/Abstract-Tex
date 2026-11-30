@@ -1,5 +1,5 @@
 // How the window looks on this computer: the size of everything in it (S17.11), its colours (S17.12) and
-// whether the toolbar is shown (S18.5), and the letters prose is written in (S18.9). All are kept in the app's preferences. The size is applied by Rust, which zooms the window without the
+// whether the toolbar is shown (S18.5), whether the small pictures are (S19.8), and the letters prose is written in (S18.9). All are kept in the app's preferences. The size is applied by Rust, which zooms the window without the
 // page needing a permission for it; the colours by `data-look`, which picks a palette in `app.css`.
 
 import { tell } from './controller.svelte';
@@ -22,6 +22,8 @@ class Look {
   textSize = $state<TextSize>(100);
   colours = $state<Colours>('match');
   toolbar = $state(true);
+  /** The small pictures under each `\includegraphics` line (S19.8). */
+  pictures = $state(true);
   writing = $state<Writing>('reading');
 }
 
@@ -82,6 +84,13 @@ export function setToolbar(shown: boolean): Promise<void> {
   return changing;
 }
 
+/** Show the small pictures in the text from now on, or not, and remember that. */
+export function setPictures(shown: boolean): Promise<void> {
+  look.pictures = shown;
+  changing = changing.then(() => remember({ pictures: shown }));
+  return changing;
+}
+
 /** Write prose in these letters from now on, and remember them. */
 export function setWritingLetters(writing: Writing): Promise<void> {
   look.writing = writing;
@@ -119,6 +128,7 @@ export async function applyRememberedLook(limitMs = 1000): Promise<void> {
     startScreen.preferences = preferences;
     look.colours = preferences.colours;
     look.toolbar = preferences.toolbar;
+    look.pictures = preferences.pictures;
     look.writing = preferences.writing;
     paint();
     await apply(preferences.textSize);

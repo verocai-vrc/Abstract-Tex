@@ -3,7 +3,6 @@
 // URL, one per picture and generation of the text, and the old one is let go when a new one is made.
 
 import { ipc, type PictureFailure } from '../ipc';
-import { drawFirstPage } from '../pdf/first-page';
 
 /** How tall a small picture is drawn, at most. */
 export const THUMBNAIL_HEIGHT = 200;
@@ -33,7 +32,8 @@ async function make(written: string): Promise<Thumbnail> {
   try {
     const bytes =
       found.kind === 'pdf'
-        ? await drawFirstPage(new Uint8Array(await ipc.picturePdf(found.file)), THUMBNAIL_HEIGHT)
+        ? // pdf.js is loaded only when a PDF picture is drawn: the editor is made without it.
+          await (await import('../pdf/first-page')).drawFirstPage(new Uint8Array(await ipc.picturePdf(found.file)), THUMBNAIL_HEIGHT)
         : new Uint8Array(await ipc.pictureThumbnail(found.file));
     const size = pngSize(bytes);
     if (!size) return { kind: 'broken' };

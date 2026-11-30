@@ -40,7 +40,8 @@ import { lspHoverSource, type HoverRequester } from './hover';
 import { mathPreview } from './math-preview';
 import { selectionReporter } from './selection';
 import { picturePasteHandler, type PictureRequests } from './picture-paste';
-import { dropMarker, dropTheme } from './pictures';
+import { dropMarker, dropTheme, picturesExtension } from './pictures';
+import { thumbnailFor } from './thumbnails';
 import { placeholderMarks } from './placeholders';
 import { pasteCiteHandler, pasteTracking, type PasteCiteRequester } from './paste';
 import { forwardSearchKeymap, type ForwardSearchRequester } from './synctex';
@@ -56,6 +57,8 @@ import { words } from '../words';
 const focusModeCompartment = new Compartment();
 const typewriterModeCompartment = new Compartment();
 const writingCompartment = new Compartment();
+/** S19.8: the small pictures under each `\includegraphics` line, off until the window says. */
+const picturesCompartment = new Compartment();
 
 // Colours come from the CSS custom properties in app.css so light and dark both work.
 const latexHighlight = HighlightStyle.define([
@@ -312,6 +315,7 @@ export function createEditor(
       // `setFocusMode`/`setTypewriterMode` can flip them per keystroke of the command palette
       // rather than needing a fresh `createEditor` call.
       focusModeCompartment.of(focusModeExtension(focusModeEnabled)),
+      picturesCompartment.of([]),
       typewriterModeCompartment.of(typewriterModeExtension(typewriterModeEnabled)),
     ],
   });
@@ -321,6 +325,11 @@ export function createEditor(
 /** Turn focus mode on or off in a live view (S4.5). A no-op reconfigure (toggling to the state
  * it is already in) is harmless — CodeMirror simply redraws the same decoration set — so callers
  * need not check first. */
+/** Show the small pictures under each `\includegraphics` line, or not (S19.8). */
+export function setPicturesShown(view: EditorView, shown: boolean): void {
+  view.dispatch({ effects: picturesCompartment.reconfigure(picturesExtension(shown, thumbnailFor)) });
+}
+
 export function setFocusMode(view: EditorView, enabled: boolean): void {
   view.dispatch({ effects: focusModeCompartment.reconfigure(focusModeExtension(enabled)) });
 }

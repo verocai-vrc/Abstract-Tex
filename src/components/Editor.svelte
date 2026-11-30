@@ -21,8 +21,9 @@
   import { factsMayHaveChanged, setActiveView } from '../lib/editor/active-view.svelte';
   import { dropPictures, format, pastePicture, pictureFromClipboard } from '../lib/format-controller.svelte';
   import { ipc } from '../lib/ipc';
-  import { dropPlace, showDropAt } from '../lib/editor/pictures';
-  import { createEditor, goToLine, setFocusMode, setTypewriterMode, setWriting } from '../lib/editor/setup';
+  import { dropPlace, picturesChanged, showDropAt } from '../lib/editor/pictures';
+  import { picturesAmong } from '../lib/editor/picture-paste';
+  import { createEditor, goToLine, setFocusMode, setPicturesShown, setTypewriterMode, setWriting } from '../lib/editor/setup';
   import { applyDiagnostics, applyLspDiagnostics } from '../lib/editor/diagnostics';
   import { diagnosticsForFile } from '../lib/drawer';
   import { isCitingSource } from '../lib/paths';
@@ -157,6 +158,20 @@
   });
   $effect(() => {
     if (view) setTypewriterMode(view, app.typewriterModeEnabled);
+  });
+  // S19.8: a small picture under each `\includegraphics` line of a `.tex` file, unless turned off; drawn
+  // again when a picture file changes on the disk.
+  $effect(() => {
+    const path = app.activePath;
+    if (view && path) setPicturesShown(view, path.toLowerCase().endsWith('.tex') && look.pictures);
+  });
+  $effect(() => {
+    const current = view;
+    if (!current) return;
+    const unlisten = ipc.onFsChanged((event) => {
+      if (picturesAmong([event.path]).pictures.length > 0) current.dispatch({ effects: picturesChanged.of(null) });
+    });
+    return () => void unlisten.then((stop) => stop());
   });
   $effect(() => {
     const path = app.activePath;

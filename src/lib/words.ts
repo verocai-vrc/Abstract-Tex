@@ -74,6 +74,10 @@ export const words = {
     live: 'The other person will see it once they have the file.',
     oneAtATime: 'Pictures are pasted one at a time: this was the first.',
     onlyPictures: 'Only pictures can be dropped into the text.',
+    /** Under an `\\includegraphics` line (S19.8). */
+    named: (written: string) => `Picture: ${written}`,
+    notThere: (written: string) => `${written} is not in the document's folder.`,
+    cannotShow: (written: string) => `${written} can't be shown here.`,
     elsewhere: (written: string) => `${written} is in the document's folder. Put it in where you want it from Picture.`,
     failed: {
       kind: "Abstract can't use this kind of picture. Save it as PNG or PDF, then add it again.",
@@ -486,6 +490,8 @@ export const words = {
 
   toolbarTitle: 'Toolbar',
   toolbarShown: 'Show the toolbar above the text',
+  picturesTitle: 'Pictures in the text',
+  picturesShown: 'Show a small picture under each line that puts one in',
   lookTitle: 'Text and colours',
   textSize: 'Text size',
   textSizeHint: 'Everything in the window gets larger. The PDF you save stays as it is.',

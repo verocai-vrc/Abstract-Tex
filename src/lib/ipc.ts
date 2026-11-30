@@ -649,6 +649,8 @@ export interface Preferences {
   textSize: TextSize;
   colours: Colours;
   toolbar: boolean;
+  /** The small pictures under each `\includegraphics` line (S19.8). */
+  pictures: boolean;
   writing: Writing;
 }
 
