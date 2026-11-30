@@ -19,7 +19,7 @@
   import { look } from '../lib/look.svelte';
   import { startScreen } from '../lib/start.svelte';
   import { factsMayHaveChanged, setActiveView } from '../lib/editor/active-view.svelte';
-  import { format } from '../lib/format-controller.svelte';
+  import { format, pastePicture, pictureFromClipboard } from '../lib/format-controller.svelte';
   import { createEditor, goToLine, setFocusMode, setTypewriterMode, setWriting } from '../lib/editor/setup';
   import { applyDiagnostics, applyLspDiagnostics } from '../lib/editor/diagnostics';
   import { diagnosticsForFile } from '../lib/drawer';
@@ -97,6 +97,7 @@
       { press: format, moved: factsMayHaveChanged },
       isCitingSource(path),
       isCitingSource(path) ? untrack(() => look.writing) : 'typewriter',
+      isCitingSource(path) ? { paste: pastePicture, fromClipboard: pictureFromClipboard } : undefined,
     );
     view = created;
     setActiveView(created, path);

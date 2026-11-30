@@ -295,6 +295,15 @@ fn already_inside(document_dir: &Path, path: &Path, kind: Kind) -> Option<Placed
     })
 }
 
+/// A picture held on the clipboard as raw pixels (red, green, blue, alpha; rows from the top), as a PNG.
+/// `None` when the bytes are not `width × height × 4`.
+pub fn png_from_rgba(width: u32, height: u32, rgba: Vec<u8>) -> Option<Vec<u8>> {
+    let picture = image::RgbaImage::from_raw(width, height, rgba)?;
+    let mut out = io::Cursor::new(Vec::new());
+    picture.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(out.into_inner())
+}
+
 /// The first frame of a picture, as a PNG; `None` if it cannot be decoded.
 fn as_png(bytes: &[u8]) -> Option<Vec<u8>> {
     let picture = image::load_from_memory(bytes).ok()?;
@@ -346,6 +355,19 @@ mod tests {
 
     fn place(document: &Path, path: &Path) -> Result<Placed, PictureError> {
         place_picture(document, "figures", "figures/", Source::File(path))
+    }
+
+    #[test]
+    fn rgba_from_a_clipboard_becomes_a_png() {
+        let png = png_from_rgba(2, 1, vec![255, 0, 0, 255, 0, 0, 255, 255]).unwrap();
+        assert_eq!(kind_of(&png), Some(Kind::Png));
+        let back = image::load_from_memory(&png).unwrap().to_rgba8();
+        assert_eq!(back.get_pixel(1, 0).0, [0, 0, 255, 255]);
+        assert_eq!(
+            png_from_rgba(2, 2, vec![0; 4]),
+            None,
+            "too few bytes for its size"
+        );
     }
 
     #[test]

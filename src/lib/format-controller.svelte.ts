@@ -3,6 +3,7 @@
 // The edits themselves are pure functions in `editor/format/`; this is where they meet the live view,
 // the undo history and the notice. It imports `controller`, never the reverse.
 
+import type { EditorView } from '@codemirror/view';
 import { registerCommand } from './commands';
 import { jumpToLine, openBehind, openDocument, openFile, saveOpenFiles, showPane, startComment, tell } from './controller.svelte';
 import type { LineEdit, OpenDocument } from './document';
@@ -638,23 +639,25 @@ async function pictureFromFile(): Promise<void> {
  * Waits for Rust to place a picture, then puts its figure where the cursor is at that moment, in the tab that
  * asked. With another tab or document in front by then, nothing is written: the file is in the folder, and
  * the notice says so. Where the figure ends, or `null` when none went in. `after`: put it there instead,
- * as a picture after another.
+ * as a picture after another, or where a paste is followed to.
  */
-export async function placeAndInsert(place: () => Promise<PlacedPicture>, after?: number): Promise<number | null> {
+export async function placeAndInsert(place: () => Promise<PlacedPicture | null>, after?: number | (() => number)): Promise<number | null> {
   const view = activeEditor.view;
   const path = app.activePath;
-  let placed: PlacedPicture;
+  let placed: PlacedPicture | null;
   try {
     placed = await place();
   } catch (failure) {
     tell(pictureFailure(failure));
     return null;
   }
+  if (placed === null) return null; // there was no picture, and nothing to say
   if (!view || activeEditor.view !== view || app.activePath !== path) {
     tell(words.pictures.elsewhere(placed.written));
     return null;
   }
-  if (after !== undefined && after <= view.state.doc.length) view.dispatch({ selection: { anchor: after } });
+  const at = typeof after === 'function' ? after() : after;
+  if (at !== undefined && at <= view.state.doc.length) view.dispatch({ selection: { anchor: at } });
   const label = pictureLabel(placed.written, labelsIn(view.state.doc.toString()));
   const before = app.notice;
   const reason = pressNeeding([GRAPHICX], (text, from, to) => insertFigure(text, from, to, placed.written, label, family()));
@@ -668,6 +671,28 @@ export async function placeAndInsert(place: () => Promise<PlacedPicture>, after?
   const caret = view.state.selection.main.head;
   const closes = text.slice(caret).match(/\\end\{(?:figure|center)\}/);
   return closes ? caret + closes.index! + closes[0].length : caret;
+}
+
+/**
+ * A pasted picture (S19.4): its bytes are read and placed, and its figure goes after the paragraph the paste
+ * was in, followed while they travel. `others`: more pictures the clipboard held, which are not taken.
+ */
+export function pastePicture(file: Blob, name: string | null, view: EditorView, others: number): void {
+  const { from, to } = view.state.selection.main;
+  const place = trackPaste(view, from, to);
+  const bytes = async (): Promise<PlacedPicture> => ipc.placePictureBytes(new Uint8Array(await file.arrayBuffer()), name);
+  void placeAndInsert(bytes, () => place.range().to)
+    .then((end) => {
+      if (end !== null && others > 0) app.notice = [app.notice, words.pictures.oneAtATime].filter(Boolean).join(' ');
+    })
+    .finally(() => place.release());
+}
+
+/** A paste that reached the window empty: the picture, if the clipboard holds one, is read by Rust. */
+export function pictureFromClipboard(view: EditorView): void {
+  const { from, to } = view.state.selection.main;
+  const place = trackPaste(view, from, to);
+  void placeAndInsert(() => ipc.placeClipboardPicture(), () => place.range().to).finally(() => place.release());
 }
 
 function pictureFailure(failure: unknown): string {

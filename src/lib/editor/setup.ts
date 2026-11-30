@@ -39,6 +39,7 @@ import type { Writing } from '../ipc';
 import { lspHoverSource, type HoverRequester } from './hover';
 import { mathPreview } from './math-preview';
 import { selectionReporter } from './selection';
+import { picturePasteHandler, type PictureRequests } from './picture-paste';
 import { placeholderMarks } from './placeholders';
 import { pasteCiteHandler, pasteTracking, type PasteCiteRequester } from './paste';
 import { forwardSearchKeymap, type ForwardSearchRequester } from './synctex';
@@ -232,6 +233,8 @@ export function createEditor(
   // S18.8: bold drawn bold, where prose is written.
   styledSource = false,
   writing: Writing = 'typewriter',
+  // S19.4: a pasted picture becomes a file and a figure, where prose is written.
+  pictures?: PictureRequests,
 ): EditorView {
   const state = EditorState.create({
     // y-codemirror requires the initial CodeMirror document to equal the Y.Text content.
@@ -291,6 +294,8 @@ export function createEditor(
       ...(definitionRequest
         ? [EditorView.domEventHandlers({ mousedown: definitionClickHandler(definitionRequest) })]
         : []),
+      // Before the two below: a screenshot is no DOI, and has no text for Word's handler.
+      ...(pictures ? [pasteTracking, EditorView.domEventHandlers({ paste: picturePasteHandler(pictures) })] : []),
       ...(pasteCiteRequest ? [pasteTracking, EditorView.domEventHandlers({ paste: pasteCiteHandler(pasteCiteRequest) })] : []),
       // After the one above: a DOI copied from Word is still a DOI.
       ...(onWordPaste

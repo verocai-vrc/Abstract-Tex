@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use abstract_tex_import::picture::{place_picture, PictureError, Placed, Source};
+use abstract_tex_import::picture::{place_picture, png_from_rgba, PictureError, Placed, Source};
 use serde::Serialize;
 use tauri::State;
 
@@ -142,6 +142,51 @@ pub async fn place_picture_bytes(
     .map_err(|error| PictureFailure::Other {
         message: to_message(error),
     })?
+}
+
+/// A paste that reached the window with nothing in it: WebKitGTK passes the page text, but never a
+/// picture. The picture is read from the clipboard here. `None` when the clipboard holds text (the editor
+/// has pasted it already) or no picture.
+#[tauri::command]
+pub async fn place_clipboard_picture(
+    state: State<'_, AppState>,
+) -> Result<Option<PlacedPicture>, PictureFailure> {
+    let (root_dir, root_file) = open_document(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(png) = clipboard_picture() else {
+            return Ok(None);
+        };
+        let (folder, prefix) = destination(&root_dir, &root_file);
+        place_picture(
+            &root_dir,
+            &folder,
+            &prefix,
+            Source::Bytes {
+                bytes: &png,
+                name: None,
+            },
+        )
+        .map(|placed| Some(placed.into()))
+        .map_err(PictureFailure::from)
+    })
+    .await
+    .map_err(|error| PictureFailure::Other {
+        message: to_message(error),
+    })?
+}
+
+/// The clipboard's picture as a PNG, when it holds one and no text.
+fn clipboard_picture() -> Option<Vec<u8>> {
+    let mut clipboard = arboard::Clipboard::new().ok()?;
+    if clipboard.get_text().is_ok_and(|text| !text.trim().is_empty()) {
+        return None;
+    }
+    let picture = clipboard.get_image().ok()?;
+    png_from_rgba(
+        u32::try_from(picture.width).ok()?,
+        u32::try_from(picture.height).ok()?,
+        picture.bytes.into_owned(),
+    )
 }
 
 /// A header holds ASCII only, so the window sends the name as `encodeURIComponent` writes it. `None` when it

@@ -5,6 +5,7 @@ import type { EditorView } from '@codemirror/view';
 import type * as Y from 'yjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OpenDocument, ORIGIN_EXTERNAL } from './document';
+import { pasteTracking } from './editor/paste';
 import type { AddAt, ProjectInfo, Settings } from './ipc';
 
 const panes: string[] = [];
@@ -62,6 +63,9 @@ vi.mock('./ipc', () => ({
     pickPictures: async () => picked.paths,
     placePictureFile: (path: string) =>
       new Promise((resolve, reject) => void placing.push({ path, resolve, reject })),
+    placeClipboardPicture: () => new Promise((resolve, reject) => void placing.push({ path: 'the clipboard', resolve, reject })),
+    placePictureBytes: (bytes: Uint8Array, name: string | null) =>
+      new Promise((resolve, reject) => void placing.push({ path: `${name ?? '(no name)'} ${bytes.length}`, resolve, reject })),
     readFile: async (path: string) => {
       if (!disk.has(path)) throw new Error(`no ${path}`);
       return disk.get(path)!;
@@ -81,6 +85,7 @@ const { citeAsk, citeKey, citeTyped } = await import('./format-controller.svelte
 const { bibliography } = await import('./bibliography.svelte');
 const { referenceAsk, referTo, closeReference } = await import('./format-controller.svelte');
 const { pageAsk, closePage, usePage } = await import('./format-controller.svelte');
+const { pastePicture, pictureFromClipboard, placeAndInsert } = await import('./format-controller.svelte');
 const { live } = await import('./live.svelte');
 /** What Rust plans for the Page window's change, and the change it was asked for. */
 const planned: { change: unknown; answer: unknown } = { change: null, answer: null };
@@ -188,7 +193,7 @@ function inFront(path: string, text: string, word: string) {
   const at = doc.text().indexOf(word) + 1;
   let isOwn = false;
   const view = {
-    state: EditorState.create({ doc: doc.text(), selection: { anchor: at } }),
+    state: EditorState.create({ doc: doc.text(), selection: { anchor: at }, extensions: pasteTracking }),
     dispatch(spec: TransactionSpec) {
       const transaction = view.state.update(spec);
       view.state = transaction.state;
@@ -1054,5 +1059,69 @@ describe('Picture ▸ From a file…', () => {
     await settle();
     expect(placing).toEqual([]);
     expect(doc.text()).toBe(BODY);
+  });
+
+  describe('pasted', () => {
+    const png = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' });
+
+    it('its bytes are placed, and the figure goes after the paragraph of the paste', async () => {
+      const { doc, view } = inFront('main.tex', BODY, 'words');
+      await known(said({ loaded: ['graphicx'] }));
+      pastePicture(png, null, view as unknown as EditorView, 0);
+      await settle();
+      expect(placing.map((p) => p.path)).toEqual(['(no name) 3']);
+      placing.shift()!.resolve(placed('figures/picture-1.png'));
+      await settle();
+      expect(doc.text()).toBe(BODY.replace('some words\n', `some words\n\n${FIGURE('figures/picture-1.png', 'fig:picture-1')}\n`));
+      expect(app.notice).toBe(words.pictures.added('figures/picture-1.png'));
+    });
+
+    it('where the paste was is followed while the bytes travel', async () => {
+      const { doc, view } = inFront('main.tex', BODY, 'words');
+      await known(said({ loaded: ['graphicx'] }));
+      pastePicture(png, 'Field Site.png', view as unknown as EditorView, 0);
+      await settle();
+      // Text typed above meanwhile, and the cursor gone elsewhere.
+      view.dispatch({ changes: { from: BODY.indexOf('some'), insert: 'Typed.\n\n' }, selection: { anchor: 0 } });
+      placing.shift()!.resolve(placed('figures/field-site.png'));
+      await settle();
+      const text = doc.text();
+      expect(text.indexOf('\\begin{figure}')).toBeGreaterThan(text.indexOf('some words'));
+      expect(text.indexOf('\\begin{figure}')).toBeLessThan(text.indexOf('more'));
+    });
+
+    it('of two pictures the first is taken, and the notice says one at a time', async () => {
+      const { view } = inFront('main.tex', BODY, 'words');
+      await known(said({ loaded: ['graphicx'] }));
+      pastePicture(png, null, view as unknown as EditorView, 1);
+      await settle();
+      placing.shift()!.resolve(placed('figures/picture-1.png'));
+      await settle();
+      expect(app.notice).toBe(`${words.pictures.added('figures/picture-1.png')} ${words.pictures.oneAtATime}`);
+    });
+
+    it('read from the clipboard by Rust, it goes in the same way', async () => {
+      const { doc, view } = inFront('main.tex', BODY, 'words');
+      await known(said({ loaded: ['graphicx'] }));
+      pictureFromClipboard(view as unknown as EditorView);
+      await settle();
+      expect(placing.map((p) => p.path)).toEqual(['the clipboard']);
+      placing.shift()!.resolve(placed('figures/picture-1.png'));
+      await settle();
+      expect(doc.text()).toContain(FIGURE('figures/picture-1.png', 'fig:picture-1'));
+    });
+
+    it('with no picture on the clipboard, nothing is written or said', async () => {
+      const { doc, view } = inFront('main.tex', BODY, 'words');
+      await known(said({ loaded: ['graphicx'] }));
+      app.notice = null;
+      pictureFromClipboard(view as unknown as EditorView);
+      await settle();
+      placing.shift()!.resolve(null);
+      await settle();
+      expect(doc.text()).toBe(BODY);
+      expect(app.notice).toBeNull();
+      await expect(placeAndInsert(async () => null)).resolves.toBeNull();
+    });
   });
 });

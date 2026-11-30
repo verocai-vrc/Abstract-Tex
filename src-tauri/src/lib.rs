@@ -206,6 +206,7 @@ pub fn run() {
             document_settings::page_plan,
             figures::place_picture_file,
             figures::place_picture_bytes,
+            figures::place_clipboard_picture,
             commands::bibliography_index,
             commands::bibliography_health,
             commands::identify_paste,

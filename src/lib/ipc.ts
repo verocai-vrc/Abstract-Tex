@@ -794,6 +794,10 @@ export const ipc = {
   placePictureBytes: (bytes: Uint8Array, name: string | null) =>
     invoke<PlacedPicture>('place_picture_bytes', bytes, { headers: { 'x-picture-name': name ? encodeURIComponent(name) : '' } }),
 
+  /** S19.4: the clipboard's picture, read by Rust (WebKitGTK gives the page none); `null` when the clipboard
+   * holds text or no picture. */
+  placeClipboardPicture: () => invoke<PlacedPicture | null>('place_clipboard_picture'),
+
   /** As they are on disk; `null` with no main file. */
   documentSettings: () => invoke<Settings | null>('document_settings'),
   /** The page the settings on disk say (S18.17), or `null` when the folder has no main file. */

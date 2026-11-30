@@ -45,6 +45,8 @@ tauri-plugin-dialog = "2"
 # S10.4b: the one thing the webview cannot do for itself — open the person's own browser at
 # github.com/login/device. A link with target="_blank" in a Tauri window goes nowhere.
 tauri-plugin-opener = "2"
+# S19.4: a pasted picture. WebKitGTK gives the page no picture in a paste event, so it is read here.
+arboard = { version = "3.7", default-features = false, features = ["image-data"] }
 
 abstract-tex-assistant = { path = "../crates/abstract-tex-assistant" }
 abstract-tex-engine = { path = "../crates/abstract-tex-engine" }
