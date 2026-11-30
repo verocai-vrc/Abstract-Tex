@@ -7,6 +7,7 @@ import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import type { LineEdit } from './document';
 import type { PageChange } from './page';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ask, open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
@@ -248,6 +249,12 @@ export interface Place {
 /** What the part before `\begin{document}` says. `files` are those read there, the root first. */
 /** A picture in the document (S19.2): what goes in `\includegraphics{…}`, whether it became a PNG, and
  * whether a file was written (`false` when one already there was used). */
+/** Files over the window (S19.5): `over` while they are dragged, `drop` when let go, `leave` when taken away. */
+export type FileDrop =
+  | { type: 'over'; x: number; y: number }
+  | { type: 'drop'; paths: string[]; x: number; y: number }
+  | { type: 'leave' };
+
 export interface PlacedPicture {
   written: string;
   converted: boolean;
@@ -1089,6 +1096,15 @@ export const ipc = {
   /** A URL the webview may fetch for a file inside the allowed scope: the project's
    * `.abstract-tex/` folder, where the live build, S9.9's draft and S11.4c's comparison all are. */
   assetUrl: (absolutePath: string) => convertFileSrc(absolutePath),
+
+  /** S19.5: files dragged over the window, dropped on it, or taken away; where, in the page's own pixels. */
+  onFileDrop: (handler: (event: FileDrop) => void): Promise<UnlistenFn> =>
+    getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (payload.type === 'leave') return handler({ type: 'leave' });
+      const ratio = window.devicePixelRatio || 1;
+      const [x, y] = [payload.position.x / ratio, payload.position.y / ratio];
+      handler(payload.type === 'drop' ? { type: 'drop', paths: payload.paths, x, y } : { type: 'over', x, y });
+    }),
 
   onCompile: (handler: (event: CompileEvent) => void): Promise<UnlistenFn> =>
     listen<CompileEvent>('compile', (e) => handler(e.payload)),

@@ -19,7 +19,9 @@
   import { look } from '../lib/look.svelte';
   import { startScreen } from '../lib/start.svelte';
   import { factsMayHaveChanged, setActiveView } from '../lib/editor/active-view.svelte';
-  import { format, pastePicture, pictureFromClipboard } from '../lib/format-controller.svelte';
+  import { dropPictures, format, pastePicture, pictureFromClipboard } from '../lib/format-controller.svelte';
+  import { ipc } from '../lib/ipc';
+  import { dropPlace, showDropAt } from '../lib/editor/pictures';
   import { createEditor, goToLine, setFocusMode, setTypewriterMode, setWriting } from '../lib/editor/setup';
   import { applyDiagnostics, applyLspDiagnostics } from '../lib/editor/diagnostics';
   import { diagnosticsForFile } from '../lib/drawer';
@@ -134,6 +136,24 @@
   // values already passed into `createEditor`.
   $effect(() => {
     if (view) setFocusMode(view, app.focusModeEnabled);
+  });
+  // S19.5: files dropped on the text, where prose is written. While they are dragged a line shows the end
+  // of the paragraph under the pointer, where they will go. Outside the text, nothing.
+  $effect(() => {
+    const current = view;
+    const path = app.activePath;
+    if (!current || !path || !isCitingSource(path)) return;
+    let shown: number | null = null;
+    const show = (at: number | null): void => {
+      if (at !== shown) current.dispatch({ effects: showDropAt.of(at) });
+      shown = at;
+    };
+    const unlisten = ipc.onFileDrop((drop) => {
+      const at = drop.type === 'leave' ? null : dropPlace(current, drop.x, drop.y);
+      show(drop.type === 'over' ? at : null);
+      if (drop.type === 'drop' && at !== null) dropPictures(drop.paths, at, current);
+    });
+    return () => void unlisten.then((stop) => stop());
   });
   $effect(() => {
     if (view) setTypewriterMode(view, app.typewriterModeEnabled);

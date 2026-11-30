@@ -16,6 +16,7 @@ import { insertContents, insertFootnote, insertFormula, insertLink, insertPageBr
 import { insertSign, type Sign } from './editor/format/signs';
 import { bibliographyRefusal, insertCite, whereTheyGo } from './editor/format/cite-insert';
 import { insertReference, labelFor, labelled, labelsIn, referenceTo, scanTargets, type Target } from './editor/format/targets';
+import { picturesAmong } from './editor/picture-paste';
 import { insertFigure, pictureLabel } from './editor/format/picture';
 import { live } from './live.svelte';
 import { bibliography } from './bibliography.svelte';
@@ -693,6 +694,29 @@ export function pictureFromClipboard(view: EditorView): void {
   const { from, to } = view.state.selection.main;
   const place = trackPaste(view, from, to);
   void placeAndInsert(() => ipc.placeClipboardPicture(), () => place.range().to).finally(() => place.release());
+}
+
+/**
+ * Files dropped on the text (S19.5): the pictures among them go in, in order, the first after the paragraph
+ * they were dropped on and each after the one before. What were not pictures is said.
+ */
+export function dropPictures(paths: string[], at: number, view: EditorView): void {
+  const { pictures, others } = picturesAmong(paths);
+  const refused = others.length === 0 ? null : others.every((path) => /\.heic$/i.test(path)) ? words.pictures.failed.kind : words.pictures.onlyPictures;
+  if (pictures.length === 0) {
+    if (refused) tell(refused);
+    return;
+  }
+  const place = trackPaste(view, at, at);
+  void (async () => {
+    let after: number | (() => number) = () => place.range().to;
+    for (const path of pictures) {
+      const end = await placeAndInsert(() => ipc.placePictureFile(path), after);
+      if (end === null) return;
+      after = end;
+    }
+    if (refused) app.notice = [app.notice, refused].filter(Boolean).join(' ');
+  })().finally(() => place.release());
 }
 
 function pictureFailure(failure: unknown): string {

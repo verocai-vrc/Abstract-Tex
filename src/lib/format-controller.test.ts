@@ -85,7 +85,7 @@ const { citeAsk, citeKey, citeTyped } = await import('./format-controller.svelte
 const { bibliography } = await import('./bibliography.svelte');
 const { referenceAsk, referTo, closeReference } = await import('./format-controller.svelte');
 const { pageAsk, closePage, usePage } = await import('./format-controller.svelte');
-const { pastePicture, pictureFromClipboard, placeAndInsert } = await import('./format-controller.svelte');
+const { pastePicture, pictureFromClipboard, placeAndInsert, dropPictures } = await import('./format-controller.svelte');
 const { live } = await import('./live.svelte');
 /** What Rust plans for the Page window's change, and the change it was asked for. */
 const planned: { change: unknown; answer: unknown } = { change: null, answer: null };
@@ -1122,6 +1122,73 @@ describe('Picture ▸ From a file…', () => {
       expect(doc.text()).toBe(BODY);
       expect(app.notice).toBeNull();
       await expect(placeAndInsert(async () => null)).resolves.toBeNull();
+    });
+  });
+
+  describe('dropped', () => {
+    it('three pictures make three figures in order, each after the one before, from where they were dropped', async () => {
+      const { doc, view } = inFront('main.tex', BODY, 'more');
+      await known(said({ loaded: ['graphicx'] }));
+      dropPictures(['/x/a.png', '/x/b.jpg', '/x/c.pdf'], BODY.indexOf('some words') + 'some words'.length, view as unknown as EditorView);
+      for (const written of ['figures/a.png', 'figures/b.jpg', 'figures/c.pdf']) {
+        await settle();
+        placing.shift()!.resolve(placed(written));
+      }
+      await settle();
+      const text = doc.text();
+      const [a, b, c] = ['figures/a.png', 'figures/b.jpg', 'figures/c.pdf'].map((w) => text.indexOf(w));
+      expect(text.indexOf('some words')).toBeLessThan(a!);
+      expect(a).toBeLessThan(b!);
+      expect(b).toBeLessThan(c!);
+      expect(c).toBeLessThan(text.indexOf('more'));
+    });
+
+    it('files that are not pictures are said, and the pictures among them still go in', async () => {
+      const { doc, view } = inFront('main.tex', BODY, 'words');
+      await known(said({ loaded: ['graphicx'] }));
+      dropPictures(['/x/notes.tex', '/x/a.png'], BODY.length - 1, view as unknown as EditorView);
+      await settle();
+      expect(placing.map((p) => p.path)).toEqual(['/x/a.png']);
+      placing.shift()!.resolve(placed('figures/a.png'));
+      await settle();
+      expect(doc.text()).toContain('figures/a.png');
+      expect(app.notice).toBe(`${words.pictures.added('figures/a.png')} ${words.pictures.onlyPictures}`);
+    });
+
+    it('a HEIC alone gets the kind sentence; any other file, that only pictures can be dropped', async () => {
+      const { doc, view } = inFront('main.tex', BODY, 'words');
+      dropPictures(['/x/IMG_1.HEIC'], 0, view as unknown as EditorView);
+      expect(app.notice).toBe(words.pictures.failed.kind);
+      dropPictures(['/x/notes.docx'], 0, view as unknown as EditorView);
+      expect(app.notice).toBe(words.pictures.onlyPictures);
+      await settle();
+      expect(placing).toEqual([]);
+      expect(doc.text()).toBe(BODY);
+    });
+
+    it('a picture that fails stops the ones after it', async () => {
+      const { doc, view } = inFront('main.tex', BODY, 'words');
+      await known(said({ loaded: ['graphicx'] }));
+      dropPictures(['/x/a.png', '/x/b.png'], BODY.length - 1, view as unknown as EditorView);
+      await settle();
+      placing.shift()!.reject({ kind: 'read' });
+      await settle();
+      expect(placing).toEqual([]);
+      expect(doc.text()).toBe(BODY);
+      expect(app.notice).toBe(words.pictures.failed.read);
+    });
+
+    it('where they were dropped is followed while the file is copied', async () => {
+      const { doc, view } = inFront('main.tex', BODY, 'words');
+      await known(said({ loaded: ['graphicx'] }));
+      dropPictures(['/x/a.png'], BODY.indexOf('some words') + 'some words'.length, view as unknown as EditorView);
+      await settle();
+      view.dispatch({ changes: { from: BODY.indexOf('some'), insert: 'Typed first.\n\n' } });
+      placing.shift()!.resolve(placed('figures/a.png'));
+      await settle();
+      const text = doc.text();
+      expect(text.indexOf('figures/a.png')).toBeGreaterThan(text.indexOf('some words'));
+      expect(text.indexOf('figures/a.png')).toBeLessThan(text.indexOf('more'));
     });
   });
 });

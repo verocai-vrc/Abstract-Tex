@@ -49,3 +49,14 @@ export function picturePasteHandler(requests: PictureRequests): (event: Clipboar
     return true;
   };
 }
+
+/** The endings of the seven kinds a picture can come in (S19.2). */
+const PICTURE = /\.(?:png|jpe?g|pdf|gif|webp|bmp|tiff?)$/i;
+
+/** Dropped files (S19.5): the pictures among them, by their endings, and the rest. */
+export function picturesAmong(paths: readonly string[]): { pictures: string[]; others: string[] } {
+  const pictures: string[] = [];
+  const others: string[] = [];
+  for (const path of paths) (PICTURE.test(path) ? pictures : others).push(path);
+  return { pictures, others };
+}

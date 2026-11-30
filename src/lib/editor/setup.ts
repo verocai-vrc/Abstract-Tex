@@ -40,6 +40,7 @@ import { lspHoverSource, type HoverRequester } from './hover';
 import { mathPreview } from './math-preview';
 import { selectionReporter } from './selection';
 import { picturePasteHandler, type PictureRequests } from './picture-paste';
+import { dropMarker, dropTheme } from './pictures';
 import { placeholderMarks } from './placeholders';
 import { pasteCiteHandler, pasteTracking, type PasteCiteRequester } from './paste';
 import { forwardSearchKeymap, type ForwardSearchRequester } from './synctex';
@@ -295,7 +296,7 @@ export function createEditor(
         ? [EditorView.domEventHandlers({ mousedown: definitionClickHandler(definitionRequest) })]
         : []),
       // Before the two below: a screenshot is no DOI, and has no text for Word's handler.
-      ...(pictures ? [pasteTracking, EditorView.domEventHandlers({ paste: picturePasteHandler(pictures) })] : []),
+      ...(pictures ? [pasteTracking, dropMarker, dropTheme, EditorView.domEventHandlers({ paste: picturePasteHandler(pictures) })] : []),
       ...(pasteCiteRequest ? [pasteTracking, EditorView.domEventHandlers({ paste: pasteCiteHandler(pasteCiteRequest) })] : []),
       // After the one above: a DOI copied from Word is still a DOI.
       ...(onWordPaste

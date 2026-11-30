@@ -73,6 +73,7 @@ export const words = {
     added: (written: string) => `Added ${written}. Write its caption between the braces.`,
     live: 'The other person will see it once they have the file.',
     oneAtATime: 'Pictures are pasted one at a time: this was the first.',
+    onlyPictures: 'Only pictures can be dropped into the text.',
     elsewhere: (written: string) => `${written} is in the document's folder. Put it in where you want it from Picture.`,
     failed: {
       kind: "Abstract can't use this kind of picture. Save it as PNG or PDF, then add it again.",

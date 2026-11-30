@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pastedPicture, picturePasteHandler, type PictureRequests } from './picture-paste';
+import { pastedPicture, picturePasteHandler, picturesAmong, type PictureRequests } from './picture-paste';
 
 interface Clip {
   files?: File[];
@@ -94,5 +94,13 @@ describe('the paste handler', () => {
     expect(picturePasteHandler(requests)(e, {} as never)).toBe(false);
     expect(prevented()).toBe(false);
     expect(asked).toBe(1);
+  });
+});
+
+describe('dropped files', () => {
+  it('pictures are known by their ending, in any case', () => {
+    expect(picturesAmong(['/a/B.PNG', '/a/c.tex', '/a/d.heic'])).toEqual({ pictures: ['/a/B.PNG'], others: ['/a/c.tex', '/a/d.heic'] });
+    expect(picturesAmong(['x.jpeg', 'x.JPG', 'x.pdf', 'x.gif', 'x.webp', 'x.bmp', 'x.tif', 'x.TIFF']).others).toEqual([]);
+    expect(picturesAmong(['png', '/a.b/c', '/a/b.png.tex']).pictures).toEqual([]);
   });
 });
