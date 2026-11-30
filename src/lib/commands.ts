@@ -23,6 +23,8 @@ export interface Command {
   shortcut?: string;
   /** Set on the few that do something with no document open (S17.4). */
   withoutDocument?: true;
+  /** Asked when the palette opens: whether this document has such a thing (S18.6). */
+  available?: () => boolean;
   run: () => void;
 }
 
@@ -42,7 +44,7 @@ export function allCommands(): Command[] {
 /** What the palette lists: everything, or with no document open only what works without one. An entry
  * that would do nothing is not offered to someone who has never seen this list before. */
 export function paletteCommands(hasDocument: boolean): Command[] {
-  return hasDocument ? allCommands() : allCommands().filter((command) => command.withoutDocument);
+  return allCommands().filter((command) => (hasDocument || command.withoutDocument) && command.available?.() !== false);
 }
 
 /**

@@ -111,9 +111,9 @@ it('never says project, repository or compile', () => {
 
 // ---- One word for it, in the editor too (S17.16) -------------------------------------------------
 // It is a *document*, wherever this window says what is open. Kept on purpose, as things that have names:
-// Build, Diagnostics, Source Control, Snapshots, and Git's own "repository" where the subject is Git
-// (`CloneWindow`, `SourceControl`). The assistant's and Git's own panes still say project: they are not
-// part of a first day, and are for a later loop.
+// Source Control, Snapshots, and Git's own "repository" where the subject is Git (`CloneWindow`,
+// `SourceControl`). The assistant's and Git's own panes still say project: they are not part of a first day,
+// and are for a later loop. *Build* and *Diagnostics* are gone since S18.2 (`src/lib/names.test.ts`).
 
 const root = join(__dirname, '../..');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -163,12 +163,24 @@ it('the window says document, never project', () => {
 
 // ---- Help (S17.16) ------------------------------------------------------------------------------
 
-it('Help has eight questions, each with an answer', () => {
-  expect(words.help).toHaveLength(8);
+it('Help has ten questions, each with an answer', () => {
+  expect(words.help).toHaveLength(10);
   const screen = read('src/components/StartScreen.svelte');
   expect(screen).toContain("goToPage('help', 'heading')");
   expect(screen).toContain('<StartHelp />');
   expect(words.help.filter((h) => !h.question.endsWith('?') || h.answer.length < 40)).toEqual([]);
+});
+
+// S18.19: the toolbar is found from Help, and a Word file still cannot be opened.
+it('Help says how to format and how to set the page, and still that Word files do not open', () => {
+  const questions = words.help.map((h) => h.question);
+  expect(questions).toEqual(
+    expect.arrayContaining(['How do I make text bold, or a heading?', 'How do I change the letters, the size or the margins?', 'Can I open a Word file?']),
+  );
+  const answer = (q: string) => words.help.find((h) => h.question === q)!.answer;
+  expect(answer('How do I make text bold, or a heading?')).toContain(words.format.normalText);
+  expect(answer('How do I change the letters, the size or the margins?')).toContain('Page');
+  expect(answer('Can I open a Word file?')).toMatch(/^No\./);
 });
 
 // ---- The accessible tree (S17.17) ---------------------------------------------------------------
@@ -290,8 +302,8 @@ function textsOf(path: string): string {
 it('the PDF pane and the status bar make a PDF, and compile nothing', () => {
   const shown = ['components/PdfPane.svelte', 'components/FirstPdf.svelte', 'components/StatusBar.svelte', 'lib/announce.ts'].map((path) => textsOf(`src/${path}`));
   expect(shown[0]).toContain('The PDF will appear here'); // and so does not pass by reading nothing
-  expect(shown[2]).toContain('Built in');
-  expect(shown[3]).toContain('Could not build');
+  expect(shown[2]).toContain('PDF ready in');
+  expect(shown[3]).toContain('PDF not made');
   expect(shown.join('\n')).not.toMatch(/compil/i);
 });
 

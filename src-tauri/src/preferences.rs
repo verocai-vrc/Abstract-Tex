@@ -1,5 +1,5 @@
 //! What the person chose for the app on this computer (S17.6): where new documents are kept, their
-//! name, how big the text is, and which colours.
+//! name, how big the text is, which colours, whether the toolbar is shown, and the letters prose is written in.
 //!
 //! Kept in the app's own config folder (`preferences.toml`), never in a document. It must never be a
 //! reason that the app does not start: a file that cannot be read is the defaults, and one value that
@@ -33,6 +33,16 @@ pub enum Colours {
     ContrastDark,
 }
 
+/// The letters prose is written in. The text is the same either way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Writing {
+    /// As in a book: the window's own letters.
+    #[default]
+    Reading,
+    Typewriter,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preferences {
@@ -41,6 +51,8 @@ pub struct Preferences {
     pub author: String,
     pub text_size: u16,
     pub colours: Colours,
+    pub toolbar: bool,
+    pub writing: Writing,
 }
 
 impl Default for Preferences {
@@ -50,6 +62,8 @@ impl Default for Preferences {
             author: String::new(),
             text_size: TEXT_SIZES[0],
             colours: Colours::default(),
+            toolbar: true,
+            writing: Writing::default(),
         }
     }
 }
@@ -128,6 +142,14 @@ fn understood(table: toml::Table) -> Preferences {
             .get("colours")
             .and_then(|value| value.clone().try_into().ok())
             .unwrap_or_default(),
+        toolbar: table
+            .get("toolbar")
+            .and_then(|value| value.as_bool())
+            .unwrap_or(true),
+        writing: table
+            .get("writing")
+            .and_then(|value| value.clone().try_into().ok())
+            .unwrap_or_default(),
     }
 }
 
@@ -161,6 +183,23 @@ mod tests {
         assert_eq!(kept("textSize = \"big\"").text_size, 100);
         assert_eq!(kept("colours = \"pink\"").colours, Colours::Match);
         assert_eq!(kept("place = \"\"").place, None);
+        // The toolbar is shown to whoever never said otherwise, and to a file that says nothing sensible.
+        assert!(Preferences::default().toolbar);
+        assert!(kept("author = \"Ana\"").toolbar);
+        assert!(kept("toolbar = \"no\"").toolbar);
+        assert!(!kept("toolbar = false").toolbar);
+    }
+
+    #[test]
+    fn writing_is_reading_unless_typewriter_was_chosen() {
+        assert_eq!(Preferences::default().writing, Writing::Reading);
+        assert_eq!(kept("author = \"Ana\"").writing, Writing::Reading);
+        assert_eq!(kept("writing = \"typewriter\"").writing, Writing::Typewriter);
+        let read = kept("writing = \"gothic\"\nauthor = \"Ana\"\ntoolbar = false");
+        assert_eq!(
+            (read.writing, read.author.as_str(), read.toolbar),
+            (Writing::Reading, "Ana", false)
+        );
     }
 
     #[test]

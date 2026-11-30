@@ -118,7 +118,7 @@
     if (loadError || shownUrl) return '';
     if (compare.mode) return compare.view.phase === 'failed' ? 'There is no comparison to show.' : 'The comparison will appear here.';
     if (app.compile.phase === 'running') return words.makingPdf;
-    return app.project ? 'The PDF will appear here after the first build.' : 'PDF preview';
+    return app.project ? 'The PDF will appear here once it is made.' : 'PDF preview';
   });
 
   /** Show the bar with the cursor in it. Words selected in the PDF become the search; otherwise the
@@ -195,9 +195,9 @@
     <div class="diff-banner" role="status">
       <strong>
         {#if compare.view.phase === 'building'}
-          Building the comparison…{compare.view.progress ? ` ${compare.view.progress}` : ''}
+          Making the comparison…{compare.view.progress ? ` ${compare.view.progress}` : ''}
         {:else if compare.view.phase === 'failed'}
-          {bannerTitle} — it could not be built.
+          {bannerTitle} — it could not be made.
         {:else}
           {bannerTitle}
         {/if}

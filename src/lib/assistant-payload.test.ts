@@ -34,9 +34,9 @@ describe('the payload inspector’s wording', () => {
     ]);
   });
 
-  it('calls the user part the build-log lines when the question is about an error', () => {
+  it('calls the user part what LaTeX wrote when the question is about a problem', () => {
     const parts = payload().parts;
-    expect(partLabel(parts[1]!, 1, parts, 'explain')).toBe('The lines of your build log');
+    expect(partLabel(parts[1]!, 1, parts, 'explain')).toBe('What LaTeX wrote about the problem');
     expect(partLabel(parts[1]!, 1, parts)).toBe('Your request');
   });
 

@@ -58,6 +58,8 @@ class AppState {
 
   /** A counter: bumped to ask the editor to take the keyboard focus, which an `inert` shell lost. */
   editorFocusRequest = $state(0);
+  /** The same, for the toolbar (S18.5). */
+  toolbarFocusRequest = $state(0);
 
   /** `undefined` = not probed yet; `null` = no engine found. */
   engine = $state<EngineInfo | null | undefined>(undefined);
@@ -152,7 +154,17 @@ class AppState {
   rawLogFocus = $state<{ rawMessage: string; nonce: number } | null>(null);
 
   conflict = $state<Conflict | null>(null);
-  notice = $state<string | null>(null);
+  #notice = $state<string | null>(null);
+  /** What the notice offers to do. It goes with the notice it belongs to. */
+  noticeAction = $state.raw<{ label: string; run(): void } | null>(null);
+
+  get notice(): string | null {
+    return this.#notice;
+  }
+  set notice(sentence: string | null) {
+    this.#notice = sentence;
+    this.noticeAction = null;
+  }
 
   /** The `Ctrl P` file list (S2.4). */
   quickOpenVisible = $state(false);

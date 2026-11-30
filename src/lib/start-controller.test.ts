@@ -57,7 +57,7 @@ const essay: TemplateInfo = {
 const cv: TemplateInfo = { ...essay, id: 'cv', name: 'Curriculum vitae', category: 'cv', description: 'One page', fields: [{ id: 'title', label: 'Heading', example: '' }] };
 const noPreferences: Preferences = {
   place: { path: '/home/ana/Documents/Abstract-Tex', parts: ['Documents', 'Abstract-Tex'] },
-  author: '', textSize: 100, colours: 'match',
+  author: '', textSize: 100, colours: 'match', toolbar: true, writing: 'reading',
 };
 let preferences = noPreferences;
 

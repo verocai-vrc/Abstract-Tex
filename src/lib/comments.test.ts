@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { words } from './words';
 import type { CommentRow } from './ipc';
 import { groupComments, lineAt, locateInBuffer, problemSentence, quotePreview } from './comments';
 
@@ -62,7 +64,7 @@ describe('problemSentence', () => {
   it('says nothing for an anchored comment and something readable otherwise', () => {
     expect(problemSentence(row())).toBeNull();
     expect(problemSentence(row({ state: 'orphaned' }))).toMatch(/has changed/);
-    expect(problemSentence(row({ state: 'fileMissing', file: 'old.tex' }))).toBe('old.tex is no longer in the project.');
+    expect(problemSentence(row({ state: 'fileMissing', file: 'old.tex' }))).toBe('old.tex is no longer in the document.');
   });
 });
 
@@ -70,5 +72,16 @@ describe('quotePreview', () => {
   it('flattens whitespace and cuts long quotes', () => {
     expect(quotePreview('a\n  b')).toBe('a b');
     expect(quotePreview('x'.repeat(100), 10)).toBe('xxxxxxxxx…');
+  });
+});
+
+describe('the panel (S18.15)', () => {
+  it('says document, and kept on this computer where that is so', () => {
+    const source = readFileSync(new URL('../components/CommentsView.svelte', import.meta.url), 'utf8').replace(/app\.project/g, '');
+    expect(source).not.toMatch(/project|Git history/i);
+    expect(JSON.stringify(words.comments)).not.toMatch(/project|Git history/i);
+    expect(source).toContain('comments.keptHere');
+    expect(words.comments.keptHere).toMatch(/this computer/);
+    expect(problemSentence(row({ state: 'fileMissing' }))).toBe('main.tex is no longer in the document.');
   });
 });

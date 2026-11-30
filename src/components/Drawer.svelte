@@ -31,17 +31,18 @@
 
   const summary = $derived.by(() => {
     const c = app.compile;
-    if (c.phase === 'failed') return 'The build could not run.';
+    if (c.phase === 'failed') return 'The PDF could not be made.';
     if (c.phase === 'error') {
       const n = app.errorCount;
-      return n === 0 ? 'The build failed.' : n === 1 ? '1 error stopped the build.' : `${n} errors stopped the build.`;
+      if (n === 0) return 'The PDF could not be made.';
+      return n === 1 ? '1 error kept the PDF from being made.' : `${n} errors kept the PDF from being made.`;
     }
     // Errors too: BibTeX's (E3) arrive on a build that succeeded, because the engine ignores them.
     if (c.phase === 'ok' && app.errorCount + app.warningCount > 0) {
       const n = app.errorCount + app.warningCount;
-      return n === 1 ? 'Built, with 1 thing to look at.' : `Built, with ${n} things to look at.`;
+      return n === 1 ? 'The PDF is up to date, with 1 thing to look at.' : `The PDF is up to date, with ${n} things to look at.`;
     }
-    return 'Build succeeded.';
+    return 'The PDF is up to date.';
   });
 
   // S11.4d: a failed comparison's problems are shown in place of the live ones, under a heading
@@ -127,10 +128,10 @@
   }
 </script>
 
-<div class="drawer" role="region" aria-label="Diagnostics">
+<div class="drawer" role="region" aria-label={words.problems}>
   {#if comparisonProblems}
     <header>
-      <strong>The comparison could not be built.</strong>
+      <strong>The comparison could not be made.</strong>
       <span class="spacer"></span>
       {#if comparisonProblems.retryable}
         <button class="ghost" onclick={() => void retryComparisonWithSimplerMarkup()}>Try again with simpler markup</button>
@@ -138,7 +139,7 @@
       <button class="ghost" onclick={toggleComparisonOutput}>
         {showComparisonOutput ? 'Back to explanations' : 'Raw output'}
       </button>
-      <button class="ghost" title="Close" aria-label="Close diagnostics" onclick={() => (app.drawerOpen = false)}>×</button>
+      <button class="ghost" title="Close" aria-label="Close the problems" onclick={() => (app.drawerOpen = false)}>×</button>
     </header>
     <div class="body">
       {#if showComparisonOutput}
@@ -185,7 +186,7 @@
     <button class="ghost" onclick={() => void toggleRawLog()}>
       {app.showRawLog ? 'Back to explanations' : 'Raw log'}
     </button>
-    <button class="ghost" title="Close" aria-label="Close diagnostics" onclick={() => (app.drawerOpen = false)}>×</button>
+    <button class="ghost" title="Close" aria-label="Close the problems" onclick={() => (app.drawerOpen = false)}>×</button>
   </header>
   <div class="body">
     {#if app.showRawLog}

@@ -52,7 +52,7 @@ function contrast(a: Rgb, b: Rgb): number {
   return (lighter! + 0.05) / (darker! + 0.05);
 }
 
-const TEXT = ['fg', 'fg-muted', 'accent', 'ok', 'warn', 'error', 'syn-command', 'syn-keyword', 'syn-comment', 'syn-math', 'syn-bracket', 'syn-number', 'syn-string'];
+const TEXT = ['fg', 'fg-muted', 'accent', 'ok', 'warn', 'error', 'syn-command', 'syn-keyword', 'syn-comment', 'syn-math', 'syn-bracket', 'syn-number', 'syn-string', 'markup'];
 const SURFACES = ['bg', 'bg-panel', 'bg-editor'];
 /** A line, a hovered or chosen row, the selection. What is written there stays readable, too. */
 const TINTS = ['bg-active-line', 'bg-hover', 'bg-selected'];
@@ -74,6 +74,13 @@ describe.each(Object.entries(palettes))('%s', (name, palette) => {
       }
     }
     expect(failures).toEqual([]);
+  });
+
+  it(`text on a found word, and on the one found now, reads at ${enough}:1 (S18.16)`, () => {
+    for (const tint of ['match', 'match-current']) {
+      const ratio = contrast(rgb(palette.fg!), over(palette[tint]!, palette['bg-editor']!));
+      expect(ratio, `fg on ${tint}`).toBeGreaterThanOrEqual(enough);
+    }
   });
 
   it(`text on a primary button reads at ${enough}:1`, () => {

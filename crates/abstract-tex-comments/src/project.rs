@@ -1,20 +1,21 @@
-//! Opening the one repository a project's comments live in, from a plain project folder — the
-//! same shape `abstract-tex-snapshot` already established for its own hidden ref. `open_or_create`
-//! and `open_existing` are duplicated rather than shared, a few lines each; which repository a folder
-//! is in is that crate's answer, because it is a guard and must be the same one everywhere.
+//! Opening the one repository a document's comments live in, from its folder (S18.15): the
+//! document's own Git repository when the folder is one, or else a store of our own, so that a
+//! document with no Git can be commented on too. When the folder becomes a repository later, what
+//! was kept in our store is brought across the first time both are there, and our store is kept.
+//! Which repository a folder *is* is `abstract-tex-snapshot`'s answer, because it is a guard and
+//! must be the same one everywhere.
 //!
 //! Every function here is the `&Path`-based sibling of one in [`crate::store`], so a caller that
-//! only has a project folder — `src-tauri`, once something there calls this crate — never needs
-//! to know what a `git2::Repository` is.
+//! only has a project folder — `src-tauri` — never needs to know what a `git2::Repository` is.
 
 use std::path::Path;
 
-use abstract_tex_snapshot::repository_of;
+use abstract_tex_snapshot::repository_at;
 use git2::Repository;
 
 use crate::store::{self, CommentRecord, CommentsError, LoadedComment, MergeOutcome};
 
-/// Where comments are kept for a project that is not itself a Git repository: a bare repository
+/// Where comments are kept for a folder that is not itself a Git repository: a bare repository
 /// of our own, under the folder DESIGN.md §5.8 already reserves for us.
 ///
 /// A different physical repository from `abstract-tex-snapshot`'s own `.abstract-tex/snapshots.git`
@@ -22,25 +23,77 @@ use crate::store::{self, CommentRecord, CommentsError, LoadedComment, MergeOutco
 /// colliding with them.
 const OWN_REPOSITORY: &str = ".abstract-tex/comments.git";
 
-/// The repository a comment would be *written* into: the author's own, if they have one
-/// (discovered by walking up from `project_dir`, since a project is often a subfolder of a larger
-/// repository — a thesis inside a monorepo, a paper inside a folder of papers), or ours.
+/// Where a document's comments are kept (S18.15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeptIn {
+    /// The folder is a Git repository: in its history, on a ref of their own, and sent by *Sync*.
+    TheDocumentsGit,
+    /// It is not, or is only somewhere inside a larger one: in our own store, on this computer only.
+    ThisComputer,
+}
+
+/// Where `project_dir`'s comments are kept. Only a repository whose folder is exactly this one
+/// counts: a document inside a folder of papers must not write its notes into that folder's history.
+pub fn kept_in(project_dir: &Path) -> KeptIn {
+    if repository_at(project_dir).is_some() {
+        KeptIn::TheDocumentsGit
+    } else {
+        KeptIn::ThisComputer
+    }
+}
+
+/// Our own store, if one was ever made.
+fn ours(project_dir: &Path) -> Option<Repository> {
+    Repository::open_bare(project_dir.join(OWN_REPOSITORY)).ok()
+}
+
+/// The document's own repository, with what was kept on this computer brought across first: the
+/// folder may have become a Git repository since. The old store is left as it was.
+fn theirs(project_dir: &Path) -> Result<Option<Repository>, CommentsError> {
+    let Some(theirs) = repository_at(project_dir) else {
+        return Ok(None);
+    };
+    if let Some(ours) = ours(project_dir) {
+        store::carry_across(&ours, &theirs)?;
+    }
+    Ok(Some(theirs))
+}
+
+/// The repository a comment is *written* into: the document's own, or ours, made the first time.
 fn open_or_create(project_dir: &Path) -> Result<Repository, CommentsError> {
-    if let Some(theirs) = repository_of(project_dir) {
+    if let Some(theirs) = theirs(project_dir)? {
         return Ok(theirs);
     }
-    let ours = project_dir.join(OWN_REPOSITORY);
-    match Repository::open_bare(&ours) {
-        Ok(repository) => Ok(repository),
-        Err(_) => Repository::init_bare(&ours).map_err(CommentsError::Write),
+    match ours(project_dir) {
+        Some(repository) => Ok(repository),
+        None => Repository::init_bare(project_dir.join(OWN_REPOSITORY)).map_err(CommentsError::Write),
     }
 }
 
 /// The repository comments would be *read* from, without making one — asking "does this project
 /// have any comments?" must never itself leave a repository behind where there was none, the same
 /// reasoning `abstract-tex-snapshot::open_existing`'s own doc gives.
-fn open_existing(project_dir: &Path) -> Option<Repository> {
-    repository_of(project_dir).or_else(|| Repository::open_bare(project_dir.join(OWN_REPOSITORY)).ok())
+fn open_existing(project_dir: &Path) -> Result<Option<Repository>, CommentsError> {
+    Ok(theirs(project_dir)?.or_else(|| ours(project_dir)))
+}
+
+/// The name a comment is signed with: the one Git has for this person, else the one chosen in the
+/// app's Preferences, else "Author". Writing a comment never asks anyone to configure Git.
+pub fn author(project_dir: &Path, chosen: &str) -> String {
+    let named_by_git = match open_existing(project_dir).ok().flatten() {
+        Some(repository) => repository
+            .signature()
+            .ok()
+            .and_then(|who| who.name().map(str::to_string)),
+        None => git2::Config::open_default()
+            .and_then(|config| config.get_string("user.name"))
+            .ok(),
+    };
+    [named_by_git.unwrap_or_default(), chosen.to_string()]
+        .into_iter()
+        .map(|name| name.trim().to_string())
+        .find(|name| !name.is_empty())
+        .unwrap_or_else(|| "Author".to_string())
 }
 
 /// [`store::add`] against the repository `project_dir` names.
@@ -72,18 +125,27 @@ pub fn load(
     project_dir: &Path,
     read_file: impl Fn(&str) -> Option<String>,
 ) -> Result<Vec<LoadedComment>, CommentsError> {
-    match open_existing(project_dir) {
+    match open_existing(project_dir)? {
         Some(repository) => store::load(&repository, read_file),
         None => Ok(Vec::new()),
     }
 }
 
+/// The repository *Sync* exchanges comments through: the document's own Git, with what was kept on
+/// this computer already brought in, or `None` where they are kept on this computer only.
+pub fn shared(project_dir: &Path) -> Result<Option<Repository>, CommentsError> {
+    theirs(project_dir)
+}
+
 /// Fetch, merge, and push — in that order, the same order `abstract-tex-git::sync` already uses
-/// for the author's own branch — against the repository `project_dir` names. *Sync*'s own
-/// explicit refspec (DESIGN.md §5.6): this never rides along with a branch push or fetch, and a
-/// branch sync never sends this ref either.
+/// for the author's own branch — against the document's own repository. *Sync*'s own explicit
+/// refspec (DESIGN.md §5.6): this never rides along with a branch push or fetch, and a branch sync
+/// never sends this ref either. Comments kept on this computer go nowhere: nothing is asked of the
+/// network for them.
 pub fn sync(project_dir: &Path, remote_name: &str) -> Result<MergeOutcome, CommentsError> {
-    let repository = open_or_create(project_dir)?;
+    let Some(repository) = shared(project_dir)? else {
+        return Ok(MergeOutcome::NothingToMerge);
+    };
     store::fetch(&repository, remote_name)?;
     let outcome = store::merge_from(&repository, remote_name)?;
     store::push(&repository, remote_name)?;
@@ -150,8 +212,25 @@ mod tests {
         assert_eq!(store::load_all(&repository).unwrap().len(), 1);
     }
 
+    fn loaded(dir: &Path, text: &str) -> Vec<LoadedComment> {
+        load(dir, |file| (file == "main.tex").then(|| text.to_string())).unwrap()
+    }
+
     #[test]
-    fn adding_a_comment_from_a_subfolder_of_a_larger_repository_reaches_the_repositorys_root() {
+    fn a_folder_with_no_git_keeps_comments_in_its_own_store() {
+        let tmp = tempfile::tempdir().unwrap();
+        let text = "the result was significant";
+        fs::write(tmp.path().join("main.tex"), text).unwrap();
+
+        add(tmp.path(), &record("main.tex", text, "ada", "says who?")).unwrap();
+
+        assert_eq!(loaded(tmp.path(), text).len(), 1);
+        assert!(!tmp.path().join(".git").exists(), "no Git repository is made");
+        assert_eq!(kept_in(tmp.path()), KeptIn::ThisComputer);
+    }
+
+    #[test]
+    fn a_folder_inside_a_larger_repository_keeps_its_own_too() {
         let tmp = tempfile::tempdir().unwrap();
         Repository::init(tmp.path()).unwrap();
         let paper = tmp.path().join("papers").join("draft");
@@ -161,12 +240,98 @@ mod tests {
 
         add(&paper, &record("main.tex", text, "ada", "?")).unwrap();
 
-        let repository = Repository::open(tmp.path()).unwrap();
-        assert_eq!(
-            store::load_all(&repository).unwrap().len(),
-            1,
-            "the comment landed on the repository found by walking up from the subfolder"
+        assert_eq!(kept_in(&paper), KeptIn::ThisComputer);
+        assert_eq!(loaded(&paper, text).len(), 1);
+        let larger = Repository::open(tmp.path()).unwrap();
+        assert!(
+            larger.find_reference(store::COMMENTS_REF).is_err(),
+            "the larger repository's history is not written to"
         );
+    }
+
+    #[test]
+    fn reading_makes_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(loaded(tmp.path(), ""), Vec::new());
+        assert!(!tmp.path().join(".abstract-tex").exists());
+        assert!(!tmp.path().join(".git").exists());
+    }
+
+    #[test]
+    fn when_git_arrives_they_come_across_once_and_the_old_store_stays() {
+        let tmp = tempfile::tempdir().unwrap();
+        let text = "the result stands";
+        fs::write(tmp.path().join("main.tex"), text).unwrap();
+        let first = add(tmp.path(), &record("main.tex", text, "ada", "one")).unwrap();
+        add(tmp.path(), &record("main.tex", text, "ada", "two")).unwrap();
+        resolve(tmp.path(), &first, "ada", true, 1).unwrap();
+
+        let theirs = Repository::init(tmp.path()).unwrap();
+        assert_eq!(kept_in(tmp.path()), KeptIn::TheDocumentsGit);
+        let listed = loaded(tmp.path(), text);
+        assert_eq!(listed.len(), 2);
+        assert!(listed
+            .iter()
+            .any(|comment| comment.id == first && comment.resolved));
+        assert_eq!(
+            store::load_all(&theirs).unwrap().len(),
+            2,
+            "they are in the document's Git now"
+        );
+        assert!(tmp.path().join(OWN_REPOSITORY).exists(), "the old store stays");
+
+        let ours = Repository::open_bare(tmp.path().join(OWN_REPOSITORY)).unwrap();
+        assert_eq!(
+            store::carry_across(&ours, &theirs).unwrap(),
+            0,
+            "a second time, nothing is copied"
+        );
+    }
+
+    #[test]
+    fn comments_made_on_both_sides_are_all_there() {
+        let tmp = tempfile::tempdir().unwrap();
+        let text = "the result stands";
+        fs::write(tmp.path().join("main.tex"), text).unwrap();
+        add(tmp.path(), &record("main.tex", text, "ada", "here")).unwrap();
+        let theirs = Repository::init(tmp.path()).unwrap();
+        store::add(&theirs, &record("main.tex", text, "bo", "there")).unwrap();
+
+        let listed = loaded(tmp.path(), text);
+        let mut bodies: Vec<&str> = listed
+            .iter()
+            .map(|comment| comment.record.body.as_str())
+            .collect();
+        bodies.sort();
+        assert_eq!(bodies, vec!["here", "there"]);
+        assert!(listed
+            .iter()
+            .all(|comment| comment.status != store::AnchorStatus::FileMissing));
+    }
+
+    #[test]
+    fn syncing_a_store_of_our_own_sends_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let text = "the result stands";
+        fs::write(tmp.path().join("main.tex"), text).unwrap();
+        add(tmp.path(), &record("main.tex", text, "ada", "?")).unwrap();
+        // A remote that cannot be reached: asking it anything would be an error.
+        let ours = Repository::open_bare(tmp.path().join(OWN_REPOSITORY)).unwrap();
+        ours.remote("origin", "file:///nowhere/at/all").unwrap();
+
+        assert_eq!(sync(tmp.path(), "origin").unwrap(), MergeOutcome::NothingToMerge);
+    }
+
+    #[test]
+    fn the_author_is_the_one_chosen_in_the_app_when_git_names_none() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repository = Repository::init(tmp.path()).unwrap();
+        // An empty name here hides whatever this computer's own Git settings say.
+        repository.config().unwrap().set_str("user.name", "").unwrap();
+        assert_eq!(author(tmp.path(), "Ana"), "Ana");
+        assert_eq!(author(tmp.path(), "  "), "Author");
+        repository.config().unwrap().set_str("user.name", "Bo").unwrap();
+        assert_eq!(author(tmp.path(), "Ana"), "Bo");
     }
 
     #[test]
@@ -190,6 +355,7 @@ mod tests {
         let origin_url = format!("file://{}", origin_dir.path().display());
 
         let ada_dir = tempfile::tempdir().unwrap();
+        Repository::init(ada_dir.path()).unwrap();
         fs::write(ada_dir.path().join("main.tex"), "the result was clear").unwrap();
         {
             let repository = open_or_create(ada_dir.path()).unwrap();
@@ -202,6 +368,7 @@ mod tests {
         .unwrap();
 
         let bo_dir = tempfile::tempdir().unwrap();
+        Repository::init(bo_dir.path()).unwrap();
         fs::write(bo_dir.path().join("main.tex"), "the result was odd").unwrap();
         {
             let repository = open_or_create(bo_dir.path()).unwrap();

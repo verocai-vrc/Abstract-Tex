@@ -16,6 +16,7 @@ import {
 } from './disk-form';
 import { locateFix } from './fix';
 import type { Fix, TextOp } from './ipc';
+import { words } from './words';
 
 // The tests, and anyone asking how a file ends its lines, have always found these here.
 export { lineEndingOf, type LineEnding };
@@ -23,11 +24,16 @@ export { lineEndingOf, type LineEnding };
 /** Transaction origins that are *not* the author typing. */
 export const ORIGIN_LOAD = 'abstract-tex:load';
 export const ORIGIN_EXTERNAL = 'abstract-tex:external';
+/** An edit of the author's that is in no undo history: a line added to the settings later than its press. */
+export const ORIGIN_UNTRACKED = 'abstract-tex:untracked';
 
 /** How long the keyboard must be idle before we write to disk (DESIGN.md §3). */
 export const SAVE_DELAY_MS = 700;
 /** How long to wait before trying again after a write failed. */
 const RETRY_AFTER_FAILED_SAVE_MS = 5000;
+/** How long a write may go unanswered before that is said. A drive that was unplugged or a network folder
+ * that went away may never answer. */
+const SLOW_SAVE_MS = 5000;
 
 export interface DocumentBackend {
   writeFile(path: string, contents: string): Promise<void>;
@@ -41,6 +47,17 @@ export interface DocumentBackend {
  * Rust has swapped the project a write would land in the new one. Two reasons can hold at once, and
  * the end of one must not let go of the other. */
 export type HoldReason = 'disk' | 'opening';
+
+/** A line to add to a file, or lines to put in the place of others. `text` and `expected` may be several. */
+export interface LineEdit {
+  file: string;
+  /** 1-based: where `expected` begins. */
+  line: number;
+  /** What must still stand there. */
+  expected: string;
+  text: string;
+  how: 'after' | 'before' | 'replace';
+}
 
 /** The outcome of the decision table below. */
 export type ExternalChange = 'ignore' | 'apply' | 'conflict' | 'vanished';
@@ -129,6 +146,8 @@ export class OpenDocument {
    * The buffer is dirty, but it must not be written back unasked. */
   isOnlyGone = false;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Ends, whichever way, with the write the disk has been given and not yet answered. */
+  private writing: Promise<void> | null = null;
   private disposed = false;
   private readonly heldFor = new Set<HoldReason>();
 
@@ -155,6 +174,11 @@ export class OpenDocument {
 
   text(): string {
     return this.ytext.toString();
+  }
+
+  /** The text we believe is on disk, or `null` if none of it is. */
+  get savedText(): string | null {
+    return this.lastSavedText;
   }
 
   /**
@@ -227,12 +251,20 @@ export class OpenDocument {
         this.saveFailing = true;
         this.onSaveError?.(error);
       }
-      return; // `save` has already put the retry on the timer
+      // `save` has already put the retry on the timer
     }
-    if (this.saveFailing) {
-      this.saveFailing = false;
-      this.onSaveRecovered?.();
-    }
+  }
+
+  /** What is in the buffer is on disk: take back what was said about a save that failed. */
+  private savedAgain() {
+    if (!this.saveFailing) return;
+    this.saveFailing = false;
+    this.onSaveRecovered?.();
+  }
+
+  /** Ends when no write is waiting for the disk. A read before that may get the text from before it. */
+  async whenWritten(): Promise<void> {
+    while (this.writing) await this.writing;
   }
 
   /**
@@ -276,11 +308,17 @@ export class OpenDocument {
    * S2.3's save-all-on-compile) is about to compile anyway once every tab is flushed: without
    * it, each tab's own save would *also* call `afterSave` and kick off another `triggerCompile`,
    * which calls `saveAll` again while the first one is still in flight — redundant at best, and
-   * a real race at worst, since a second `save()` starting on a tab whose write has not yet
-   * landed can send the same edit to disk twice.
+   * a real race at worst.
+   *
+   * One write at a time: a save waits for the one before it and then writes the newest text, if that
+   * is not on disk yet. Rust answers each write on a thread of its own, so two at once could land in
+   * either order, and what is on disk is not known until the first has landed.
    */
   async save(notify = true): Promise<boolean> {
-    if (this.heldFor.size > 0) return false;
+    // No `await` when there is nothing to wait for: a save that can start at once does.
+    // The one of several waiting saves that goes on first has set `writing` again before the others look.
+    while (this.writing) await this.writing;
+    if (this.disposed || this.heldFor.size > 0) return false;
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
@@ -288,20 +326,37 @@ export class OpenDocument {
     const snapshot = this.text();
     if (snapshot === this.lastSavedText) {
       this.setDirty(false);
+      this.savedAgain();
       return false;
     }
+    let endWriting!: () => void;
+    this.writing = new Promise((resolve) => (endWriting = resolve));
+    let isSlow = false;
+    const slowTimer = setTimeout(() => {
+      if (this.disposed || this.saveFailing) return; // it has been said that this is not on disk
+      isSlow = true;
+      this.saveFailing = true;
+      this.onSaveError?.(words.diskNotAnswering);
+    }, SLOW_SAVE_MS);
     try {
       await this.backend.writeFile(this.path, this.asOnDisk(snapshot));
     } catch (error) {
+      if (isSlow) this.saveFailing = false; // now there is an answer, and it has not been said
       // The timer was cancelled above, so whoever is saving, a failed write has to leave one behind:
       // `saveOrSay` used to be the only caller that re-armed it, and a build's save-all, a closing tab
       // or a New-project check that failed took the retry with it (R6.23). A debounce already waiting
       // (typing went on during the write) is sooner than the retry and is left alone.
       if (!this.disposed && !this.saveTimer) this.scheduleSave(RETRY_AFTER_FAILED_SAVE_MS);
       throw error;
+    } finally {
+      clearTimeout(slowTimer);
+      // Whoever waits for this goes on after the lines below, which nothing interrupts.
+      this.writing = null;
+      endWriting();
     }
     this.lastSavedText = snapshot;
     this.isOnlyGone = false;
+    this.savedAgain();
     // Typing may have continued during the write. If so, stay dirty and let the debounce
     // timer (already restarted by onChange) take care of it.
     if (this.text() === snapshot) this.setDirty(false);
@@ -387,6 +442,28 @@ export class OpenDocument {
       this.ytext.insert(from, insert);
     });
     this.undo.stopCapturing();
+    return true;
+  }
+
+  /**
+   * Add a line, or put lines in the place of others, if what stands there is still what was read: an
+   * edit to text that has moved on is an edit to the wrong text. The undo history is not cut, so that
+   * it can be one step with the edit just before it; or it has no part in it (`tracked` false).
+   */
+  applyLine({ file, line, expected, text, how }: LineEdit, tracked = true): boolean {
+    if (file !== this.path) return false;
+    const lines = this.text().split('\n');
+    const wanted = expected.split('\n');
+    if (wanted.some((each, i) => lines[line - 1 + i] !== each)) return false;
+    const from = lines.slice(0, line - 1).reduce((length, each) => length + each.length + 1, 0);
+    this.ydoc.transact(() => {
+      if (how === 'before') this.ytext.insert(from, `${text}\n`);
+      else if (how === 'after') this.ytext.insert(from + expected.length, `\n${text}`);
+      else {
+        this.ytext.delete(from, expected.length);
+        this.ytext.insert(from, text);
+      }
+    }, tracked ? null : ORIGIN_UNTRACKED);
     return true;
   }
 

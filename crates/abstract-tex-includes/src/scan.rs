@@ -242,7 +242,7 @@ fn read_braced_argument(text: &str, pos: usize) -> Option<(String, usize)> {
 /// something once `\loadchapter{...}` is actually invoked. Treating `chapters/#1` as a literal
 /// path would silently resolve to a file that can never exist (`chapters/#1.tex`) while marking
 /// the graph complete — reported by reviewer on S4.1.
-fn is_literal_argument(argument: &str) -> bool {
+pub(crate) fn is_literal_argument(argument: &str) -> bool {
     if argument.contains('#') {
         return false;
     }

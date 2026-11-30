@@ -16,8 +16,11 @@
     syncTexForward,
   } from '../lib/controller.svelte';
   import { live } from '../lib/live.svelte';
+  import { look } from '../lib/look.svelte';
   import { startScreen } from '../lib/start.svelte';
-  import { createEditor, goToLine, setFocusMode, setTypewriterMode } from '../lib/editor/setup';
+  import { factsMayHaveChanged, setActiveView } from '../lib/editor/active-view.svelte';
+  import { format } from '../lib/format-controller.svelte';
+  import { createEditor, goToLine, setFocusMode, setTypewriterMode, setWriting } from '../lib/editor/setup';
   import { applyDiagnostics, applyLspDiagnostics } from '../lib/editor/diagnostics';
   import { diagnosticsForFile } from '../lib/drawer';
   import { isCitingSource } from '../lib/paths';
@@ -91,12 +94,17 @@
       (from, to) => reportSelection(path, from, to),
       awareness,
       isCitingSource(path) ? toldOfWordPaste : undefined,
+      { press: format, moved: factsMayHaveChanged },
+      isCitingSource(path),
+      isCitingSource(path) ? untrack(() => look.writing) : 'typewriter',
     );
     view = created;
+    setActiveView(created, path);
     created.focus();
     return () => {
       created.destroy();
       view = null;
+      setActiveView(null, null);
       // A new view reports its selection only when the cursor moves, so what the last view reported
       // would otherwise stand for the next tab (R7.1; the controller also files it under its path).
       assistant.selection = null;
@@ -128,6 +136,10 @@
   });
   $effect(() => {
     if (view) setTypewriterMode(view, app.typewriterModeEnabled);
+  });
+  $effect(() => {
+    const path = app.activePath;
+    if (view && path) setWriting(view, isCitingSource(path) ? look.writing : 'typewriter');
   });
 
   // Gutter dots for the last build (S2.7), on the tab each diagnostic belongs to (S6.3): a
@@ -178,6 +190,9 @@
       <div class="bar notice" role="status">
         <span>{app.notice}</span>
         <span class="spacer"></span>
+        {#if app.noticeAction}
+          <button onclick={app.noticeAction.run}>{app.noticeAction.label}</button>
+        {/if}
         <button class="ghost" aria-label="Dismiss" onclick={() => (app.notice = null)}>×</button>
       </div>
     {/if}

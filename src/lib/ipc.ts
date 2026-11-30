@@ -4,6 +4,8 @@
 // so if a shape changes on one side, change it here in the same commit.
 
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import type { LineEdit } from './document';
+import type { PageChange } from './page';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ask, open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
@@ -236,6 +238,73 @@ export interface SyncTexInverseResult {
   line: number;
 }
 
+/** A line of one of the document's files: 1-based, and as a buffer has it (S18.6). */
+export interface Place {
+  file: string;
+  line: number;
+  text: string;
+}
+
+/** What the part before `\begin{document}` says. `files` are those read there, the root first. */
+export interface Settings {
+  class: { name: string; options: string[]; place: Place } | null;
+  usesChapters: boolean;
+  files: string[];
+  /** What the document itself asks for, in order. */
+  packages: { name: string; options: string[]; place: Place }[];
+  /** The names of those, and of what its class and its own `.sty` files load. */
+  loaded: string[];
+  /** Where a line goes, or `null` if no place is safe. `hyperref` has a place of its own. */
+  addAt: AddAt | null;
+  addHyperrefAt: AddAt | null;
+  /** The main language, as `babel` or `polyglossia` call it. */
+  language: string | null;
+}
+
+/** How one of the five things of the Page window is read (S18.17): said by a line the app understands, the
+ * class's default, said by something it does not (then left alone), or not a thing the class has. */
+export type Reading<T> =
+  | { how: 'set'; value: T; place: Place }
+  | { how: 'default'; value: T }
+  | { how: 'own'; place: Place }
+  | { how: 'notOffered' };
+
+export type Letters = 'times' | 'palatino' | 'helvetica';
+export type Spacing = 'single' | 'oneAndAHalf' | 'double';
+export type Paper = 'a4' | 'letter';
+/** In centimetres. */
+export interface Margins {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** The whole document's page. `null` in letters and margins: as the class has them. */
+export interface Page {
+  letters: Reading<Letters | null>;
+  size: Reading<number>;
+  spacing: Reading<Spacing>;
+  paper: Reading<Paper>;
+  margins: Reading<Margins | null>;
+  /** Whether the app knows the class; of one it does not, all five are its own. */
+  knownClass: boolean;
+}
+
+/** Why the Page window writes nothing: a line that would win over what it writes, a file it could not
+ * read, or no safe place for a line. */
+export type PageRefusal = { why: 'setIn'; what: Place } | { why: 'unreadable'; what: string } | { why: 'noPlace' };
+
+export interface PagePlan {
+  edits: LineEdit[];
+  refused: PageRefusal | null;
+}
+
+export interface AddAt {
+  place: Place;
+  side: 'after' | 'before';
+}
+
 /** The project-wide bibliography index (S7.2, `src-tauri/src/bibliography.rs`): which `.bib`
  * files the document names, every entry in them, and every `\cite` key in the document's `.tex`
  * files. Rebuilt from disk whenever a `.bib` or `.tex` changes and sent whole as the
@@ -337,6 +406,8 @@ export interface PasteCiteResult {
   /** `false` when `key` already named an entry in the bibliography (nothing was written);
    * `true` when a new entry was appended. */
   created: boolean;
+  /** The `.bib` made for a document that had none (S18.13): the document does not name it yet. */
+  bibMade: string | null;
 }
 
 /** Whether Zotero, with the Better BibTeX plugin, answers on `127.0.0.1:23119` (S8.1,
@@ -538,12 +609,17 @@ export type TextSize = 100 | 115 | 130 | 150 | 175 | 200;
 export type Colours = 'match' | 'light' | 'dark' | 'contrast-light' | 'contrast-dark';
 
 /** What the person chose for the app on this computer (S17.6, `abstract_tex::start::PreferencesView`). */
+/** The letters prose is written in (S18.9). */
+export type Writing = 'reading' | 'typewriter';
+
 export interface Preferences {
   /** Where new documents are kept: its address, and the names a person reads. */
   place: { path: string; parts: string[] };
   author: string;
   textSize: TextSize;
   colours: Colours;
+  toolbar: boolean;
+  writing: Writing;
 }
 
 /** One starter template as the New page draws it (`abstract_tex::templates::TemplateInfo`). */
@@ -597,6 +673,12 @@ export type Discarded = 'restored' | 'deleted';
 
 /** What `git_sync` decided (`abstract_tex_git::SyncOutcome`), S11.1b — the one-verb path's own
  * answer, which `git.svelte.ts`'s `syncOutcomeSentence` turns into the words under the button. */
+/** A document's comments, and whether they are kept on this computer only (S18.15). */
+export interface CommentList {
+  rows: CommentRow[];
+  keptHere: boolean;
+}
+
 /** What `comments_sync` did: `received` means the list should be read again. */
 export interface CommentsSync {
   received: boolean;
@@ -688,6 +770,12 @@ export const ipc = {
   /** Answer a request the server made of us, quoting the id from its `lsp` event. */
   lspRespond: (id: unknown, result: unknown) => invoke<void>('lsp_respond', { id, result }),
 
+  /** As they are on disk; `null` with no main file. */
+  documentSettings: () => invoke<Settings | null>('document_settings'),
+  /** The page the settings on disk say (S18.17), or `null` when the folder has no main file. */
+  documentPage: () => invoke<Page | null>('document_page'),
+  /** The edits that make the page what was chosen, tried on a copy first; or why none can be (S18.18). */
+  planPage: (change: PageChange) => invoke<PagePlan | null>('page_plan', { change }),
   /** The bibliography index, built fresh from disk (S7.2). Empty when there is no root file. */
   bibliographyIndex: () => invoke<BibliographyIndex>('bibliography_index'),
   /** The five bibliography health checks (S8.3), built fresh from disk. Empty when there is no
@@ -702,7 +790,7 @@ export const ipc = {
   /** Fetch the identified entry, deduplicate against the project's bibliography, and — on a
    * miss — append a new entry to the first `.bib` file the document names. Rejects with a
    * sentence: no network, nothing found for the identifier, or no `.bib` file to append to. */
-  pasteCite: (pasted: string) => invoke<PasteCiteResult>('paste_cite', { pasted }),
+  pasteCite: (pasted: string, createBib = false) => invoke<PasteCiteResult>('paste_cite', { pasted, createBib }),
 
   /** Probe once for a running Zotero + Better BibTeX (S8.1). Not polled automatically — call
    * this when the author opens whatever UI offers linking a collection (S8.2). */
@@ -758,7 +846,7 @@ export const ipc = {
    * plainly what is being allowed; the default button is the safe one. */
   confirmShellEscape: (folder: string): Promise<boolean> =>
     ask(
-      `Documents in this folder will be able to run any program on this computer while they build. ` +
+      `Documents in this folder will be able to run any program on this computer while the PDF is made. ` +
         `That is what minted needs to colour code, and it is also how a document could do harm.\n\n` +
         `Allow it only for documents you trust. It is remembered for this folder on this computer, ` +
         `and never stored with the document.\n\n${folder}`,
@@ -884,7 +972,7 @@ export const ipc = {
   applyTextSize: (size: TextSize) => invoke<void>('apply_text_size', { size }),
   preferences: () => invoke<Preferences>('preferences'),
   /** Change what is given and leave the rest; answers with all of them. */
-  setPreferences: (change: Partial<{ place: string; author: string; textSize: TextSize; colours: Colours }>) =>
+  setPreferences: (change: Partial<Omit<Preferences, 'place'> & { place: string }>) =>
     invoke<Preferences>('set_preferences', { change }),
   /** S11.11: the starter templates, for the New page. */
   templateList: () => invoke<TemplateInfo[]>('template_list'),
@@ -901,7 +989,7 @@ export const ipc = {
   /** S16.3: stop offering a report (it is kept on disk). */
   crashDismiss: (id: string) => invoke<void>('crash_dismiss', { id }),
   /** S14.3b: every comment in the project, reanchored against the files on disk. Rejects with a sentence when the folder is not a Git repository. */
-  commentsList: () => invoke<CommentRow[]>('comments_list'),
+  commentsList: () => invoke<CommentList>('comments_list'),
   /** S14.3d: exchange comments with the remote, after a successful Sync. */
   commentsSync: () => invoke<CommentsSync>('comments_sync'),
   /** S14.3b: comment on `from..to` (UTF-16 units) of `text`, the editor's buffer. Resolves to the comment's id. */

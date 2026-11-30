@@ -8,6 +8,7 @@ import {
   type ExternalChangeFacts,
 } from './document';
 import type { TextOp } from './ipc';
+import { words } from './words';
 
 /** A backend that records writes and computes a naive whole-text replacement diff. */
 function fakeBackend() {
@@ -158,6 +159,127 @@ describe('OpenDocument', () => {
     expect(doc.dirty).toBe(false);
     expect(recovered).toBe(1);
     doc.dispose();
+  });
+
+  describe('a disk that takes its time', () => {
+    /** A backend whose writes are answered by hand, oldest first. */
+    function slowBackend() {
+      const fake = fakeBackend();
+      const waiting: Array<{ contents: string; resolve: () => void; reject: (error: unknown) => void }> = [];
+      fake.backend.writeFile = (_path, contents) =>
+        new Promise((resolve, reject) => waiting.push({ contents, resolve, reject }));
+      return { ...fake, waiting };
+    }
+
+    it('is given one save of a file at a time, and then the newest text', async () => {
+      const { backend, waiting } = slowBackend();
+      const doc = new OpenDocument('main.tex', '', backend);
+      doc.ytext.insert(0, 'a');
+      const first = doc.save();
+      doc.ytext.insert(1, 'b');
+      const second = doc.save();
+      doc.ytext.insert(2, 'c');
+      const third = doc.save();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(waiting.map((write) => write.contents)).toEqual(['a']);
+      waiting[0]!.resolve();
+      await first;
+      await vi.advanceTimersByTimeAsync(0);
+      waiting[1]!.resolve();
+      await Promise.all([second, third]);
+      expect([waiting.map((write) => write.contents), doc.dirty]).toEqual([['a', 'abc'], false]);
+      doc.dispose();
+    });
+
+    it('is still told that typing was taken back while it was saving', async () => {
+      const { backend, waiting } = slowBackend();
+      const doc = new OpenDocument('main.tex', 'old', backend);
+      doc.ytext.insert(3, '!');
+      const first = doc.save();
+      doc.ytext.delete(3, 1);
+      const second = doc.save();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(doc.dirty).toBe(true);
+      waiting[0]!.resolve();
+      await first;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(waiting.map((write) => write.contents)).toEqual(['old!', 'old']);
+      waiting[1]!.resolve();
+      await second;
+      expect(doc.dirty).toBe(false);
+      doc.dispose();
+    });
+
+    it('is tried again by a save that was waiting for one that failed', async () => {
+      const { backend, waiting } = slowBackend();
+      const doc = new OpenDocument('main.tex', '', backend);
+      doc.ytext.insert(0, 'a');
+      const first = doc.save();
+      const second = doc.save();
+      waiting[0]!.reject('disk full');
+      await expect(first).rejects.toBe('disk full');
+      await vi.advanceTimersByTimeAsync(0);
+      waiting[1]!.resolve();
+      expect([await second, doc.dirty]).toEqual([true, false]);
+      doc.dispose();
+    });
+
+    it('gets nothing from a waiting save once saves are held', async () => {
+      const { backend, waiting } = slowBackend();
+      const doc = new OpenDocument('main.tex', '', backend);
+      doc.ytext.insert(0, 'a');
+      const first = doc.save();
+      doc.ytext.insert(1, 'b');
+      const second = doc.save();
+      doc.holdSaves();
+      waiting[0]!.resolve();
+      expect([await first, await second, waiting.length, doc.dirty]).toEqual([true, false, 1, true]);
+      doc.dispose();
+    });
+
+    it('is spoken of once when a save has had no answer, whoever asked for it, and taken back when it has', async () => {
+      const { backend, waiting } = slowBackend();
+      const doc = new OpenDocument('main.tex', '', backend);
+      const said: string[] = [];
+      doc.onSaveError = (error) => said.push(String(error));
+      doc.onSaveRecovered = () => said.push('saved');
+      doc.ytext.insert(0, 'a');
+      const saving = doc.save(false);
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(said).toEqual([]);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(said).toEqual([words.diskNotAnswering]);
+      waiting[0]!.resolve();
+      await saving;
+      expect(said).toEqual([words.diskNotAnswering, 'saved']);
+      doc.dispose();
+    });
+
+    it('says why, when the answer it gives at last is that it cannot', async () => {
+      const { backend, waiting } = slowBackend();
+      const doc = new OpenDocument('main.tex', '', backend);
+      const said: string[] = [];
+      doc.onSaveError = (error) => said.push(String(error));
+      doc.ytext.insert(0, 'a');
+      void doc.saveOrSay();
+      await vi.advanceTimersByTimeAsync(6000);
+      waiting[0]!.reject('Input/output error');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(said).toEqual([words.diskNotAnswering, 'Input/output error']);
+      doc.dispose();
+    });
+
+    it('is not spoken of for a document that was closed', async () => {
+      const { backend } = slowBackend();
+      const doc = new OpenDocument('main.tex', '', backend);
+      const said: string[] = [];
+      doc.onSaveError = (error) => said.push(String(error));
+      doc.ytext.insert(0, 'a');
+      void doc.save();
+      doc.dispose();
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(said).toEqual([]);
+    });
   });
 
   // R6.23. `save()` cancels the pending timer before it writes, and only `autosave` re-armed one when
@@ -592,5 +714,61 @@ describe('a file with CRLF line endings (R7.11)', () => {
     expect(lineEndingOf('a\nb\nc\r\n')).toBe('lf');
     expect(lineEndingOf('no line break')).toBe('lf');
     expect(lineEndingOf('')).toBe('lf');
+  });
+});
+
+describe('applyLine', () => {
+  const doc = (text: string) => new OpenDocument('main.tex', text, fakeBackend().backend);
+  const edit = { file: 'main.tex', line: 2, expected: 'b', text: 'new' };
+
+  it('adds after, before or in place of lines that are still as they were, and declines others', () => {
+    const after = doc('a\nb\nc');
+    expect(after.applyLine({ ...edit, how: 'after' })).toBe(true);
+    expect(after.text()).toBe('a\nb\nnew\nc');
+    const before = doc('a\nb\nc');
+    expect(before.applyLine({ ...edit, text: 'x\ny', how: 'before' })).toBe(true);
+    expect(before.text()).toBe('a\nx\ny\nb\nc');
+    const replaced = doc('a\nb\nc');
+    expect(replaced.applyLine({ ...edit, expected: 'b\nc', how: 'replace' })).toBe(true);
+    expect(replaced.text()).toBe('a\nnew');
+    const last = doc('a');
+    expect(last.applyLine({ ...edit, line: 1, expected: 'a', how: 'after' })).toBe(true);
+    expect(last.text()).toBe('a\nnew');
+
+    const declined = doc('a\nb\n');
+    for (const other of [{ line: 1 }, { line: 4, expected: '' }, { line: 0, expected: '' }, { expected: 'b\n\n' }, { file: 'set.tex' }]) {
+      expect(declined.applyLine({ ...edit, how: 'after', ...other })).toBe(false);
+    }
+    expect(declined.text()).toBe('a\nb\n');
+    expect(declined.dirty).toBe(false);
+  });
+
+  it('is one undo step with the edit just before it', () => {
+    const one = doc('a\nb\nc');
+    one.undo.stopCapturing();
+    one.ydoc.transact(() => one.ytext.insert(one.ytext.length, ' typed'));
+    one.applyLine({ ...edit, how: 'after' });
+    one.undo.stopCapturing();
+    expect(one.text()).toBe('a\nb\nnew\nc typed');
+    one.undo.undo();
+    expect(one.text()).toBe('a\nb\nc');
+  });
+
+  it('can be in no history, and is saved all the same', () => {
+    const one = doc('a\nb\nc');
+    one.applyLine({ ...edit, how: 'after' }, false);
+    one.undo.undo();
+    expect([one.text(), one.dirty]).toEqual(['a\nb\nnew\nc', true]);
+  });
+
+  it('is saved as any edit is', async () => {
+    const { backend, writes } = fakeBackend();
+    const one = new OpenDocument('main.tex', '﻿a\r\nb\r\n', backend);
+    expect(one.savedText).toBe('a\nb\n');
+    one.applyLine({ ...edit, how: 'after' });
+    expect(one.savedText).toBe('a\nb\n');
+    await one.save();
+    expect(writes[0]!.contents).toBe('﻿a\r\nb\r\nnew\r\n');
+    expect(one.savedText).toBe('a\nb\nnew\n');
   });
 });

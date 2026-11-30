@@ -35,7 +35,7 @@ import { crash } from './crash.svelte';
 import { sessionCommitMessage } from './session-commit';
 import { lineAt, locateInBuffer } from './comments';
 import { ipc, type AssistantAction, type CommentRow, type CompileEvent, type Diagnostic, type Finding, type FsEvent, type GitHubRepository, type LspEvent, type ProjectInfo, type SnapshotRow, type Visibility } from './ipc';
-import { decideExternalChange, type DocumentBackend } from './document';
+import { decideExternalChange, type DocumentBackend, type OpenDocument } from './document';
 import { DocumentManager } from './documents';
 import { diagnosticPlace, type DrawerFilter } from './drawer';
 import { firstLocation } from './editor/definition';
@@ -48,7 +48,9 @@ import { isPublishDiagnosticsParams, type Hover } from './lsp-protocol';
 import { PagePictures } from './page-picture';
 import { mergeOutline, scanOutline, type OutlineItem } from './outline';
 import { shouldCompileFor, toRelative } from './paths';
+import { forgetSettings, readSettings, settingsMayHaveChanged } from './settings.svelte';
 import { startScreen } from './start.svelte';
+import { newProject } from './templates.svelte';
 import { words } from './words';
 import { app, type ActivityView, type Conflict, type Pane } from './state.svelte';
 
@@ -62,6 +64,7 @@ const backend: DocumentBackend = {
     // The server hears about the new text here rather than on every keystroke: a save is
     // already debounced to 700 ms idle, and `didChange` is the message TexLab reparses on.
     syncDocumentToServer(path);
+    settingsMayHaveChanged(path);
     void triggerCompile();
   },
 };
@@ -478,6 +481,12 @@ export async function refreshOutline(): Promise<void> {
     return;
   }
   const epoch = projectEpoch;
+  // The server hears of text when it is saved, which is later than this: its lines and the scan's would
+  // not be the same, and every heading below an added line would be listed twice. Text it has is not sent.
+  const absolute = absolutePath(path);
+  if (absolute) {
+    await lsp.didChange(absolute, doc.text()).catch((error) => console.warn('language server:', error));
+  }
   const symbols = await lspDocumentSymbols(path);
   if (app.activePath !== path) return; // a different tab is active now; that call's own refresh owns this
   // The same path in another project is not the same tab: two projects both have a `main.tex` (R6.6).
@@ -1048,6 +1057,7 @@ export async function restoreSnapshotFile(): Promise<void> {
   snapshots.restoring = true;
   snapshots.viewError = null;
   try {
+    await manager.whenWritten();
     await ipc.snapshotRestore(row.id, path);
     snapshots.restored = `Restored ${path}. The version it replaced is kept in this list.`;
     await refreshSnapshots();
@@ -1120,6 +1130,7 @@ export async function cloneRepository(): Promise<void> {
       clone.error = staying;
       return;
     }
+    if (cloneIsGivenUp) return buildWhatChanged();
     const parent = await ipc.pickParentFolder();
     if (!parent || cloneIsGivenUp) return buildWhatChanged();
     clone.cloning = true;
@@ -1869,6 +1880,7 @@ async function runGitVerb<T>(verb: () => Promise<T>): Promise<T | null> {
   git.lastDiscard = null;
   git.lastSync = null;
   try {
+    await manager.whenWritten();
     return await verb();
   } catch (error) {
     git.error = String(error);
@@ -2103,19 +2115,40 @@ async function probeEngine(): Promise<void> {
  * still unanswered. Answers `null` when it is safe to go on, and otherwise the sentence that says
  * why not, for the caller to show where the author is looking (R6.9: a window that is about to make
  * or download a project asks first, so nothing is made that cannot then be opened).
+ *
+ * A disk may never answer a save, so `stopped` ends the waiting, a moment after it: the save is then
+ * most likely a slow one that has just landed, and there is nothing to tell.
  */
-export async function whyNotToLeaveProject(): Promise<string | null> {
+async function whyNotToLeaveProject(stopped?: Promise<void>): Promise<string | null> {
   if (app.conflict) {
     return `Answer the question about ${app.conflict.path} first: keep your version, or load the one on disk.`;
   }
   let reason = '';
-  try {
-    await manager.saveAll();
-  } catch (error) {
-    reason = ` (${String(error)})`;
-  }
+  let isAnswered = false;
+  const saving = manager
+    .saveAll()
+    .catch((error) => {
+      reason = ` (${String(error)})`;
+    })
+    .finally(() => {
+      isAnswered = true;
+    });
+  const given = stopped?.then(() => new Promise((resolve) => setTimeout(resolve, STOPPED_SAVE_MS)));
+  await Promise.race(given ? [saving, given] : [saving]);
   const unsaved = manager.dirtyPaths();
   if (unsaved.length === 0) return null;
+  if (!isAnswered) {
+    const sentence = words.stillBeingSaved(unsaved.join(', '));
+    const epoch = projectEpoch;
+    void saving.then(() => {
+      if (epoch !== projectEpoch || reason) return;
+      if (startScreen.message?.text === sentence) startScreen.message = null;
+      if (app.notice === sentence) app.notice = null;
+      if (newProject.error === sentence) newProject.error = null;
+      buildWhatChanged();
+    });
+    return sentence;
+  }
   return `${unsaved.join(', ')} could not be saved${reason}, so the folder was not changed. The text is still in the editor.`;
 }
 
@@ -2133,9 +2166,13 @@ let newestBuildOfAProjectLeft = 0;
 
 /** Say why something did not happen, where the person is looking: on the start screen when that is up
  * or when there is nothing else, and above the editor otherwise. */
-export function tell(sentence: string): void {
-  if (startScreen.visible || !app.project) startScreen.message = { kind: 'refusal', text: sentence };
-  else app.notice = sentence;
+export function tell(sentence: string, action: typeof app.noticeAction = null): void {
+  if (startScreen.visible || !app.project) {
+    startScreen.message = { kind: 'refusal', text: sentence };
+    return;
+  }
+  app.notice = sentence;
+  app.noticeAction = action;
 }
 
 /** Say what has become of a file's text: above the editor, where it stays, and on the start screen too
@@ -2153,6 +2190,10 @@ function folderName(path: string): string {
 /** Whether *Stop* was pressed for the opening now being read, so that its refusal is not reported: the
  * person asked for it and knows. */
 let stopAsked = false;
+/** Says so to whoever is waiting for the save that comes before the reading. */
+let endTheWait = () => {};
+/** How long a save may still take once *Stop* was pressed. */
+const STOPPED_SAVE_MS = 500;
 /** Whether a build was asked for while a folder was being opened. It is made if the opening is refused. */
 let buildAskedWhileOpening = false;
 
@@ -2160,6 +2201,7 @@ let buildAskedWhileOpening = false;
 export async function stopOpening(): Promise<void> {
   if (app.opening === null) return;
   stopAsked = true;
+  endTheWait();
   // Nothing to say if this fails: the opening itself goes on and reports how it ended.
   await ipc.stopOpening().catch(() => false);
 }
@@ -2199,7 +2241,8 @@ async function openFolderNow(
   startScreen.message = null;
   let info: ProjectInfo;
   try {
-    const staying = await whyNotToLeaveProject();
+    const stopped = new Promise<void>((resolve) => (endTheWait = resolve));
+    const staying = await whyNotToLeaveProject(stopped);
     // No `await` between that answer and this line: an edit in the gap would be saved by the 700 ms
     // timer whenever it liked.
     manager.holdSaves('opening');
@@ -2253,6 +2296,8 @@ async function openFolderNow(
     // command below; later ones arrive as events.
     bibliography.index = null;
     void refreshBibliography();
+    forgetSettings();
+    void readSettings();
     // The previous project's changes are not this one's, and the new project may not be in Git
     // at all. Both are settled by the first refresh; until it answers, show neither.
     git.status = NO_CHANGES;
@@ -2346,6 +2391,7 @@ export async function showChosenFile(file: string, info: ProjectInfo): Promise<v
 function forgetWhatTheOldProjectLeftOpen(): void {
   comments.rows = null;
   comments.error = null;
+  comments.keptHere = false;
   comments.draft = null;
   comments.body = '';
   // The list is read when the view is shown; if it is showing now, it would say "Reading…" for good.
@@ -2395,38 +2441,51 @@ export async function openFile(relativePath: string): Promise<void> {
     app.notice = `Answer the question about ${app.conflict.path} first: keep your version, or load the one on disk.`;
     return;
   }
-  if (manager.isOpen(relativePath)) {
-    app.activePath = relativePath;
-    void refreshOutline();
-    return;
-  }
+  if (!manager.isOpen(relativePath) && !(await openBehind(relativePath))) return;
+  app.activePath = relativePath;
+  void refreshOutline();
+}
+
+/** The file's tab, if it has one. */
+export function openDocument(path: string): OpenDocument | undefined {
+  return manager.get(path);
+}
+
+/** Opens a file in a tab that is not brought forward, or answers the one it has. `null` if it could not be
+ * opened, which has been said. */
+export async function openBehind(path: string): Promise<OpenDocument | null> {
+  const open = manager.get(path);
+  if (open) return open;
   // A second request for a file whose first read is still out waits for that read and ends there:
   // both would find the file not open, both would read it, and the second `manager.open` would
   // replace the first's `Y.Doc` and put the path in the tab row twice (review finding R6.3).
-  const readingNow = opensInFlight.get(relativePath);
-  if (readingNow) {
-    await readingNow;
-    return;
-  }
-  const reading = openFileFromDisk(relativePath);
-  opensInFlight.set(relativePath, reading);
+  const readingNow = opensInFlight.get(path);
+  if (readingNow) return readingNow;
+  const reading = openFileFromDisk(path);
+  opensInFlight.set(path, reading);
   try {
-    await reading;
+    return await reading;
   } finally {
     // Another document may be reading one of the same name by now.
-    if (opensInFlight.get(relativePath) === reading) opensInFlight.delete(relativePath);
+    if (opensInFlight.get(path) === reading) opensInFlight.delete(path);
   }
 }
 
 /** Files whose first read has been asked for and has not come back, by path. */
-const opensInFlight = new Map<string, Promise<void>>();
+const opensInFlight = new Map<string, Promise<OpenDocument | null>>();
 
-async function openFileFromDisk(relativePath: string): Promise<void> {
+/** Writes what is not on disk yet, and says it if that fails. Not a file someone deleted: nobody asked. */
+export async function saveOpenFiles(): Promise<void> {
+  const docs = manager.tabs().map((path) => manager.get(path)!);
+  await Promise.all(docs.filter((doc) => !doc.isOnlyGone).map((doc) => doc.saveOrSay()));
+}
+
+async function openFileFromDisk(relativePath: string): Promise<OpenDocument | null> {
   const epoch = projectEpoch;
   try {
     const text = await ipc.readFile(relativePath);
     // The folder was changed while the file was being read: this text belongs to the old project.
-    if (epoch !== projectEpoch) return;
+    if (epoch !== projectEpoch) return null;
     const doc = manager.open(relativePath, text);
     doc.onDirtyChange = (isDirty) => setDirty(relativePath, isDirty);
     doc.onTextChange = () => {
@@ -2444,11 +2503,11 @@ async function openFileFromDisk(relativePath: string): Promise<void> {
       if (startScreen.message?.text.startsWith(unsavedNotice)) startScreen.message = null;
     };
     syncTabs();
-    app.activePath = relativePath;
     tellServer((absolute) => lsp.didOpen(absolute, text), relativePath);
-    void refreshOutline();
+    return doc;
   } catch (error) {
     app.notice = `Could not open ${relativePath}: ${String(error)}`;
+    return null;
   }
 }
 
@@ -2695,7 +2754,7 @@ export async function disallowShellEscape(): Promise<void> {
   try {
     await ipc.disallowShellEscape();
     app.shellEscapeAllowed = false;
-    app.notice = 'Documents in this folder can no longer run programs while they build.';
+    app.notice = 'Documents in this folder can no longer run programs while the PDF is made.';
   } catch (error) {
     app.notice = String(error);
   }
@@ -2705,6 +2764,7 @@ export async function setRootFile(relativePath: string): Promise<void> {
   try {
     const before = app.project?.rootFile;
     app.project = await ipc.setRootFile(relativePath);
+    void readSettings();
     if (app.project.rootFile !== before) {
       // The PDF on screen is the other file's. Rust has put the kept one away too.
       app.hasPdf = app.project.hasPdf;
@@ -2758,9 +2818,9 @@ export function toggleCommandPalette(): void {
 registerCommand({ id: 'save', title: 'Save', category: 'action', shortcut: 'Ctrl S', run: () => void saveNow() });
 registerCommand({
   id: 'compile',
-  title: 'Build',
+  title: words.updatePdf,
   category: 'action',
-  shortcut: 'Ctrl B',
+  shortcut: 'F5',
   run: () => void triggerCompile(),
 });
 // S9.8. Both always listed, each a no-op in the state where it means nothing: the registry is
@@ -2790,11 +2850,12 @@ registerCommand({
   run: () => openPdfFind(),
 });
 // ---------------------------------------------------------------------------------------------
-// S14.3c: comments. Kept in the project's Git history by Rust; nothing here sends them anywhere.
+// S14.3c: comments. Kept by Rust in the document's Git history, or on this computer where it has none
+// (S18.15); nothing here sends them anywhere.
 // ---------------------------------------------------------------------------------------------
 
-/** Read every comment. A folder that is not a Git repository answers with a sentence, kept as
- * `comments.error` and shown in place of the list rather than as a failure. */
+/** Read every comment. One that cannot be read answers with a sentence, kept as `comments.error` and
+ * shown in place of the list rather than as a failure. */
 export async function refreshComments(): Promise<void> {
   if (!app.project) {
     comments.rows = null;
@@ -2802,7 +2863,9 @@ export async function refreshComments(): Promise<void> {
     return;
   }
   try {
-    comments.rows = await ipc.commentsList();
+    const list = await ipc.commentsList();
+    comments.rows = list.rows;
+    comments.keptHere = list.keptHere;
     comments.error = null;
   } catch (error) {
     comments.rows = null;
@@ -2959,7 +3022,7 @@ registerCommand({
 // the drawer closed too — a clean build closes it — and the palette is that one action.
 registerCommand({
   id: 'toggle-drawer',
-  title: 'Toggle diagnostics',
+  title: 'Show or hide the problems',
   category: 'action',
   run: () => toggleDrawer(),
 });
@@ -3077,7 +3140,7 @@ export function openPdfFind(): void {
 /**
  * SyncTeX forward search (S3.4): the cursor's line in the active file to a spot in the PDF.
  * Its one caller is the Ctrl-Alt-J key (`editor/synctex.ts`), an explicit command, so a miss says
- * why — "Build the project first", or "Nothing typeset for main.tex:7" over a blank line — the
+ * why — "There is no PDF yet", or "Nothing in the PDF comes from line 7" over a blank line — the
  * way `syncTexInverse` does for a double-click (R6.18). A key that does nothing and says nothing
  * looks broken. If forward search is ever run on cursor movement, give that caller its own quiet
  * entry point; do not make this one silent again. `PdfPane.svelte` is what turns the request into
@@ -3412,6 +3475,7 @@ async function handleFsEvent(event: FsEvent): Promise<void> {
   const isSavedPdf = [pdfSavedAt, `${pdfSavedAt}.pdf`].some((saved) => toRelative(saved, project.rootDir) === relative);
   if (!isSavedPdf) changedSinceBuild = true;
 
+  settingsMayHaveChanged(relative);
   await reconcileOpenDocument(relative, event.exists);
   if (relative.endsWith('.tex') && !manager.isOpen(relative)) void refreshPlaceholdersOnDisk(relative, event.exists);
 
@@ -3446,6 +3510,7 @@ async function reconcileOpenDocument(relative: string, existsOnDisk: boolean): P
     let diskText: string | null = null;
     if (existsOnDisk) {
       try {
+        await doc.whenWritten();
         diskText = await ipc.readFile(relative);
       } catch (error) {
         // A transient read failure is not an answer; the next event will bring another. A file that
@@ -3521,7 +3586,9 @@ function scheduleTreeRefresh() {
   treeRefreshTimer = setTimeout(async () => {
     treeRefreshTimer = null;
     try {
+      const root = app.project?.rootFile;
       app.project = await ipc.refreshTree();
+      if (app.project.rootFile !== root) void readSettings();
     } catch {
       /* the project may have been closed meanwhile */
     }

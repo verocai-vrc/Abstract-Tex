@@ -11,6 +11,7 @@ rust-version.workspace = true
 abstract-tex-includes = { path = "../abstract-tex-includes" }
 # Named beside `zip` for its default feature, which is the decompressor `zip` then uses.
 flate2 = { workspace = true }
+icu_normalizer = { workspace = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
 zip = { workspace = true }

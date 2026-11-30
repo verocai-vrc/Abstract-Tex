@@ -3,9 +3,12 @@
 // this into the command palette, the table is what the palette lists — which is why it holds a
 // human-readable label next to each chord instead of only the chord.
 //
-// One dispatcher, not two: CodeMirror's keymap used to bind `Mod-s`/`Mod-b`/`F5` as well, and a
+// One dispatcher, not two: CodeMirror's keymap used to bind `Mod-s` and `F5` as well, and a
 // CodeMirror binding that handles a key calls preventDefault but does *not* stop propagation,
-// so `Ctrl B` pressed inside the editor reached both handlers and compiled twice.
+// so `F5` pressed inside the editor reached both handlers and compiled twice. `Ctrl B`, `I` and `U`
+// are the editor's own (S18.4) and are not here: they mean nothing outside the text.
+
+import { words } from './words';
 
 export type Action =
   | 'home'
@@ -18,11 +21,12 @@ export type Action =
   | 'command-palette'
   | 'view-files'
   | 'view-source-control'
-  | 'find-in-pdf';
+  | 'find-in-pdf'
+  | 'toolbar';
 
 export interface Shortcut {
   action: Action;
-  /** `Mod` is Ctrl on Windows and Linux, ⌘ on macOS; `Shift` is itself. Displayed as written,
+  /** `Mod` is Ctrl on Windows and Linux, ⌘ on macOS; `Shift` and `Alt` are themselves. Displayed as written,
    * so keep it short. */
   keys: string;
   label: string;
@@ -32,8 +36,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   // S17.5: the start screen, over the document or not.
   { action: 'home', keys: 'Mod-Shift-H', label: 'Home' },
   { action: 'save', keys: 'Mod-S', label: 'Save' },
-  { action: 'compile', keys: 'Mod-B', label: 'Build' },
-  { action: 'compile', keys: 'F5', label: 'Build' },
+  { action: 'compile', keys: 'F5', label: words.updatePdf },
   { action: 'open-folder', keys: 'Mod-O', label: 'Open a document…' },
   // S11.11: the front door for someone with no .tex yet (DESIGN.md §6).
   // S11.12: F8 is "next problem" in VS Code, and a placeholder is the same kind of thing: a place the
@@ -49,6 +52,9 @@ export const SHORTCUTS: readonly Shortcut[] = [
   // Searching the text of the PDF. Plain Ctrl F is not here on purpose: it belongs to whatever has
   // focus (the editor's search, or the PDF pane's own bar). This one works from anywhere.
   { action: 'find-in-pdf', keys: 'Mod-Shift-F', label: 'Find in the PDF' },
+  // S18.5: Word's key, and the one GNOME does not keep for itself.
+  { action: 'toolbar', keys: 'F10', label: words.format.goTo },
+  { action: 'toolbar', keys: 'Alt-F10', label: words.format.goTo },
 ];
 
 /** The fields of a `KeyboardEvent` the table cares about, so tests need not build a real one. */
@@ -65,16 +71,14 @@ export interface KeyFacts {
 
 /** Which action, if any, this keypress asks for. */
 export function shortcutFor(event: KeyFacts): Action | null {
-  // Alt is not part of any chord here, and a chord that ignored it would steal `Alt F5` from
-  // whatever the platform means by that. Shift *is* part of two chords since S10.3a, so it is
-  // matched exactly rather than rejected: `Ctrl Shift S` must still reach the platform, which
-  // it does, because no entry in the table asks for it.
-  if (event.altKey) return null;
+  // Shift and Alt are matched exactly, not ignored: `Ctrl Shift S` and `Alt F5` must still reach the
+  // platform, and Windows reports AltGr as Ctrl Alt, with which people type letters.
   const mod = event.ctrlKey || event.metaKey;
   for (const shortcut of SHORTCUTS) {
     const chord = splitChord(shortcut.keys);
     if (chord.mod !== mod) continue;
     if (chord.shift !== event.shiftKey) continue;
+    if (chord.alt !== event.altKey) continue;
     if (keyForChord(event).toLowerCase() === chord.key.toLowerCase()) return shortcut.action;
   }
   return null;
@@ -97,6 +101,7 @@ function keyForChord(event: KeyFacts): string {
 interface Chord {
   mod: boolean;
   shift: boolean;
+  alt: boolean;
   key: string;
 }
 
@@ -104,5 +109,5 @@ interface Chord {
 function splitChord(keys: string): Chord {
   const parts = keys.split('-');
   const key = parts.pop() ?? keys;
-  return { mod: parts.includes('Mod'), shift: parts.includes('Shift'), key };
+  return { mod: parts.includes('Mod'), shift: parts.includes('Shift'), alt: parts.includes('Alt'), key };
 }

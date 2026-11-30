@@ -25,6 +25,9 @@
   --error: #b0322a;
   --error-bg: rgba(176, 50, 42, 0.08);
   --ok-bg: rgba(44, 120, 75, 0.12);
+  /* Find and replace (S18.16): every word found, and the one found now. */
+  --match: rgba(230, 170, 0, 0.28);
+  --match-current: rgba(230, 140, 0, 0.55);
 
   --syn-command: #1f3a5f;
   --syn-keyword: #7a2e8a;
@@ -33,6 +36,7 @@
   --syn-bracket: #8a5a00;
   --syn-number: #9c5b00;
   --syn-string: #2c784b;
+  --markup: #5d6570;
 
   --activity-bar-width: 44px;
   --sidebar-width: 240px;
@@ -60,6 +64,8 @@
   --error: #ef7a70;
   --error-bg: rgba(239, 122, 112, 0.1);
   --ok-bg: rgba(108, 207, 142, 0.14);
+  --match: rgba(230, 180, 92, 0.22);
+  --match-current: rgba(230, 160, 60, 0.42);
 
   --syn-command: #8fb3e6;
   --syn-keyword: #d19ae0;
@@ -68,6 +74,7 @@
   --syn-bracket: #e6b45c;
   --syn-number: #e6b45c;
   --syn-string: #6ccf8e;
+  --markup: #979fa9;
 }
 
 /* The two high-contrast palettes: 7:1 for every text colour, 3:1 for every line, also on a chosen row. */
@@ -91,6 +98,8 @@
   --error: #7d0f0a;
   --error-bg: rgba(125, 15, 10, 0.07);
   --ok-bg: rgba(11, 74, 36, 0.1);
+  --match: rgba(255, 205, 0, 0.45);
+  --match-current: rgba(255, 150, 0, 0.7);
 
   --syn-command: #0b2d6b;
   --syn-keyword: #4f1260;
@@ -99,6 +108,7 @@
   --syn-bracket: #523200;
   --syn-number: #5c3300;
   --syn-string: #0b4a24;
+  --markup: #33383e;
 }
 
 :root[data-look='contrast-dark'] {
@@ -121,6 +131,8 @@
   --error: #ffb3ac;
   --error-bg: rgba(255, 130, 120, 0.12);
   --ok-bg: rgba(108, 207, 142, 0.16);
+  --match: rgba(255, 210, 122, 0.25);
+  --match-current: rgba(255, 170, 60, 0.42);
 
   --syn-command: #a9ccff;
   --syn-keyword: #ecb9f7;
@@ -129,6 +141,7 @@
   --syn-bracket: #ffd27a;
   --syn-number: #ffd27a;
   --syn-string: #8be8a8;
+  --markup: #cdd2d8;
 }
 
 /* Until `look.svelte.ts` has said: an empty window, and it must not be a white one on a dark screen. */
@@ -222,19 +235,32 @@ kbd {
   height: 100%;
 }
 
-/* Application layout: toolbar / [activity bar | left pane | editor(+drawer) | pdf] / status bar.
+/* Application layout: top bar / toolbar / [activity bar | left pane | editor(+drawer) | pdf] / status bar.
+   Each child names its row: the toolbar can be hidden (S18.5), and what names none moves up.
    The left pane has two tenants since S10.3a — the file tree and Source Control — and the
    activity bar to its left chooses which one is in it. */
 .app {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) var(--statusbar-height);
+  grid-template-rows: auto auto minmax(0, 1fr) var(--statusbar-height);
   grid-template-columns: var(--activity-bar-width) var(--sidebar-width) minmax(320px, 1fr) minmax(320px, 1fr);
   height: 100%;
 }
 .app > .toolbar {
+  grid-row: 1;
   grid-column: 1 / -1;
 }
+.app > .format-bar {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+.app > .activity-bar,
+.app > .left-pane,
+.app > .editor-column,
+.app > .pdf-column {
+  grid-row: 3;
+}
 .app > .statusbar {
+  grid-row: 4;
   grid-column: 1 / -1;
 }
 
@@ -254,7 +280,7 @@ kbd {
    CodeMirror measure themselves, and the PDF keeps its place. */
 @media (max-width: 923px) {
   .app {
-    grid-template-rows: auto minmax(0, 1fr) minmax(var(--statusbar-height), auto);
+    grid-template-rows: auto auto minmax(0, 1fr) minmax(var(--statusbar-height), auto);
     grid-template-columns: var(--activity-bar-width) minmax(0, 1fr);
   }
   .app > .toolbar {
@@ -275,13 +301,16 @@ kbd {
   .app > .statusbar > .spacer {
     display: none;
   }
+  .app:not([data-pane='write']) > .format-bar {
+    display: none;
+  }
   .app > .activity-bar {
-    grid-area: 2 / 1;
+    grid-area: 3 / 1;
   }
   .app > .left-pane,
   .app > .editor-column,
   .app > .pdf-column {
-    grid-area: 2 / 2;
+    grid-area: 3 / 2;
     visibility: hidden;
   }
   .app[data-pane='files'] > .left-pane,
@@ -802,6 +831,9 @@ kbd {
   padding: 6px 10px;
   font-size: 12px;
   border-bottom: 1px solid var(--border);
+}
+.bar button {
+  flex: none;
 }
 .bar.conflict {
   background: var(--error-bg);

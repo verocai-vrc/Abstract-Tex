@@ -78,6 +78,12 @@ export class DocumentManager {
     for (const doc of this.docs.values()) doc.releaseSaves(reason);
   }
 
+  /** Ends when no tab's write is waiting for the disk: what is about to change a file must not overtake
+   * one, which would then land on top of it. */
+  async whenWritten(): Promise<void> {
+    for (const path of [...this.order]) await this.docs.get(path)?.whenWritten();
+  }
+
   /** Paths with edits not yet written to disk, in tab order. */
   dirtyPaths(): string[] {
     return this.order.filter((path) => this.docs.get(path)!.dirty);

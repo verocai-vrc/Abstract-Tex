@@ -79,17 +79,8 @@ pub enum CommentsError {
     Write(#[source] git2::Error),
     #[error("a comment could not be read back: {0}")]
     Read(#[source] git2::Error),
-    #[error("this folder is not a Git repository")]
-    NotARepository,
     #[error("a stored comment was not valid JSON: {0}")]
     Malformed(#[source] serde_json::Error),
-}
-
-/// Open the repository whose root is exactly `root`. Deliberately not one found by looking upwards: a
-/// project folder that merely sits inside some other repository must not quietly keep its comments
-/// in that one's history.
-pub fn open(root: &std::path::Path) -> Result<Repository, CommentsError> {
-    abstract_tex_snapshot::repository_at(root).ok_or(CommentsError::NotARepository)
 }
 
 /// The name comments are signed with: the author's Git identity, or a neutral stand-in. Same rule
@@ -182,6 +173,63 @@ fn write_blob_on_ref(
     }
     Err(CommentsError::Write(last_contention.unwrap_or_else(|| {
         git2::Error::from_str("the comments ref kept changing under this write")
+    })))
+}
+
+/// Copy into `to` every comment and resolution that `from` has and `to` does not, as one new commit on
+/// `to`'s [`COMMENTS_REF`] (S18.15: when a folder whose comments were kept on this computer becomes a
+/// Git repository). Answers how many were copied. Each is a blob named by its own id, so what is there
+/// already is the same file, and nothing is ever doubled; `from` is not changed.
+pub fn carry_across(from: &Repository, to: &Repository) -> Result<usize, CommentsError> {
+    let Some(source) = current_commit(from)? else {
+        return Ok(0);
+    };
+    let source_tree = source.tree().map_err(CommentsError::Read)?;
+    let _only_writer = lock_writers();
+    let mut last_contention = None;
+    for attempt in 0..WRITE_ATTEMPTS {
+        let parent = current_commit(to)?;
+        let base_tree = parent
+            .as_ref()
+            .map(Commit::tree)
+            .transpose()
+            .map_err(CommentsError::Read)?;
+        let mut builder = to.treebuilder(base_tree.as_ref()).map_err(CommentsError::Write)?;
+        let mut copied = 0;
+        for entry in source_tree.iter() {
+            let Some(name) = entry.name() else { continue };
+            if builder.get(name).map_err(CommentsError::Read)?.is_some() {
+                continue;
+            }
+            let blob = from.find_blob(entry.id()).map_err(CommentsError::Read)?;
+            let id = to.blob(blob.content()).map_err(CommentsError::Write)?;
+            builder
+                .insert(name, id, git2::FileMode::Blob.into())
+                .map_err(CommentsError::Write)?;
+            copied += 1;
+        }
+        if copied == 0 {
+            return Ok(0);
+        }
+        let tree_id = builder.write().map_err(CommentsError::Write)?;
+        let tree = to.find_tree(tree_id).map_err(CommentsError::Write)?;
+        let who = author(to);
+        let message = "Bring in the comments kept on this computer";
+        let parents: Vec<&Commit<'_>> = parent.iter().collect();
+        let commit_id = to
+            .commit(None, &who, &who, message, &tree, &parents)
+            .map_err(CommentsError::Write)?;
+        match move_ref(to, commit_id, parent.as_ref().map(Commit::id), message) {
+            Ok(()) => return Ok(copied),
+            Err(error) if is_contention(&error) => {
+                last_contention = Some(error);
+                std::thread::sleep(std::time::Duration::from_millis(2 * (attempt as u64 + 1)));
+            }
+            Err(error) => return Err(CommentsError::Write(error)),
+        }
+    }
+    Err(CommentsError::Write(last_contention.unwrap_or_else(|| {
+        git2::Error::from_str("the comments ref kept changing while they were brought in")
     })))
 }
 

@@ -81,7 +81,10 @@ failure mode that kills projects like this one.
 
 - **Not a WYSIWYG LaTeX editor.** Rendering-as-you-type against real TeX semantics is a
   decade-long research problem that has consumed better-funded teams. We show a PDF next to
-  source. That is the deal.
+  source. That is the deal. *Styled source is not rendering* (25 November 2026): what `\textbf`
+  encloses is drawn bold, a heading is larger, and the command stays on screen beside it, muted.
+  That is colouring, as every editor does it. Every character of the file stays visible and can
+  be selected; none is hidden, replaced or moved, and a test refuses code that would (S18.8).
 - **Not a TeX distribution.** We bundle an engine and detect existing ones. We do not maintain
   package archives, mirrors, or a `tlmgr` competitor.
 - **Not a cloud service.** We store nothing. Remote copies live in *your* Git remote, under your
@@ -383,12 +386,14 @@ needs and a language server has no opinion about:
   TODOs folded in. Long documents are where every LaTeX editor falls down, and where a thesis
   actually lives.
 - **Command palette.** `Ctrl K` reaches every action, every file, every section, every
-  bibliography entry. The menu bar exists for discoverability, not for use.
+  bibliography entry. What has to be *discovered* is in the toolbar (§6), in place of a menu bar.
 - **Maths preview on hover.** KaTeX renders the expression under the cursor in a popover. Cheap
   to build, disproportionately pleasant, and catches bracket errors before a compile does.
-- **Paste that understands context.** Paste an image and it is written to `figures/` with a
-  `figure` environment around it. Paste a DOI and it becomes a `\cite` plus a new `.bib` entry.
-  Paste a spreadsheet range and it becomes a `tabular`.
+- **Paste that understands context.** Paste a DOI and it becomes a `\cite` plus a new `.bib`
+  entry. Paste from Word and the paragraphs and signs come along. Promised for v1.0 and not built
+  yet: an image is written to `figures/` with a `figure` environment around it, and a spreadsheet
+  range becomes a `tabular` (Sprint 19); bold, headings, lists and footnotes come along from Word
+  (Sprint 21).
 - **Table editing.** A grid view that round-trips `tabular` faithfully. Hand-editing alignment
   characters is the single most tedious act in LaTeX. Deferred to post-v1.0 — valuable, but not
   on the critical path.
@@ -537,6 +542,8 @@ bare repository on a departmental server all work, because it is only ever Git.
   even from an author who has never once pressed commit — and it is recoverable from inside the
   app (a read-only *Snapshots* list with *Restore this file*), because the author who never
   presses commit is exactly the author who will never type `git show`.
+  Of a folder too big to be a document (over 20,000 files or 1 GB) only its writing is kept, and no
+  snapshot has a file over 100 MB.
 - **Clone from inside the app.** On a second machine, sign in, pick one of the account's
   repositories (or paste any URL), pick a folder, and the project opens — no terminal.
 
@@ -636,10 +643,29 @@ never in a source tree (S17.3 to S17.15):
 ## 6. Interface — three panes and a conscience
 
 Files and outline on the left, editor in the middle, PDF on the right — the layout every LaTeX
-user already knows, and there is no value in being clever about it. The one addition is a
-**diagnostics drawer** along the bottom of the editor pane, which is the application's
-conscience: never empty when something is wrong, never shouting when it isn't, and never showing
-a raw log.
+user already knows, and there is no value in being clever about it. The one addition is the list
+of **Problems** along the bottom of the editor pane (the diagnostics drawer, in the code), which is
+the application's conscience: never empty when something is wrong, never shouting when it isn't,
+and never showing a raw log.
+
+**A toolbar, as Word and Google Docs have** (settled 25 November 2026). One row across the window,
+under the top bar: undo and redo, the style of the paragraph, bold, italics and underline, lists,
+*Formula*, *Cite*, *Footnote*, *Link*, *Cross-reference*, *Comment*, *Find*, *Page* and *More*. A
+button writes the LaTeX its user would have written, in the text, where it stays to be read. It
+shows what the cursor is in; where it cannot act it is grey and says why; it never takes the cursor
+out of the text. A press it does not understand changes nothing and says so: corrupting a sentence
+is the one thing it may not do. One press is one `Ctrl Z`. What does not fit folds into *More*, the
+row can be hidden, and every button is in the palette under the same name. When what a button
+writes needs a package, the line is added to the document's settings and the app says where.
+
+**The writing area is styled, not rendered** (§1.3). Prose is in the interface's own letters;
+formulas, tables and verbatim stay in typewriter letters so that their columns line up; *Text and
+colours* brings typewriter letters back for everything.
+
+**Keys.** `Ctrl B`, `Ctrl I` and `Ctrl U` format, when the cursor is in the text. `F5` updates the
+PDF, which also happens by itself. `F10` or `Alt F10` goes to the toolbar (some desktops keep the
+second for themselves) and Esc comes back. Headings get no `Ctrl Alt` digits: on many keyboards
+`AltGr` with a digit types a sign, and Windows reports `AltGr` as `Ctrl Alt`.
 
 **An activity bar, borrowed from VS Code.** The left pane is hosted by a narrow vertical strip of
 icons, exactly as in VS Code, and each icon swaps what the pane shows: **Files** (file icon — the
@@ -678,15 +704,18 @@ init so *Changes* never fills with `.aux` files.
 | Flow | Trigger | What should happen |
 |---|---|---|
 | **Launch** | Starting the app | The start screen, with the newest document's *Open* button focused: Enter carries on. A folder named on the command line skips it. |
-| **Home** | *Home* in the toolbar, or `Ctrl Shift H` | The start screen over the open document, which stays loaded. Esc goes back, with the cursor where it was. |
+| **Home** | *Home* in the top bar, or `Ctrl Shift H` | The start screen over the open document, which stays loaded. Esc goes back, with the cursor where it was. |
 | **Start a document** | A template on Home, or `Ctrl Shift N` | A gallery of starters — essay, report, paper, letter, CV, thesis, slides — each a finished-looking document, not a skeleton. Pick one, type a title and a name, and a PDF is on screen within seconds, with the cursor on the first thing to replace. The author never chooses a class or writes a preamble; they overwrite sample text. No folder is asked for: it goes to *Documents/Abstract-Tex* unless *Change…* said otherwise. The catalog is inside the binary, so this works offline (§10, "Templates"). |
 | **Open a document** | `Ctrl O` | A page that takes a `.tex` file, a `.zip` from Overleaf, or a folder, and says in one sentence what to do with anything else. A chapter opens the document it belongs to. |
 | **First run** | Open a document | Root `.tex` detected automatically, engine present already, PDF within seconds. If Tectonic needs to fetch packages, that is stated plainly with progress — never a silent hang. |
 | **Write loop** | Typing | Compile on 700 ms idle. The PDF pane holds its scroll position and does not flash. A failed compile leaves the last good PDF on screen — never a blank pane. |
-| **Fix an error** | Compile fails | Drawer opens with a sentence, not a log. Click jumps to the line. Where the fix is unambiguous, one action applies it. |
-| **Add a citation** | Paste a DOI | Entry fetched, deduplicated, appended to `.bib`, `\cite` inserted at the cursor. No browser, no dialog. |
+| **Format** | A button of the toolbar, or `Ctrl B`, `I`, `U` | The selection, or the word the cursor is in, gets its command; pressed again it comes off. Paragraphs, items of a list and cells of a table each get their own, because a command cannot hold a paragraph break. Half a command is not understood: nothing changes, and a sentence says what to select. |
+| **Fix an error** | Compile fails | *Problems* opens with a sentence, not a log. Click jumps to the line. Where the fix is unambiguous, one action applies it. |
+| **Add a citation** | Paste a DOI, or *Cite* | Entry fetched, deduplicated, appended to `.bib`, `\cite` inserted at the cursor. No browser, no dialog. *Cite* lists the document's references by author, title and year, and takes a DOI, an arXiv number or an ISBN too. With no bibliography yet, the first reference makes one and says so. |
+| **Comment** | *Comment*, with text selected | Kept with the document: in its Git history if its folder has one, on this computer if not, and carried across the day it gets one. |
+| **Page** | *Page* in the toolbar | What the document's settings say about letters, size, spacing, paper and margins, and a choice for each. What it does not understand it says, with the file and the line, and leaves alone. |
 | **Review changes** | Click two Graph rows | A `latexdiff` PDF, older → newer, opens in the preview pane with additions and deletions marked, behind a banner with *Save as…* and *Back to live PDF*. |
-| **Save PDF** | *Save PDF…* in the toolbar or on Home | Asks where, waits for the newest build, saves a copy, and offers *Open it* and *Show in folder*. If the text has an error, the last good PDF is saved and the sentence says so. |
+| **Save PDF** | *Save PDF…* in the top bar or on Home | Asks where, waits for the newest build, saves a copy, and offers *Open it* and *Show in folder*. If the text has an error, the last good PDF is saved and the sentence says so. |
 | **Sync** | One action | Commit, pull, merge, push — reported as a sentence about what moved, not a Git transcript. On another machine, clone from inside the app and everything works, because the project is just files (§5.8). |
 | **Track progress** | Open Source Control | Changed files with status letters, a pre-filled commit message, and a graph of past commits each showing its word-count delta. Committing is a sentence and `Ctrl Enter`. |
 
@@ -838,19 +867,28 @@ the documentation, which needed no signing key, second repository or outside tes
 installers with auto-update, the companion Action and the stranger test were not built; they move
 to v1.0 below, and the exit criterion above is v1.0's.
 
-### v1.0 — Public release
+### v1.0 — Public release · Sprints 17–23
 
-- The start screen (Sprint 17), built before the stranger test, so the stranger meets the real
-  front door
-- Signed installers with auto-update, the companion Action and the stranger test, moved here from
-  v0.9 (above)
-- Hardening against the real-world documents that v0.9 testers broke it with
+Re-planned 25 November 2026: what someone who has only used Word looks for and did not find.
+
+- **17** The start screen, built before the stranger test, so the stranger meets the real front door
+- **18** The toolbar, the styled writing area, the *Page* window, and comments on any document (§6)
+- **19** Pictures and tables: choose, paste or drag a picture in; insert a table by rows and columns;
+  paste a spreadsheet range
+- **20** Word count; zoom buttons, percentage, page number and a visible scroll bar for the PDF; a
+  problem shown for every letter that is lost from the PDF
+- **21** Paste from Word keeps bold, italics, headings, lists and footnotes
+- **22** Spelling, offline, skipping the commands; English and Portuguese
+- **23** Release: CI green on three systems, signed installers with auto-update (moved here from
+  v0.9, above), Windows and macOS walked, the companion Action, the sentences of the screens in one
+  file so that they can be translated (English at launch), and the stranger test
+- After the stranger test: hardening against the real-world documents testers broke it with
 - Rule catalog grown from field reports — this never stops
-- Internationalisation scaffold
 
-**Exit:** Announced. Backlog: table grid editor (§5.3), semantic PDF library (§1.3), journal
-template gallery (publisher classes and terms; the generic starters are not this, and arrive at
-S11.9–S11.12).
+**Exit:** Announced. After launch: copies kept safe and connections to other services, a guided way
+to start a document, and recipes. Backlog: opening a `.docx`, table grid editor (§5.3), semantic PDF
+library (§1.3), journal template gallery (publisher classes and terms; the generic starters are not
+this, and arrive at S11.9–S11.12).
 
 ---
 
@@ -913,6 +951,9 @@ settled or re-dated several.
 | **Comments after a live session** | Sprint 14 — **settled 4 October 2026**, spike passed | See §5.6. `refs/abstract-tex/comments`, pushed/fetched by an explicit refspec, content-addressed per comment so concurrent additions merge with no hand-written conflict logic (`crates/abstract-tex-comments`). Editing/resolving a comment is still open, left to S14.3. |
 | **Pictures of page one** | Sprint 17 — **settled 24 November 2026** | Pictures of page one are kept on this computer, to make recent documents recognisable. They live in the app's local data, are never sent anywhere, and go when a document is taken off the list. |
 | **Crowded folders** | Sprint 17 — **settled 24 November 2026** | Crowded folders are never opened as a document: home, Desktop, Downloads, Documents and the like, a drive's root, and the place new documents go. Every file in one would be listed, watched and copied into saved versions. A lone `.tex` in one is copied into a folder of its own after asking. The command line remains the way round. |
+| **Toolbar and styled source** | Sprint 18 — **settled 25 November 2026** | One full-width row under the top bar, and a writing area where commands stay visible but muted (§1.3, §6). The buttons understand the text through a small reader of our own rather than a LaTeX grammar: no new dependency, bounded work per press, and what it does not know it leaves alone. `Ctrl B` became Bold, *Build* became *Update PDF* (`F5`) and *Diagnostics* became *Problems*. Fonts and sizes are offered both for the whole document (*Page*) and for a selection. A missing package is added to the document's settings, and said. |
+| **Comments without Git** | Sprint 18 — **settled 25 November 2026** | Comments work on any document. With no Git of its own the document keeps them in `.abstract-tex/comments.git`, on this computer; a repository further up the disk is not asked. When the folder becomes a repository they are carried across once, and the old store is kept. |
+| **Languages** | Sprint 23 — **settled 25 November 2026** | Groundwork only: every sentence of a new screen goes in `src/lib/words.ts` from now on, and the older screens' sentences move there in Sprint 23. English at launch. |
 | **Updater and crash reports** | Sprint 16 — **settled 2 October 2026** | The updater's manifest is read from GitHub Releases; crash reporting is a local report plus a prefilled GitHub issue the author submits themselves. Neither needs a server of our own (§1.3). |
 
 ---

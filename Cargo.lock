@@ -122,6 +122,7 @@ version = "0.9.1"
 dependencies = [
  "abstract-tex-includes",
  "flate2",
+ "icu_normalizer",
  "tempfile",
  "thiserror 2.0.20",
  "zip",
@@ -131,6 +132,8 @@ dependencies = [
 name = "abstract-tex-includes"
 version = "0.9.1"
 dependencies = [
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

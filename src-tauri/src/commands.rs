@@ -25,7 +25,7 @@ use crate::git;
 use crate::latexdiff::{self, ComparisonRequest, ComparisonStarted};
 use crate::lsp::LspEvent;
 use crate::opening::Opening;
-use crate::project::{write_atomically, Project, ProjectInfo};
+use crate::project::{resolve_for_write_in, resolve_in, write_atomically, Project, ProjectInfo};
 use crate::recents::RecentDocuments;
 use crate::synctex::{self, ForwardQuery, ForwardResult, InverseQuery, InverseResult};
 use crate::watcher::{self, remember_write, Change};
@@ -220,42 +220,67 @@ pub fn refresh_tree(state: State<'_, AppState>) -> CommandResult<ProjectInfo> {
     with_project(&state, |project| Ok(project.info()))
 }
 
+/// Do something with a file of the open document, on a thread that may wait for a disk (S17.22).
+///
+/// A drive that was unplugged, or a network folder that went away, may never answer. On the window's own
+/// thread that wait froze the app, and under the project lock it stopped every other command, opening
+/// another document among them. So the lock is held only to copy the folder's path.
+async fn with_folder_blocking<T: Send + 'static>(
+    state: &AppState,
+    f: impl FnOnce(&Path) -> anyhow::Result<T> + Send + 'static,
+) -> CommandResult<T> {
+    let root_dir = with_project(state, |project| Ok(project.root_dir.clone()))?;
+    tauri::async_runtime::spawn_blocking(move || f(&root_dir))
+        .await
+        .map_err(to_message)?
+        .map_err(to_message)
+}
+
 #[tauri::command]
-pub fn read_file(state: State<'_, AppState>, path: String) -> CommandResult<String> {
-    with_project(&state, |project| {
-        let absolute = project.resolve(&path)?;
+pub async fn read_file(state: State<'_, AppState>, path: String) -> CommandResult<String> {
+    with_folder_blocking(&state, move |root_dir| {
         // `project::read_text` refuses what is not UTF-8 text: a Latin-1 file opened with its
         // letters replaced would lose them on the first save (R7.8).
-        crate::project::read_text(&absolute)
+        crate::project::read_text(&resolve_in(root_dir, &path)?)
     })
+    .await
 }
 
 /// Write a file the author edited. Atomic, and remembered so the watcher ignores the echo.
+///
+/// Two writes of one file at once could land in either order, so the window asks for the second when
+/// the first has been answered (`OpenDocument.save`).
 #[tauri::command]
-pub fn write_file(
-    app: AppHandle,
+pub async fn write_file<R: Runtime>(
+    app: AppHandle<R>,
     state: State<'_, AppState>,
     path: String,
     contents: String,
 ) -> CommandResult<()> {
-    with_project(&state, |project| {
-        let absolute = project.resolve_for_write(&path)?;
-        remember_write(&state.written, &absolute, contents.as_bytes());
+    let written = Arc::clone(&state.written);
+    with_folder_blocking(&state, move |root_dir| {
+        let absolute = resolve_for_write_in(root_dir, &path)?;
+        remember_write(&written, &absolute, contents.as_bytes());
         write_atomically(&absolute, &contents)?;
+        tell_of_write(&app, &path);
         Ok(())
-    })?;
+    })
+    .await
+}
+
+/// What the watcher would have told of a file that we wrote ourselves.
+fn tell_of_write<R: Runtime>(app: &AppHandle<R>, path: &str) {
     // The watcher will ignore this write (that is what `remember_write` is for), so an edit to
     // a `.bib` or a new `\cite` in a `.tex` made in our own editor would never reach the
     // index unless it is rebuilt here. Outside `with_project`: the rebuild reads files and
     // must not run under the project lock.
-    if bibliography::affects_index(Path::new(&path)) {
-        emit_bibliography(&app);
+    if bibliography::affects_index(Path::new(path)) {
+        emit_bibliography(app);
     }
     // And for the same reason the Source Control view has to be told here rather than by the
     // watcher: a save from our own editor is exactly the write the echo filter drops, and it is
     // also the commonest way a file becomes a row in *Changes* (S10.3a).
-    git::emit_status_changed(&app);
-    Ok(())
+    git::emit_status_changed(app);
 }
 
 #[tauri::command]
@@ -467,7 +492,7 @@ fn seconds_since_epoch() -> i64 {
 
 /// Every comment in the project, oldest first, each reanchored against the files on disk.
 #[tauri::command]
-pub async fn comments_list(state: State<'_, AppState>) -> CommandResult<Vec<crate::comments::CommentRow>> {
+pub async fn comments_list(state: State<'_, AppState>) -> CommandResult<crate::comments::CommentList> {
     let root = with_project(&state, |project| Ok(project.root_dir.clone()))?;
     tauri::async_runtime::spawn_blocking(move || crate::comments::list(&root))
         .await
@@ -479,6 +504,7 @@ pub async fn comments_list(state: State<'_, AppState>) -> CommandResult<Vec<crat
 #[tauri::command]
 pub async fn comment_add(
     state: State<'_, AppState>,
+    preferences: State<'_, crate::preferences::PreferencesFile>,
     file: String,
     text: String,
     from: usize,
@@ -486,8 +512,18 @@ pub async fn comment_add(
     body: String,
 ) -> CommandResult<String> {
     let root = with_project(&state, |project| Ok(project.root_dir.clone()))?;
+    let chosen = preferences.read().author;
     tauri::async_runtime::spawn_blocking(move || {
-        crate::comments::add_comment(&root, &file, &text, from, to, &body, seconds_since_epoch())
+        crate::comments::add_comment(
+            &root,
+            &file,
+            &text,
+            from,
+            to,
+            &body,
+            &chosen,
+            seconds_since_epoch(),
+        )
     })
     .await
     .map_err(to_message)?
@@ -525,12 +561,14 @@ pub async fn comments_sync(state: State<'_, AppState>) -> CommandResult<crate::c
 #[tauri::command]
 pub async fn comment_set_resolved(
     state: State<'_, AppState>,
+    preferences: State<'_, crate::preferences::PreferencesFile>,
     id: String,
     resolved: bool,
 ) -> CommandResult<()> {
     let root = with_project(&state, |project| Ok(project.root_dir.clone()))?;
+    let chosen = preferences.read().author;
     tauri::async_runtime::spawn_blocking(move || {
-        crate::comments::set_resolved(&root, &id, resolved, seconds_since_epoch())
+        crate::comments::set_resolved(&root, &id, resolved, &chosen, seconds_since_epoch())
     })
     .await
     .map_err(to_message)?
@@ -654,6 +692,9 @@ pub fn identify_paste(pasted: String) -> Option<String> {
 pub struct PasteCiteResult {
     pub key: String,
     pub created: bool,
+    /// The `.bib` file this paste made for a document that had none (S18.13), which the document
+    /// does not name yet: the caller adds the lines that do.
+    pub bib_made: Option<String>,
 }
 
 /// Paste-to-cite (S7.6): identify `pasted`, fetch its entry from the matching source, deduplicate
@@ -668,6 +709,7 @@ pub async fn paste_cite(
     app: AppHandle,
     state: State<'_, AppState>,
     pasted: String,
+    create_bib: bool,
 ) -> CommandResult<PasteCiteResult> {
     let identified =
         texbib::acquire::identify(&pasted).ok_or_else(|| "Not a DOI, arXiv id, or ISBN.".to_string())?;
@@ -681,8 +723,24 @@ pub async fn paste_cite(
         project_root(&state)?.ok_or_else(|| "No root .tex file found.".to_string())?;
     let index = bibliography::build_index(&root_dir, &root_file, &extra_bib_files);
 
-    match crate::paste::resolve_paste(&fetched, &index).map_err(to_message)? {
-        crate::paste::PasteOutcome::Existing { key } => Ok(PasteCiteResult { key, created: false }),
+    match crate::paste::resolve_paste(&fetched, &index, create_bib).map_err(to_message)? {
+        crate::paste::PasteOutcome::Existing { key } => Ok(PasteCiteResult {
+            key,
+            created: false,
+            bib_made: None,
+        }),
+        crate::paste::PasteOutcome::NewFile { bib_file } => {
+            let key = with_project(&state, |project| {
+                let absolute = project.resolve_for_write(&bib_file)?;
+                crate::paste::add_to_file_made_for_it(&absolute, &fetched).map_err(anyhow::Error::msg)
+            })?;
+            emit_bibliography(&app);
+            Ok(PasteCiteResult {
+                key,
+                created: true,
+                bib_made: Some(bib_file),
+            })
+        }
         crate::paste::PasteOutcome::New {
             bib_file,
             keys_in_use,
@@ -694,7 +752,11 @@ pub async fn paste_cite(
                 crate::paste::append_new_entry(&absolute, &fetched, &keys_in_use).map_err(anyhow::Error::msg)
             })?;
             emit_bibliography(&app);
-            Ok(PasteCiteResult { key, created: true })
+            Ok(PasteCiteResult {
+                key,
+                created: true,
+                bib_made: None,
+            })
         }
     }
 }
@@ -798,7 +860,7 @@ fn emit_bibliography<R: Runtime>(app: &AppHandle<R>) {
 
 /// The open project's folder, root file, and configured extra `.bib` files (S8.2), or `None`
 /// when it has no root file yet.
-fn project_root(state: &AppState) -> CommandResult<Option<(PathBuf, PathBuf, Vec<String>)>> {
+pub(crate) fn project_root(state: &AppState) -> CommandResult<Option<(PathBuf, PathBuf, Vec<String>)>> {
     with_project(state, |project| {
         Ok(project.root_file().map(|root_file| {
             (
@@ -840,9 +902,9 @@ pub fn synctex_forward(state: State<'_, AppState>, query: ForwardQuery) -> Comma
             .map(ForwardResult::from)
             .ok_or_else(|| {
                 anyhow::anyhow!(
-                    "Nothing typeset for {}:{} in the last build.",
-                    query.file,
-                    query.line
+                    "Nothing in the PDF comes from line {} of {}.",
+                    query.line,
+                    query.file
                 )
             })
     })
@@ -864,7 +926,7 @@ pub fn synctex_inverse(state: State<'_, AppState>, query: InverseQuery) -> Comma
         };
         let hit = table.inverse_search(position).ok_or_else(|| {
             anyhow::anyhow!(
-                "Nothing on page {} of the last build near that point.",
+                "Nothing near there on page {} leads back to the text.",
                 query.page
             )
         })?;
@@ -2021,6 +2083,113 @@ mod tests {
             *reads,
             vec![false, false, false],
             "the token was read on an async worker (clone, comments, helper in that order)"
+        );
+    }
+
+    /// A window whose open document is `folder`, or that has none.
+    fn window_with(
+        folder: Option<&Path>,
+    ) -> (
+        tauri::App<tauri::test::MockRuntime>,
+        tauri::WebviewWindow<tauri::test::MockRuntime>,
+    ) {
+        let state = AppState {
+            project: std::sync::Mutex::new(folder.map(|folder| Project::open(folder).unwrap())),
+            ..AppState::new()
+        };
+        let app = tauri::test::mock_builder()
+            .manage(state)
+            .invoke_handler(tauri::generate_handler![read_file, write_file])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        (app, window)
+    }
+
+    fn request(command: &str, body: serde_json::Value) -> tauri::webview::InvokeRequest {
+        tauri::webview::InvokeRequest {
+            cmd: command.into(),
+            callback: tauri::ipc::CallbackFn(0),
+            error: tauri::ipc::CallbackFn(1),
+            url: "tauri://localhost".parse().unwrap(),
+            body: tauri::ipc::InvokeBody::Json(body),
+            headers: Default::default(),
+            invoke_key: tauri::test::INVOKE_KEY.to_string(),
+        }
+    }
+
+    #[test]
+    fn what_is_written_is_what_is_read_and_only_inside_the_document() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("main.tex"), "old").unwrap();
+        let (_app, window) = window_with(Some(folder.path()));
+        let ask = |command: &str, path: &str| {
+            let body = serde_json::json!({ "path": path, "contents": "new" });
+            tauri::test::get_ipc_response(&window, request(command, body))
+                .map(|answer| answer.deserialize::<serde_json::Value>().unwrap())
+                .map_err(|error| error.to_string())
+        };
+        ask("write_file", "main.tex").unwrap();
+        assert_eq!(ask("read_file", "main.tex").unwrap(), "new");
+        for command in ["read_file", "write_file"] {
+            let refusal = ask(command, "../outside.tex").unwrap_err();
+            assert!(refusal.contains("not inside"), "{refusal}");
+        }
+    }
+
+    #[test]
+    fn nothing_is_read_or_written_when_no_document_is_open() {
+        let (_app, window) = window_with(None);
+        for command in ["read_file", "write_file"] {
+            let body = serde_json::json!({ "path": "main.tex", "contents": "" });
+            let refusal = tauri::test::get_ipc_response(&window, request(command, body)).unwrap_err();
+            assert!(refusal.to_string().contains("No document is open"), "{refusal}");
+        }
+    }
+
+    // A drive that was unplugged may never answer. Holding the list of written files here stands in for
+    // that: the write stops at it, on whatever thread and under whatever lock it has got to by then.
+    #[test]
+    fn a_save_the_disk_does_not_answer_holds_up_neither_the_window_nor_the_open_document() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("main.tex"), "old").unwrap();
+        let (app, window) = window_with(Some(folder.path()));
+        let written = Arc::clone(&app.state::<AppState>().written);
+        let not_answering = written.lock().unwrap();
+
+        let soon = std::time::Duration::from_secs(5);
+        let (say_returned, returned) = std::sync::mpsc::channel();
+        let (say_answered, answered) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let body = serde_json::json!({ "path": "main.tex", "contents": "new" });
+            let answer = Box::new(move |_: tauri::Webview<_>, _, response, _, _| {
+                let _ = say_answered.send(matches!(response, tauri::ipc::InvokeResponse::Ok(_)));
+            });
+            window
+                .as_ref()
+                .clone()
+                .on_message(request("write_file", body), answer);
+            let _ = say_returned.send(());
+        });
+        returned
+            .recv_timeout(soon)
+            .expect("the window waited for the disk");
+        // Long enough for the save to have got to the disk.
+        assert!(answered
+            .recv_timeout(std::time::Duration::from_millis(300))
+            .is_err());
+        assert!(
+            app.state::<AppState>().project.try_lock().is_ok(),
+            "the save keeps the open document to itself"
+        );
+
+        drop(not_answering);
+        assert!(answered.recv_timeout(soon).unwrap());
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("main.tex")).unwrap(),
+            "new"
         );
     }
 }

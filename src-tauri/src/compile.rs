@@ -222,7 +222,7 @@ impl Orchestrator {
             on_event(CompileEvent::Failed {
                 generation,
                 message: format!(
-                    "{} is a link, and Abstract-Tex keeps the build files there. Remove the link (or rename it) and build again.",
+                    "{} is a link, and Abstract-Tex keeps the build files there. Remove the link (or rename it) and press Update PDF.",
                     job.out_dir.display()
                 ),
                 reason: None,
@@ -361,9 +361,14 @@ impl Orchestrator {
                             "build finished"
                         );
                         // Only of a build that says nothing else: a log with a problem in it is of
-                        // an engine that ran, and explains itself.
+                        // an engine that ran, and explains itself. Unless the log is an older build's:
+                        // an engine with no internet stops before it writes one.
+                        let log_is_older = outcome
+                            .log
+                            .as_deref()
+                            .is_some_and(|log| !was_written_since(log, build_started));
                         if !outcome.success
-                            && diagnostics.is_empty()
+                            && (diagnostics.is_empty() || log_is_older)
                             && first_build_needs_the_internet(&outcome.stderr)
                         {
                             on_event(CompileEvent::Failed {
@@ -536,6 +541,14 @@ fn read_bibtex_diagnostics(
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .insert(blg_path, (modified, diagnostics.clone()));
     diagnostics
+}
+
+/// Whether a file was written by a build that started at `build_started`, give or take the second to which
+/// some disks keep the time.
+fn was_written_since(file: &Path, build_started: SystemTime) -> bool {
+    std::fs::metadata(file)
+        .and_then(|metadata| metadata.modified())
+        .is_ok_and(|modified| modified + Duration::from_secs(1) >= build_started)
 }
 
 /// What was last read from one `.blg`: when the file was written, and what it said.
@@ -1209,6 +1222,33 @@ mod tests {
         };
         assert!(!success);
         assert!(!diagnostics.is_empty());
+    }
+
+    /// The cache of packages was emptied, and the problem in the log is of a build before that.
+    #[tokio::test]
+    async fn a_log_of_an_earlier_build_does_not_hide_that_there_is_no_internet() {
+        let folder = tempfile::tempdir().unwrap();
+        let log = folder.path().join("main.log");
+        let text = "! Undefined control sequence.\nl.3 \\nonsense\n\nThe control sequence\n";
+        std::fs::write(&log, text).unwrap();
+        let an_hour_ago = SystemTime::now() - Duration::from_secs(60 * 60);
+        let file = std::fs::File::options().write(true).open(&log).unwrap();
+        file.set_modified(an_hour_ago).unwrap();
+        let event = last_event(OfflineEngine {
+            log: Some(log),
+            success: false,
+        })
+        .await;
+        assert!(
+            matches!(
+                event,
+                CompileEvent::Failed {
+                    reason: Some(FailedReason::NeedsInternetOnce),
+                    ..
+                }
+            ),
+            "{event:?}"
+        );
     }
 
     #[tokio::test]

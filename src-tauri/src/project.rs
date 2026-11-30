@@ -327,61 +327,14 @@ impl Project {
         Ok(())
     }
 
-    /// Turn a frontend-supplied relative path into an absolute one, refusing anything that
-    /// tries to leave the project folder. The frontend is our own code, but a path that
-    /// escapes the project is a bug we want to hear about loudly rather than act on.
+    /// [`resolve_in`] this document's folder.
     pub fn resolve(&self, relative: &str) -> Result<PathBuf> {
-        let rel = Path::new(relative);
-        if rel.is_absolute() {
-            bail!("expected a path inside the document's folder, got {relative}");
-        }
-        for component in rel.components() {
-            match component {
-                Component::Normal(_) | Component::CurDir => {}
-                _ => bail!("path {relative} is not inside the document's folder"),
-            }
-        }
-        Ok(self.root_dir.join(rel))
+        resolve_in(&self.root_dir, relative)
     }
 
-    /// [`Project::resolve`] for a path about to be *written* (a new file, a save, a restore): the
-    /// same lexical rules, plus a look at the disk. The folder the file would go into must really be
-    /// inside the project once links are followed, or the write is refused.
-    ///
-    /// Only the folder is checked, not the file name: a write is atomic (a temporary file renamed
-    /// over the name), so it replaces a link that is itself the file and never writes through it,
-    /// which keeps a `refs.bib` that is a link to a shared export working. A folder that is a link
-    /// to somewhere else is the case that mattered: `create_dir_all` and the write beneath it landed
-    /// in that other place (review finding R3.12), and a cloned repository can carry such a link.
+    /// [`resolve_for_write_in`] this document's folder.
     pub fn resolve_for_write(&self, relative: &str) -> Result<PathBuf> {
-        let absolute = self.resolve(relative)?;
-        let root = self
-            .root_dir
-            .canonicalize()
-            .with_context(|| format!("could not find the document's folder {}", self.root_dir.display()))?;
-
-        // The nearest ancestor that exists (the folders to be created do not yet), looked at without
-        // following a link at its last step, so a dangling link is seen as a link and not as "absent".
-        let mut folder = absolute.parent();
-        while let Some(candidate) = folder {
-            if fs::symlink_metadata(candidate).is_ok() {
-                let real = candidate.canonicalize().with_context(|| {
-                    format!(
-                        "{relative} is below a link that cannot be followed ({})",
-                        candidate.display()
-                    )
-                })?;
-                if !real.starts_with(&root) {
-                    bail!(
-                        "{relative} would be written outside the document's folder, through a link at {}",
-                        candidate.display()
-                    );
-                }
-                return Ok(absolute);
-            }
-            folder = candidate.parent();
-        }
-        Ok(absolute)
+        resolve_for_write_in(&self.root_dir, relative)
     }
 
     /// The inverse of `resolve`: an absolute path inside the project, as a forward-slash
@@ -731,6 +684,62 @@ pub fn read_text(path: &Path) -> Result<String> {
              `iconv -f latin1 -t utf-8`."
         )
     })
+}
+
+/// Turn a frontend-supplied relative path into an absolute one, refusing anything that
+/// tries to leave the project folder. The frontend is our own code, but a path that
+/// escapes the project is a bug we want to hear about loudly rather than act on.
+pub fn resolve_in(root_dir: &Path, relative: &str) -> Result<PathBuf> {
+    let rel = Path::new(relative);
+    if rel.is_absolute() {
+        bail!("expected a path inside the document's folder, got {relative}");
+    }
+    for component in rel.components() {
+        match component {
+            Component::Normal(_) | Component::CurDir => {}
+            _ => bail!("path {relative} is not inside the document's folder"),
+        }
+    }
+    Ok(root_dir.join(rel))
+}
+
+/// [`resolve_in`] for a path about to be *written* (a new file, a save, a restore): the
+/// same lexical rules, plus a look at the disk. The folder the file would go into must really be
+/// inside the project once links are followed, or the write is refused.
+///
+/// Only the folder is checked, not the file name: a write is atomic (a temporary file renamed
+/// over the name), so it replaces a link that is itself the file and never writes through it,
+/// which keeps a `refs.bib` that is a link to a shared export working. A folder that is a link
+/// to somewhere else is the case that mattered: `create_dir_all` and the write beneath it landed
+/// in that other place (review finding R3.12), and a cloned repository can carry such a link.
+pub fn resolve_for_write_in(root_dir: &Path, relative: &str) -> Result<PathBuf> {
+    let absolute = resolve_in(root_dir, relative)?;
+    let root = root_dir
+        .canonicalize()
+        .with_context(|| format!("could not find the document's folder {}", root_dir.display()))?;
+
+    // The nearest ancestor that exists (the folders to be created do not yet), looked at without
+    // following a link at its last step, so a dangling link is seen as a link and not as "absent".
+    let mut folder = absolute.parent();
+    while let Some(candidate) = folder {
+        if fs::symlink_metadata(candidate).is_ok() {
+            let real = candidate.canonicalize().with_context(|| {
+                format!(
+                    "{relative} is below a link that cannot be followed ({})",
+                    candidate.display()
+                )
+            })?;
+            if !real.starts_with(&root) {
+                bail!(
+                    "{relative} would be written outside the document's folder, through a link at {}",
+                    candidate.display()
+                );
+            }
+            return Ok(absolute);
+        }
+        folder = candidate.parent();
+    }
+    Ok(absolute)
 }
 
 /// A project file's text, to *look at* and never to write back: scanning a chapter for citations,

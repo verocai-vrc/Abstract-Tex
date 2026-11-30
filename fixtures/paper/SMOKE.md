@@ -36,11 +36,30 @@ folders.
    and the PDF keeps its place. Both high-contrast looks. It is all there after a restart.
 9. Every page with the keyboard alone: Tab reaches everything, the ring is always in sight, Esc goes back.
 
+## §0b The toolbar (S18)
+
+On a copy of the essay template, at 1366 × 768.
+
+1. Select a word, press **B**: `\textbf{…}` around it, bold in the text. Press it again: gone. `Ctrl Z`
+   after three presses goes back one press at a time.
+2. In a paragraph, choose *Heading 1 (Section)* in the list that says *Normal text*. In a thesis the
+   same place says *Heading 1 (Chapter)*.
+3. *More* → *Cite*, type a DOI and Enter: `~\cite{…}` after the word, `references.bib` made, and one
+   sentence says so.
+4. *More* → *Comment* on a selected word: the comment is listed, *kept on this computer*.
+5. *More* → *Page*: Times, 12, 1.5. *Use these*: one sentence; the PDF is in Times with no missing
+   character; `Ctrl Z` in `main.tex` puts the settings back.
+6. `F10`: the ring is on Undo. `End`, `Enter` opens *More*; arrows and `Enter` choose; `Esc` gives the
+   focus back.
+7. 150% and 200% (*Text and colours*): what does not fit is in *More*, and *More* stays inside the
+   window and scrolls. Both high-contrast looks.
+8. A selected heading, then the bulleted list: "Put the cursor in a paragraph, or on an empty line."
+
 ## §1 First run and the write loop (S1.10, v0.1 exit)
 
 1. The tree shows `main.tex` with a `root` badge; the editor shows it highlighted; the status
    bar shows `Tectonic 0.17.0`.
-2. Within a few seconds the PDF appears on the right. Status bar: `Built in N.Ns`.
+2. Within a few seconds the PDF appears on the right. Status bar: `PDF ready in N.Ns`.
 3. Change a word in the abstract. Stop typing. The status bar shows `Making the PDF…` after about
    0.7 s and the PDF updates without flashing or jumping to the top.
 4. Scroll the PDF to page 3, edit again: the PDF stays on page 3 after the rebuild.
@@ -73,17 +92,17 @@ folders.
 
 ## §4 Keyboard (S2.4)
 
-1. `Ctrl S` writes immediately (dirty dot disappears). `Ctrl B` and `F5` save and build. `Ctrl O`
+1. `Ctrl S` writes immediately (dirty dot disappears). `F5` saves and updates the PDF. `Ctrl O`
    shows the Open page of the start screen, and Esc goes back. `Ctrl Z` undoes your edit but never an external change.
 2. Each of those works with the editor focused, with the file tree focused (click a row first),
-   and with the PDF pane focused. Pressing `Ctrl B` once inside the editor starts exactly one
+   and with the PDF pane focused. Pressing `F5` once inside the editor starts exactly one
    build — watch the status bar's generation not tick twice.
 3. `Ctrl P` opens the file list with the input focused. With nothing typed, open tabs come first.
    Type `res` in a project with `sections/results.tex`: it rises to the top with the matched
    letters bold. `↓` `↑` move the selection, `Enter` opens the file in a tab and closes the list,
    `Esc` or `Ctrl P` again closes it without opening anything. Clicking outside also closes it.
 
-## §5 Diagnostics drawer (S2.7, S6.2, S6.3)
+## §5 The Problems drawer (S2.7, S6.2, S6.3)
 
 Open `fixtures/broken` instead.
 
@@ -96,13 +115,13 @@ Open `fixtures/broken` instead.
    file's tab comes to the front first, then the cursor moves.
 4. Click the card's own *Raw log*: the drawer switches to the transcript, scrolled to
    `! Missing $ inserted.` with those words highlighted, not to the top of the file. *Back to
-   explanations* returns to the card. Fix nothing, press `Ctrl B`, and while the raw view is still
+   explanations* returns to the card. Fix nothing, press `F5`, and while the raw view is still
    open watch it change to the new build's log (the date line at the top is the easiest tell).
 5. Click **Escape as `\_`** (S6.2): line 5 changes to `\_` and the build reruns. The fixture has
    three mistakes, so it does not succeed: the card for `\textbold` (line 7) takes its place.
    `Ctrl Z` puts the `_` back as a single undo step.
 6. Back in `fixtures/paper`, add `\cite{nosuch}` and build: the PDF still appears, the drawer
-   stays closed (the build succeeded), and the status bar shows `Built in N.Ns · 1 warning`.
+   stays closed (the build succeeded), and the status bar shows `PDF ready in N.Ns · 1 warning`.
    Clicking it opens the drawer with an amber card marked WARNING: **`nosuch` is cited but not in
    the bibliography**.
 7. Trigger an error the catalog does not know (e.g. `\hspace{99999pt}`): the card has a dashed
@@ -124,7 +143,7 @@ Open `fixtures/broken` instead.
    amber dots on its own two lines and no red one; `sections/background.tex`'s shows the red dot
    on its last line; `main.tex` shows none.
 10. With the drawer closed, `Ctrl K` → `Show raw log` opens it straight onto the transcript;
-    `Toggle diagnostics` opens and closes the drawer from the keyboard.
+    `Show or hide the problems` opens and closes the drawer from the keyboard.
 
 ## §6 Multi-document tabs (S2.3)
 
@@ -137,7 +156,7 @@ with two or more files works the same way.
 2. Type in the second tab's buffer without waiting for the 700 ms save, then click back to the
    first tab: the second tab still shows a dirty dot, and switching to it and back does not
    reset or reload its text — it never touched disk.
-3. With unsaved edits in *both* tabs, press `Ctrl B`: the status bar shows `Making the PDF…`, and both
+3. With unsaved edits in *both* tabs, press `F5`: the status bar shows `Making the PDF…`, and both
    files land on disk (check the second file's mtime, or open it in another editor) even though
    only one of them was the active tab.
 4. Click a tab's `×` to close it while it has an unsaved edit: the edit is written to disk first

@@ -153,8 +153,9 @@ pub fn assistant_prepare_explain(
     let provider = settings
         .provider()
         .ok_or_else(|| "Choose a provider in the Assistant view first.".to_string())?;
-    let excerpt = excerpt_for(&log, &raw_message, &project_dir)
-        .ok_or_else(|| "That error is not in the latest build log. Build again, then ask.".to_string())?;
+    let excerpt = excerpt_for(&log, &raw_message, &project_dir).ok_or_else(|| {
+        "That problem is not in the newest PDF's log. Press Update PDF, then ask.".to_string()
+    })?;
 
     let signature = signature(&excerpt);
     if let Some(answer) = cached_answer(&cache_dir(settings.file()), &signature) {

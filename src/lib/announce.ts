@@ -9,11 +9,11 @@ export function compileAnnouncement(phase: CompilePhase, durationMs: number, err
     case 'running':
       return 'Making the PDF';
     case 'ok':
-      return `Build finished in ${(durationMs / 1000).toFixed(1)} seconds`;
+      return `PDF ready in ${(durationMs / 1000).toFixed(1)} seconds`;
     case 'error':
-      return errorCount === 1 ? 'Build failed with 1 error' : `Build failed with ${errorCount} errors`;
+      return errorCount === 1 ? 'PDF not made: 1 error' : `PDF not made: ${errorCount} errors`;
     case 'failed':
-      return 'Could not build';
+      return 'PDF not made';
     case 'idle':
       return '';
   }

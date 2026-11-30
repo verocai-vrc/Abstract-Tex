@@ -16,7 +16,9 @@
   } from './lib/controller.svelte';
   import { backToDocument, showStart, startBack } from './lib/start-controller.svelte';
   import { chordOnStartScreen, startScreen } from './lib/start.svelte';
+  import { goToToolbar } from './lib/format-controller.svelte';
   import { handledByInputMethod } from './lib/keys';
+  import { look } from './lib/look.svelte';
   import { shortcutFor } from './lib/shortcuts';
   import { words } from './lib/words';
   import ActivityBar from './components/ActivityBar.svelte';
@@ -26,6 +28,7 @@
   import AssistantPayload from './components/AssistantPayload.svelte';
   import Sidebar from './components/Sidebar.svelte';
   import Editor from './components/Editor.svelte';
+  import FormatBar from './components/FormatBar.svelte';
   import PdfPane from './components/PdfPane.svelte';
   import StatusBar from './components/StatusBar.svelte';
   import QuickOpen from './components/QuickOpen.svelte';
@@ -35,6 +38,11 @@
   import CloneWindow from './components/CloneWindow.svelte';
   import ShareWindow from './components/ShareWindow.svelte';
   import JoinWindow from './components/JoinWindow.svelte';
+  import LinkWindow from './components/LinkWindow.svelte';
+  import SignsWindow from './components/SignsWindow.svelte';
+  import CiteWindow from './components/CiteWindow.svelte';
+  import ReferenceWindow from './components/ReferenceWindow.svelte';
+  import PageWindow from './components/PageWindow.svelte';
   import DiffView from './components/DiffView.svelte';
   import CrashReportWindow from './components/CrashReportWindow.svelte';
   import SessionCommitOffer from './components/SessionCommitOffer.svelte';
@@ -117,6 +125,9 @@
       case 'find-in-pdf':
         openPdfFind();
         break;
+      case 'toolbar':
+        goToToolbar();
+        break;
     }
   }
 </script>
@@ -145,12 +156,14 @@
       disabled={!app.project || app.compile.phase === 'running'}
       onclick={() => void triggerCompile()}
     >
-      Build
+      {words.updatePdf}
     </button>
     <button class="ghost" disabled={!app.project} onclick={() => toggleDrawer()}>
-      Diagnostics
+      {words.problems}
     </button>
   </header>
+
+  {#if look.toolbar}<FormatBar />{/if}
 
   <ActivityBar />
   <!-- One left pane, two tenants (S10.3a). Each renders its own `.left-pane`, so the grid column
@@ -179,6 +192,11 @@
 <CloneWindow />
 <ShareWindow />
 <JoinWindow />
+<LinkWindow />
+<SignsWindow />
+<CiteWindow />
+<ReferenceWindow />
+<PageWindow />
 <DiffView />
 <SnapshotViewer />
 <AssistantReview />

@@ -5,7 +5,10 @@
 // Who reads these: people who have only used Word. The thing they work on is a *document*; the folder
 // it is kept in is small print. Nothing here says project, repository or compile.
 
-import type { Colours, UnpackRefusal } from './ipc';
+import type { Reason } from './editor/format/reader';
+import type { AlignChoice, NamedFormat, SizeChoice } from './format-controller.svelte';
+import type { Heading } from './editor/format/heading';
+import type { Colours, UnpackRefusal, Writing } from './ipc';
 
 export const words = {
   appName: 'Abstract',
@@ -13,6 +16,230 @@ export const words = {
   startNavigation: 'Start',
 
   pages: { home: 'Home', new: 'New', open: 'Open', look: 'Text and colours', help: 'Help' },
+
+  // The two buttons at the end of the top bar (S18.2), and what the key and the palette call them.
+  updatePdf: 'Update PDF',
+  problems: 'Problems',
+
+  // The toolbar (S18.4). A button, its tooltip and its line in the palette have one name.
+  // CodeMirror's find and replace (S18.16), as `EditorState.phrases`: its own English, in ours.
+  find: {
+    Find: 'Find',
+    Replace: 'Replace with',
+    next: 'Next',
+    previous: 'Previous',
+    all: 'Select all',
+    'match case': 'Match case',
+    regexp: 'Pattern',
+    'by word': 'Whole words',
+    replace: 'Replace',
+    'replace all': 'Replace all',
+    close: 'Close',
+    'current match': 'found now',
+    'replaced $ matches': 'Replaced $ times',
+    'replaced match on line $': 'Replaced on line $',
+    'Go to line': 'Go to line',
+    go: 'Go',
+    'on line': 'on line',
+  } as Record<string, string>,
+  // The Comments panel (S14.3c; S18.15 for a document with no Git).
+  comments: {
+    title: 'Comments',
+    add: 'Comment on the selected text',
+    newComment: 'New comment',
+    placeholder: 'Write a comment…',
+    comment: 'Comment',
+    save: 'Comment',
+    cancel: 'Cancel',
+    noDocument: 'Open a document to see its comments.',
+    reading: 'Reading comments…',
+    none: 'No comments yet. Select some words and press Comment.',
+    resolved: (count: number) => `Resolved (${count})`,
+    refresh: 'Refresh',
+    resolve: 'Resolve',
+    reopen: 'Reopen',
+    keptHere: 'These comments are kept on this computer. They are not sent to anyone.',
+  },
+  cite: {
+    lookingUp: 'Looking the reference up…',
+    made: (file: string) => `The first reference is in ${file}, a new file, and the list of references now ends the document.`,
+    madeOnly: (file: string) => `The first reference is in ${file}, a new file. Name it in the document with \\bibliography{references}.`,
+  },
+  format: {
+    toolbar: 'Formatting',
+    more: 'More',
+    hide: 'Hide the toolbar',
+    show: 'Show the toolbar',
+    goTo: 'Go to the toolbar',
+    /** A button's tooltip: its name, with its key or with why it is grey. */
+    tooltip: (name: string, key: string | undefined) => (key ? `${name} (${key})` : name),
+    greyTooltip: (name: string, why: string) => `${name}. ${why}`,
+    names: {
+      undo: 'Undo',
+      redo: 'Redo',
+      bold: 'Bold',
+      italic: 'Italics',
+      underline: 'Underline',
+      superscript: 'Superscript',
+      subscript: 'Subscript',
+      smallCaps: 'Small capitals',
+      typewriter: 'Typewriter',
+      clear: 'Clear formatting',
+      headingNumber: 'Heading without a number',
+      bullets: 'Bulleted list',
+      numbers: 'Numbered list',
+      quotation: 'Quotation',
+      strike: 'Strikethrough',
+      link: 'Link',
+      footnote: 'Footnote',
+      pageBreak: 'Page break',
+      contents: 'Table of contents',
+      'formula:line': 'Formula in the line',
+      'formula:own': 'Formula on a line of its own',
+      'formula:numbered': 'Numbered formula',
+      signs: 'Symbols…',
+      cite: 'Cite',
+      reference: 'Cross-reference',
+      comment: 'Comment',
+      find: 'Find',
+      page: 'Page',
+    } satisfies Record<NamedFormat, string> as Record<NamedFormat, string>,
+    formula: 'Formula',
+    citeWindow: {
+      title: 'Cite',
+      search: 'Find a reference, or type its DOI, arXiv number or ISBN',
+      searchExample: 'For example silva 2019, or 10.1000/xyz123',
+      none: 'No reference matches. A DOI, an arXiv number or an ISBN is looked up when you press Enter.',
+      empty: 'The document has no references yet. Type a DOI, an arXiv number or an ISBN and press Enter.',
+      close: 'Close',
+    },
+    referenceWindow: {
+      title: 'Cross-reference',
+      search: 'Find a heading, figure, table or formula',
+      searchExample: 'For example method, or map',
+      reading: 'Reading the document…',
+      none: 'Nothing matches.',
+      empty: 'The document has no numbered headings, figures or tables with a caption, or numbered formulas yet.',
+      unread: (files: string) => `Not read, so not listed: ${files}.`,
+      moved: 'That place in the document has changed since the list was read. Open Cross-reference again.',
+      kinds: { part: 'Part', chapter: 'Chapter', section: 'Section', figure: 'Figure', table: 'Table', formula: 'Formula' },
+      close: 'Close',
+    },
+    pageWindow: {
+      title: 'Page',
+      whole: 'Whole document',
+      reading: 'Reading the document…',
+      noRoot: 'This folder has no main file, so it has no page to set.',
+      unread: "The document's page could not be read. Try Page again.",
+      failed: "Nothing was changed: the document's page could not be read. Try Page again.",
+      letters: 'Letters',
+      asItHas: 'As the document has it',
+      noneTaken: 'Its own (see below)',
+      lettersNames: { times: 'Times', palatino: 'Palatino', helvetica: 'Helvetica' },
+      size: 'Size',
+      spacing: 'Spacing',
+      spacingNames: { single: '1', oneAndAHalf: '1.5', double: '2' },
+      paper: 'Paper',
+      paperNames: { a4: 'A4', letter: 'Letter' },
+      margins: 'Margins',
+      sides: { left: 'Left', right: 'Right', top: 'Top', bottom: 'Bottom' },
+      cm: 'cm',
+      asTheClass: 'The usual margins for this kind of document',
+      setIn: (file: string, line: number) => `Set in ${file}, line ${line}`,
+      stranger: (file: string, line: number) =>
+        `This kind of document lays out its own page, so Page leaves it alone. That is set in ${file}, line ${line}.`,
+      setInRefused: (file: string, line: number) =>
+        `Nothing was changed: ${file}, line ${line}, sets this its own way and would win. Change it there, or remove that line first.`,
+      unreadable: (file: string) => `Nothing was changed: ${file} could not be read.`,
+      noPlace: 'Nothing was changed: the settings have no safe place for a new line.',
+      changed: (file: string) => `Nothing was changed: ${file} changed while the page was being set. Open Page and try again.`,
+      done: (files: string) => `The page is set, in ${files}. Ctrl Z (⌘ Z on a Mac) in each file puts it back as it was.`,
+      cancel: 'Cancel',
+      use: 'Use these',
+      close: 'Close',
+    },
+    signsWindow: {
+      title: 'Symbols',
+      search: 'Find a symbol by name',
+      searchExample: 'For example alpha, arrow or less than',
+      none: 'No symbol has that name.',
+      close: 'Close',
+      needs: 'Adds a line to the settings the first time.',
+      groups: {
+        greek: 'Greek letters',
+        operators: 'Operators',
+        relations: 'Relations',
+        arrows: 'Arrows',
+        sets: 'Sets and logic',
+        text: 'Among words',
+      },
+    },
+    size: 'Size',
+    sizes: { small: 'Small', normal: 'Normal', large: 'Large', Large: 'Larger', LARGE: 'Largest' } satisfies Record<SizeChoice, string>,
+    align: 'Align',
+    aligns: { left: 'Left', centre: 'Centre', right: 'Right', rest: 'As the rest' } satisfies Record<AlignChoice, string>,
+    linkWindow: {
+      title: 'Link',
+      address: 'Address',
+      addressExample: 'For example www.example.org',
+      shown: 'Text to show',
+      shownEmpty: 'Leave it empty to show the address.',
+      insert: 'Insert link',
+      cancel: 'Cancel',
+    },
+    style: 'Style',
+    styleIs: (name: string) => `Style: ${name}`,
+    normalText: 'Normal text',
+    headings: {
+      part: 'Part',
+      chapter: 'Chapter',
+      section: 'Section',
+      subsection: 'Subsection',
+      subsubsection: 'Subsubsection',
+      paragraph: 'Paragraph heading',
+      subparagraph: 'Small paragraph heading',
+      slide: 'New slide',
+    } satisfies Record<Heading, string> as Record<Heading, string>,
+    numberedHeading: (level: number, name: string) => `Heading ${level} (${name})`,
+    /** A press needed a line among the document's settings. */
+    added: (line: string) => `This needed one more line among the document’s settings, and it has been added: ${line}`,
+    showLine: 'Show it',
+    noPlace: (line: string) =>
+      `This needs the line ${line} among the document’s settings, and no place was found for it. Nothing was changed.`,
+    notAdded: (line: string) =>
+      `This needs one more line among the document’s settings, and it could not be added. Write it above \\begin{document}: ${line}`,
+    /** Why a press did nothing, or why its button is grey. */
+    reasons: {
+      noDocument: 'Open a document first.',
+      onlyTex: 'This works in the text of a document, which is in a .tex file.',
+      conflict: 'First choose which version of this file to keep.',
+      selectWords: 'Select whole words inside one paragraph.',
+      noWords: 'There are no words in the selection.',
+      formula: 'This cannot be done inside a formula.',
+      comment: 'This is a comment, which is not printed. Put the cursor in the text.',
+      verbatim: 'This is printed letter by letter, without formatting. Put the cursor in the text.',
+      name: 'This is part of a command. Put the cursor in the words it is for.',
+      settings: 'Put the cursor below \\begin{document}.',
+      after: 'Put the cursor above \\end{document}. What stands below it is not printed.',
+      nothingToClear: 'There is no formatting here to take off.',
+      noteInHeading: 'A heading cannot hold a footnote.',
+      notHere: 'This cannot go inside a list, a table, a quotation or the like. Put the cursor outside it.',
+      paragraph: 'Put the cursor in a paragraph, or on an empty line.',
+      insideSlide: 'A heading goes between two slides. Put the cursor outside the slide.',
+      noHeading: 'Put the cursor in a heading first.',
+      noHeadings: 'A letter has no headings.',
+      noSuchHeading: 'This kind of document has no such heading.',
+      noContents: 'This kind of document has no table of contents.',
+      hasContents: 'The document has a table of contents already.',
+      inSlides: 'Slides have no pages to break. Make a new slide instead.',
+      noFootnotes: 'A CV has no footnotes.',
+      noReferences: 'A letter has no list of references.',
+      byHand: 'The references here are written by hand at the end of the document. Cite one by typing \\cite{ and its name.',
+      biblatex: 'The document is set up for biblatex but names no file of references. Add \\addbibresource{references.bib} to its settings first.',
+      noEnd: 'The document has no \\end{document}, so there is nowhere to put its list of references.',
+      citedHere: 'That reference is cited here already.',
+    } satisfies Record<Reason, string> as Record<Reason, string>,
+  },
 
   helpTitle: 'Help',
   help: [
@@ -35,6 +262,16 @@ export const words = {
       question: 'How do I get back an earlier version?',
       answer:
         'A version is kept each time the document becomes a PDF. With the document open, press Ctrl K (⌘ K on a Mac), type “earlier version” and press Enter; or press Source Control, the second button down the left edge, and look under Snapshots. Press a version to read it. “Restore this file” puts that file back as it was, and the version it replaces is kept too.',
+    },
+    {
+      question: 'How do I make text bold, or a heading?',
+      answer:
+        'Select the words and press B on the toolbar above your text, or Ctrl B (⌘ B on a Mac); I and U beside it make italics and underline. For a heading, put the cursor in the line and choose Heading 1, 2 or 3 in the list that says “Normal text”, near the left of the toolbar. More, at its right end, has the rest: strikethrough, symbols, a page break, the table of contents. If the toolbar is hidden, press Ctrl K (⌘ K on a Mac), type “show the toolbar” and press Enter.',
+    },
+    {
+      question: 'How do I change the letters, the size or the margins?',
+      answer:
+        'Press Page, at the right end of the toolbar. It shows the letters, the size, the spacing, the paper and the margins of the whole document as they are now. Change what you want and press “Use these”; the PDF is made again with them. Some kinds of document, such as slides or a CV, set some of these their own way, and Page says where.',
     },
     {
       question: 'Can I open a Word file?',
@@ -81,6 +318,11 @@ export const words = {
   /** Of the open document, whose own question is out of sight. */
   changedElsewhere: (file: string) =>
     `Something else changed ${file} while it had words of yours that are not saved. Go back to the document and choose which of the two to keep.`,
+  /** Where the reason goes in "Could not save main.tex: …". */
+  diskNotAnswering: 'the disk it is on is not answering',
+  /** *Stop* was pressed while the open document was being saved. */
+  stillBeingSaved: (files: string) =>
+    `Nothing was opened. ${files} could not be saved yet: the disk is not answering. Your words are still in the document and will be saved when it does.`,
   openNow: 'Open now',
 
   savePdf: 'Save PDF…',
@@ -215,6 +457,8 @@ export const words = {
   pdfShowsAnother: (main: string, chosen: string) =>
     `The PDF shows ${main}. ${chosen} is in the same folder, but is not part of that document.`,
 
+  toolbarTitle: 'Toolbar',
+  toolbarShown: 'Show the toolbar above the text',
   lookTitle: 'Text and colours',
   textSize: 'Text size',
   textSizeHint: 'Everything in the window gets larger. The PDF you save stays as it is.',
@@ -227,6 +471,13 @@ export const words = {
     'contrast-light': 'High contrast, light',
     'contrast-dark': 'High contrast, dark',
   } satisfies Record<Colours, string>,
+
+  writingTitle: 'Letters in the text',
+  writingHint: 'Formulas and tables are always in typewriter letters. The PDF stays as it is.',
+  writing: {
+    reading: 'Reading letters',
+    typewriter: 'Typewriter letters',
+  } satisfies Record<Writing, string>,
 
   opening: (name: string) => `Opening ${name}…`,
   stop: 'Stop',

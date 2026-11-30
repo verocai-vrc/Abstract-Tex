@@ -14,7 +14,7 @@ export function partLabel(
   kind: 'rewrite' | 'explain' = 'rewrite',
 ): string {
   if (part.label) return part.label;
-  if (part.role === 'user') return kind === 'explain' ? 'The lines of your build log' : 'Your request';
+  if (part.role === 'user') return kind === 'explain' ? 'What LaTeX wrote about the problem' : 'Your request';
   if (part.role === 'assistant') return 'An earlier answer';
   const systemBefore = parts.slice(0, position).filter((other) => other.role === 'system').length;
   if (part.cached) return 'Context the provider is asked to remember';
