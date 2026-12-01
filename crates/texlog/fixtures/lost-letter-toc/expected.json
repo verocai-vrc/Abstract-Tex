@@ -1,6 +1,6 @@
 [
   {
-    "explanation": "The font has no “, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "explanation": "The font has no “, so it was left out of the PDF once. Choose a font that has it in Page › Letters.",
     "file": "main.tex",
     "fix": null,
     "letter": "“",
@@ -14,7 +14,7 @@
     "title": "The letter “ is missing from the PDF"
   },
   {
-    "explanation": "The font has no ”, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "explanation": "The font has no ”, so it was left out of the PDF once. Choose a font that has it in Page › Letters.",
     "file": "main.tex",
     "fix": null,
     "letter": "”",
@@ -28,7 +28,7 @@
     "title": "The letter ” is missing from the PDF"
   },
   {
-    "explanation": "The font has no —, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "explanation": "The font has no —, so it was left out of the PDF once. Choose a font that has it in Page › Letters.",
     "file": "chapters/two",
     "fix": null,
     "letter": "—",
@@ -43,7 +43,7 @@
     "title": "The letter — is missing from the PDF"
   },
   {
-    "explanation": "The font has no “, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "explanation": "The font has no “, so it was left out of the PDF once. Choose a font that has it in Page › Letters.",
     "file": "chapters/two",
     "fix": null,
     "letter": "“",
@@ -58,7 +58,7 @@
     "title": "The letter “ is missing from the PDF"
   },
   {
-    "explanation": "The font has no ”, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "explanation": "The font has no ”, so it was left out of the PDF once. Choose a font that has it in Page › Letters.",
     "file": "chapters/two",
     "fix": null,
     "letter": "”",

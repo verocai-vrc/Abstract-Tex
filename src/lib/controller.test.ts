@@ -1645,6 +1645,14 @@ describe('diagnostics (S2.7)', () => {
     expect(app.notice).toBe(words.lostLetters.notTyped);
   });
 
+  it('a lost letter in a file that cannot be opened does not blame the letter (S20.10)', async () => {
+    const file = { file: 'chapters/gone.tex', openFiles: ['chapters/gone.tex'] };
+    const lost = { ...underscore, ...file, severity: 'warning' as const, line: null, rule: 'lost-letter', letter: '“', fix: null };
+    app.notice = null;
+    await jumpToDiagnostic(lost);
+    expect(app.notice).not.toBe(words.lostLetters.notTyped);
+  });
+
   it('a diagnostic with no line goes nowhere', async () => {
     const before = app.jumpRequest;
     await jumpToDiagnostic({ ...underscore, line: null });

@@ -1,6 +1,6 @@
 [
   {
-    "explanation": "The font has no 中, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "explanation": "The font has no 中, so it was left out of the PDF once. Choose a font that has it in Page › Letters.",
     "file": "main.tex",
     "fix": null,
     "letter": "中",
@@ -14,7 +14,7 @@
     "title": "The letter 中 is missing from the PDF"
   },
   {
-    "explanation": "The font has no 文, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "explanation": "The font has no 文, so it was left out of the PDF once. Choose a font that has it in Page › Letters.",
     "file": "main.tex",
     "fix": null,
     "letter": "文",
@@ -28,7 +28,7 @@
     "title": "The letter 文 is missing from the PDF"
   },
   {
-    "explanation": "The font has no ☃, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "explanation": "The font has no ☃, so it was left out of the PDF once. Choose a font that has it in Page › Letters.",
     "file": "main.tex",
     "fix": null,
     "letter": "☃",

@@ -784,7 +784,7 @@ fn explain_lost_letter(letter: char, times: usize, in_references: bool) -> (Stri
     } else {
         format!(
             "The font has no {named}, so it was left out of the PDF {often}. Choose a font that has it in \
-             Page › Letters, or type it another way."
+             Page › Letters."
         )
     };
     (title, explanation)

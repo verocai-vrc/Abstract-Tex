@@ -3217,8 +3217,10 @@ export async function jumpToDiagnostic(diagnostic: Diagnostic): Promise<void> {
     }
     if (place.file && app.activePath !== place.file) await openFile(place.file);
     const text = manager.get(place.file ?? app.activePath ?? '')?.text();
-    const first = text === undefined ? undefined : lostLetterRanges(text, diagnostic.letter)[0];
-    if (text === undefined || first === undefined) app.notice = words.lostLetters.notTyped;
+    // No text: the file could not be opened, and `openFile` has said why. Blaming the letter would be wrong.
+    if (text === undefined) return;
+    const first = lostLetterRanges(text, diagnostic.letter)[0];
+    if (first === undefined) app.notice = words.lostLetters.notTyped;
     else jumpToLine(lineAtOffset(text, first.from));
     return;
   }

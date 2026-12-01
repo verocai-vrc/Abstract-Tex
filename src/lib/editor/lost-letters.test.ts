@@ -27,4 +27,11 @@ describe('lost letters', () => {
     expect(lineAtOffset('a\nb\nc', 4)).toBe(3);
     expect(lineAtOffset('a\nb\nc', 0)).toBe(1);
   });
+
+  it('leaves out what is not set as text: command names, keys, file names and \\verb', () => {
+    const text = 'a \\label{a} \\ref{a} \\cite[p. 3]{a,b} \\input{a} \\verb|a| a';
+    expect(lostLetterRanges(text, 'a').map((range) => range.from)).toEqual([0, text.length - 1]);
+    // An accent is a control symbol, and the letter after it is set: it is not a command name.
+    expect(lostLetterRanges("\\'a", 'a')).toEqual([{ from: 2, to: 3 }]);
+  });
 });
