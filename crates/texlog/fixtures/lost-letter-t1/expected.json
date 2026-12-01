@@ -1,0 +1,114 @@
+[
+  {
+    "explanation": "The font has no “, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "file": "main.tex",
+    "fix": null,
+    "letter": "“",
+    "line": null,
+    "openFiles": [
+      "main.tex"
+    ],
+    "rawMessage": "Missing character: There is no “ (\"201C) in font ec-qtmr!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter “ is missing from the PDF"
+  },
+  {
+    "explanation": "The font has no ”, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "file": "main.tex",
+    "fix": null,
+    "letter": "”",
+    "line": null,
+    "openFiles": [
+      "main.tex"
+    ],
+    "rawMessage": "Missing character: There is no ” (\"201D) in font ec-qtmr!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter ” is missing from the PDF"
+  },
+  {
+    "explanation": "The font has no —, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "file": "main.tex",
+    "fix": null,
+    "letter": "—",
+    "line": null,
+    "openFiles": [
+      "main.tex"
+    ],
+    "rawMessage": "Missing character: There is no — (\"2014) in font ec-qtmr!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter — is missing from the PDF"
+  },
+  {
+    "explanation": "The font has no …, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "file": "main.tex",
+    "fix": null,
+    "letter": "…",
+    "line": null,
+    "openFiles": [
+      "main.tex"
+    ],
+    "rawMessage": "Missing character: There is no … (\"2026) in font ec-qtmr!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter … is missing from the PDF"
+  },
+  {
+    "explanation": "The font has no ’, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "file": "main.tex",
+    "fix": null,
+    "letter": "’",
+    "line": null,
+    "openFiles": [
+      "main.tex"
+    ],
+    "rawMessage": "Missing character: There is no ’ (\"2019) in font ec-qtmr!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter ’ is missing from the PDF"
+  },
+  {
+    "explanation": "The font has no ő, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "file": "main.tex",
+    "fix": null,
+    "letter": "ő",
+    "line": null,
+    "openFiles": [
+      "main.tex"
+    ],
+    "rawMessage": "Missing character: There is no ő (\"151) in font ec-qtmr!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter ő is missing from the PDF"
+  },
+  {
+    "explanation": "The font has no ł, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "file": "main.tex",
+    "fix": null,
+    "letter": "ł",
+    "line": null,
+    "openFiles": [
+      "main.tex"
+    ],
+    "rawMessage": "Missing character: There is no ł (\"142) in font ec-qtmr!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter ł is missing from the PDF"
+  },
+  {
+    "explanation": "The font has no ā, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "file": "main.tex",
+    "fix": null,
+    "letter": "ā",
+    "line": null,
+    "openFiles": [
+      "main.tex"
+    ],
+    "rawMessage": "Missing character: There is no ā (\"101) in font ec-qtmr!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter ā is missing from the PDF"
+  }
+]

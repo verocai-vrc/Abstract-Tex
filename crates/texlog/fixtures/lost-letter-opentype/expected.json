@@ -1,0 +1,44 @@
+[
+  {
+    "explanation": "The font has no 中, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "file": "main.tex",
+    "fix": null,
+    "letter": "中",
+    "line": null,
+    "openFiles": [
+      "main.tex"
+    ],
+    "rawMessage": "Missing character: There is no 中 (U+4E2D) in font [texgyretermes-regular.otf]/OT:script=latn;language=dflt;mapping=tex-text;!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter 中 is missing from the PDF"
+  },
+  {
+    "explanation": "The font has no 文, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "file": "main.tex",
+    "fix": null,
+    "letter": "文",
+    "line": null,
+    "openFiles": [
+      "main.tex"
+    ],
+    "rawMessage": "Missing character: There is no 文 (U+6587) in font [texgyretermes-regular.otf]/OT:script=latn;language=dflt;mapping=tex-text;!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter 文 is missing from the PDF"
+  },
+  {
+    "explanation": "The font has no ☃, so it was left out of the PDF once. Choose a font that has it in Page › Letters, or type it another way.",
+    "file": "main.tex",
+    "fix": null,
+    "letter": "☃",
+    "line": null,
+    "openFiles": [
+      "main.tex"
+    ],
+    "rawMessage": "Missing character: There is no ☃ (U+2603) in font [texgyretermes-regular.otf]/OT:script=latn;language=dflt;mapping=tex-text;!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter ☃ is missing from the PDF"
+  }
+]

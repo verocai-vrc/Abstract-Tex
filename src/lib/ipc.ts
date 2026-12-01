@@ -74,6 +74,9 @@ export interface Diagnostic {
   /** A safe, unambiguous edit (S5.5), or `null` — most rules have none. *Applying* it is
    * S6.2's job; nothing reads this field yet. */
   fix: Fix | null;
+  /** The letter a `lost-letter` warning is about (S20.7): TeX names no line for it, so the editor finds
+   * where it is written by the letter itself. Absent on every other diagnostic. */
+  letter?: string;
 }
 
 /** One unambiguous edit from `texlog::Fix` (S5.5): a literal find/replace on the diagnosed

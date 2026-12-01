@@ -81,6 +81,11 @@ pub struct Diagnostic {
     /// automatic fix (DESIGN.md §5.2's own rule: only offer one when the correction cannot be
     /// wrong). *Applying* it is S6.2's job; this crate only describes one.
     pub fix: Option<Fix>,
+    /// The letter a `lost-letter` warning is about, so the editor can find where it is written and
+    /// underline it (S20.7): TeX gives no line for it. `None` for every other diagnostic, and then left
+    /// out of the JSON altogether, so no other rule's fixture changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub letter: Option<String>,
 }
 
 /// One unambiguous edit, named the way DESIGN.md §5.2's own worked example does: "Escape as
@@ -525,6 +530,7 @@ pub fn diagnostics(log: &str) -> Vec<Diagnostic> {
     let mut found: Vec<Diagnostic> = located_errors(&lines, &stacks).iter().map(explain).collect();
     found.extend(located_warnings(&lines, &stacks).iter().map(explain));
     found.extend(box_warnings(&lines, &stacks).iter().map(explain));
+    found.extend(lost_letters(&lines, &stacks));
     found
 }
 
@@ -635,6 +641,155 @@ fn box_warnings(lines: &[LogLine], stacks: &[Vec<String>]) -> Vec<QuickError> {
         .collect()
 }
 
+/// The rule that reads TeX's `Missing character` lines (S20.7). A `const` beside its scan, not a
+/// [`CATALOG`] entry: the catalog explains one message as one diagnostic, and this rule makes one
+/// diagnostic of many lines (every loss of one letter in one file).
+pub const LOST_LETTER: &str = "lost-letter";
+
+/// One `Missing character` line, read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LostLetter {
+    /// The letter that was left out.
+    pub letter: char,
+    /// TeX's name for the font, never shown: `ec-qtmr`, `[texgyretermes-regular.otf]/OT:…`.
+    pub font: String,
+}
+
+/// `Missing character: There is no “ ("201C) in font ec-qtmr!` → the letter and the font. The code in
+/// brackets is read rather than the letter before it, because it is the same whatever the log's
+/// encoding did to the letter: `"201C` is TeX's hexadecimal, `U+4E2D` Unicode's. An older engine
+/// writes no brackets (`There is no ” in font ec-qtmr!`), and then the letter is the one character
+/// there. Anything else is not read.
+pub fn read_lost_letter(text: &str) -> Option<LostLetter> {
+    let rest = text.strip_prefix("Missing character: There is no ")?;
+    let at = rest.rfind(" in font ")?;
+    let (what, font) = (&rest[..at], &rest[at + " in font ".len()..]);
+    let font = font.trim_end().strip_suffix('!')?.to_string();
+    let from_code = what
+        .strip_suffix(')')
+        .and_then(|inside| inside.rfind(" (").map(|open| &inside[open + 2..]))
+        .and_then(|code| {
+            let hex = code.strip_prefix('"').or_else(|| code.strip_prefix("U+"))?;
+            char::from_u32(u32::from_str_radix(hex, 16).ok()?)
+        });
+    let letter = match from_code {
+        Some(letter) => letter,
+        None => {
+            let mut characters = what.chars();
+            let only = characters.next()?;
+            if characters.next().is_some() {
+                return None;
+            }
+            only
+        }
+    };
+    Some(LostLetter { letter, font })
+}
+
+/// Files TeX reads that repeat what is written elsewhere: a heading in the table of contents, a
+/// caption in the list of figures or tables. A loss there is a loss of the same letter that is
+/// reported where the heading or caption is written; counting it again would double every warning.
+const REPEATED_ELSEWHERE: [&str; 3] = [".toc", ".lof", ".lot"];
+
+/// Every `Missing character` line, grouped: one warning per letter per file, in the order each was
+/// first lost. Losses in `nullfont` are TeX's when it is not setting text at all (beamer writes one
+/// that nobody can fix), so they are never the author's.
+fn lost_letters(lines: &[LogLine], stacks: &[Vec<String>]) -> Vec<Diagnostic> {
+    // (letter, file) → (how often, the index of its first line). A `Vec` and not a map: the order of
+    // first appearance is the order shown, and there are a handful of groups at most.
+    let mut groups: Vec<((char, Option<String>), usize, usize)> = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        if !matches!(line.kind, LineKind::Text) {
+            continue;
+        }
+        let Some(lost) = read_lost_letter(&line.text) else {
+            continue;
+        };
+        if lost.font == "nullfont" {
+            continue;
+        }
+        let file = file_at(stacks, index).map(str::to_string);
+        let repeated = file.as_deref().is_some_and(|file| {
+            let lower = file.to_lowercase();
+            REPEATED_ELSEWHERE.iter().any(|ending| lower.ends_with(ending))
+        });
+        if repeated {
+            continue;
+        }
+        let key = (lost.letter, file);
+        match groups.iter_mut().find(|group| group.0 == key) {
+            Some(group) => group.1 += 1,
+            None => groups.push((key, 1, index)),
+        }
+    }
+    groups
+        .into_iter()
+        .map(|((letter, file), times, first)| {
+            let in_references = file
+                .as_deref()
+                .is_some_and(|file| file.to_lowercase().ends_with(".bbl"));
+            let (title, explanation) = explain_lost_letter(letter, times, in_references);
+            Diagnostic {
+                title,
+                explanation,
+                line: None,
+                file,
+                open_files: stack_at(stacks, first),
+                severity: Severity::Warning,
+                rule: Some(LOST_LETTER),
+                raw_message: lines[first].text.clone(),
+                fix: None,
+                letter: Some(letter.to_string()),
+            }
+        })
+        .collect()
+}
+
+/// A character that shows nothing when printed: it is named by its number instead.
+fn is_invisible(letter: char) -> bool {
+    letter.is_whitespace()
+        || matches!(
+            letter,
+            '\u{AD}' | '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{FEFF}'
+        )
+}
+
+fn how_often(times: usize) -> String {
+    match times {
+        1 => "once".to_string(),
+        2 => "twice".to_string(),
+        _ => format!("{times} times"),
+    }
+}
+
+fn explain_lost_letter(letter: char, times: usize, in_references: bool) -> (String, String) {
+    let (title, named) = if is_invisible(letter) {
+        let number = format!("U+{:04X}", u32::from(letter));
+        (
+            format!("An invisible character ({number}) is missing from the PDF"),
+            format!("the invisible character {number}"),
+        )
+    } else {
+        (
+            format!("The letter {letter} is missing from the PDF"),
+            letter.to_string(),
+        )
+    };
+    let often = how_often(times);
+    let explanation = if in_references {
+        format!(
+            "The font has no {named}, so it was left out of the list of references {often}. It comes from your list \
+             of references; choose a font that has it in Page › Letters."
+        )
+    } else {
+        format!(
+            "The font has no {named}, so it was left out of the PDF {often}. Choose a font that has it in \
+             Page › Letters, or type it another way."
+        )
+    };
+    (title, explanation)
+}
+
 /// `... in paragraph at lines 3--4` or `... detected at line 3` — the two shapes a box warning's
 /// own line reference takes, captured from two real logs (`overfull-hbox`'s own paragraph case,
 /// `underfull-hbox`'s single-line `detected at` case). The *first* number in either shape is
@@ -665,6 +820,7 @@ pub fn explain(error: &QuickError) -> Diagnostic {
                 rule: Some(rule.id()),
                 raw_message: error.message.clone(),
                 fix: rule.fix(error),
+                letter: None,
             };
         }
     }
@@ -684,6 +840,7 @@ pub fn explain(error: &QuickError) -> Diagnostic {
         rule: None,
         raw_message: error.message.clone(),
         fix: None,
+        letter: None,
     }
 }
 
@@ -1555,6 +1712,120 @@ fn explain_preamble_only_command(error: &QuickError) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lost(log: &str) -> Vec<Diagnostic> {
+        diagnostics(log)
+            .into_iter()
+            .filter(|d| d.rule == Some(LOST_LETTER))
+            .collect()
+    }
+
+    #[test]
+    fn reads_the_letter_from_its_code_in_either_spelling() {
+        assert_eq!(
+            read_lost_letter(r#"Missing character: There is no “ ("201C) in font ec-qtmr!"#),
+            Some(LostLetter {
+                letter: '“',
+                font: "ec-qtmr".into()
+            })
+        );
+        assert_eq!(
+            read_lost_letter(
+                "Missing character: There is no 中 (U+4E2D) in font [texgyretermes-regular.otf]/OT:script=latn;language=dflt;mapping=tex-text;!"
+            )
+            .map(|l| l.letter),
+            Some('中')
+        );
+        assert_eq!(
+            read_lost_letter(r#"Missing character: There is no ( ("28) in font cmr10!"#).map(|l| l.letter),
+            Some('(')
+        );
+        assert_eq!(
+            read_lost_letter("Missing character: There is no ” in font ec-qtmr!").map(|l| l.letter),
+            Some('”')
+        );
+        assert_eq!(
+            read_lost_letter("Missing character: There is no ab in font ec-qtmr!"),
+            None
+        );
+        assert_eq!(read_lost_letter("Missing character: garbage"), None);
+    }
+
+    #[test]
+    fn one_warning_per_letter_per_file_with_how_often() {
+        let log = "(./main.tex\nMissing character: There is no “ (\"201C) in font ec-qtmr!\nMissing character: There is no “ (\"201C) in font ec-qtmr!\n(./chapters/two.tex\nMissing character: There is no “ (\"201C) in font ec-qtmr!\n)\nMissing character: There is no “ (\"201C) in font ec-qtmr!\n)\n";
+        let found = lost(log);
+        assert_eq!(found.len(), 2, "{found:#?}");
+        assert_eq!(found[0].file.as_deref(), Some("./main.tex"));
+        assert!(
+            found[0].explanation.contains("3 times"),
+            "{}",
+            found[0].explanation
+        );
+        assert_eq!(found[1].file.as_deref(), Some("./chapters/two.tex"));
+        assert!(found[1].explanation.contains("once"), "{}", found[1].explanation);
+        assert_eq!(found[0].line, None);
+        assert_eq!(found[0].severity, Severity::Warning);
+    }
+
+    #[test]
+    fn says_once_and_twice() {
+        let one = "(./main.tex\nMissing character: There is no ł (\"142) in font ec-qtmr!\n)\n";
+        let two = "(./main.tex\nMissing character: There is no ł (\"142) in font ec-qtmr!\nMissing character: There is no ł (\"142) in font ec-qtmr!\n)\n";
+        assert!(lost(one)[0].explanation.contains("left out of the PDF once."));
+        assert!(lost(two)[0].explanation.contains("left out of the PDF twice."));
+        assert_reads_like_a_sentence(&lost(one)[0]);
+    }
+
+    #[test]
+    fn never_reports_nullfont() {
+        assert!(
+            lost("(./main.tex\nMissing character: There is no 5 (\"35) in font nullfont!\n)\n").is_empty()
+        );
+    }
+
+    #[test]
+    fn skips_what_the_table_of_contents_repeats() {
+        let in_toc =
+            "(./main.tex (./main.toc\nMissing character: There is no “ (\"201C) in font ec-qtmb!\n))\n";
+        assert!(lost(in_toc).is_empty());
+        let in_main = "(./main.tex (./main.toc\nMissing character: There is no “ (\"201C) in font ec-qtmb!\n)\nMissing character: There is no “ (\"201C) in font ec-qtmb!\n)\n";
+        assert_eq!(lost(in_main).len(), 1);
+    }
+
+    #[test]
+    fn a_reference_list_loss_says_so() {
+        let log = "(./main.tex (./main.bbl\nMissing character: There is no ł (\"142) in font ec-qtmr!\n))\n";
+        let found = lost(log);
+        assert!(
+            found[0]
+                .explanation
+                .starts_with("The font has no ł, so it was left out of the list of references"),
+            "{}",
+            found[0].explanation
+        );
+    }
+
+    #[test]
+    fn names_an_invisible_character_by_its_number() {
+        let log = "(./main.tex\nMissing character: There is no \u{200B} (U+200B) in font ec-qtmr!\n)\n";
+        assert_eq!(
+            lost(log)[0].title,
+            "An invisible character (U+200B) is missing from the PDF"
+        );
+    }
+
+    #[test]
+    fn the_letter_travels_with_the_warning_and_only_with_it() {
+        let log = "(./main.tex\nMissing character: There is no “ (\"201C) in font ec-qtmr!\n)\n";
+        let json = serde_json::to_value(&lost(log)[0]).unwrap();
+        assert_eq!(json["letter"], "“");
+        let other = Diagnostic {
+            letter: None,
+            ..lost(log)[0].clone()
+        };
+        assert!(serde_json::to_value(&other).unwrap().get("letter").is_none());
+    }
 
     /// Run a log through the whole path and return the diagnostic the named rule produced.
     fn diagnostic_from(log: &str, rule_id: &str) -> Diagnostic {
