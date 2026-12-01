@@ -37,11 +37,12 @@ pub use title::title_of;
 
 /// Environments whose bodies are not prose at any word count.
 ///
-/// Maths and verbatim, and nothing else. A `tabular` body *is* counted, which is a deliberate
+/// Maths, verbatim, and a reference list typed into the document (`thebibliography`: one made by BibTeX
+/// is in a `.bbl`, which is not counted either). A `tabular` body *is* counted, which is a deliberate
 /// choice rather than an omission: a table of prose cells is writing, a table of numbers
 /// contributes almost nothing to a word count either way, and guessing which one a table is
 /// would be the kind of cleverness this module's contract rules out.
-const SKIPPED_ENVIRONMENTS: [&str; 14] = [
+const SKIPPED_ENVIRONMENTS: [&str; 15] = [
     "equation",
     "equation*",
     "align",
@@ -56,6 +57,7 @@ const SKIPPED_ENVIRONMENTS: [&str; 14] = [
     "eqnarray",
     "eqnarray*",
     "verbatim",
+    "thebibliography",
 ];
 
 /// Environments whose body is code: `lstlisting`, `minted`, `Verbatim` and friends, matched by
@@ -744,6 +746,14 @@ mod tests {
     fn a_code_listing_is_not_prose_however_many_words_it_contains() {
         let text = "before\n\\begin{lstlisting}\nfor word in words: print(word, word, word)\n\\end{lstlisting}\nafter";
         assert_eq!(count_prose(text), 2);
+    }
+
+    #[test]
+    fn a_reference_list_written_by_hand_is_not_prose() {
+        // The word count's window says the reference list is not counted; a `.bbl` never is, because it
+        // is never read, so a list typed into the document has to be left out too.
+        let text = "cited here\n\\begin{thebibliography}{9}\n\\bibitem{a} A. Author. A long title. Journal, 2020.\n\\end{thebibliography}\nafter";
+        assert_eq!(count_prose(text), 3);
     }
 
     #[test]

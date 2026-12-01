@@ -67,7 +67,8 @@ pub fn count_document(
         let order = reading_order(project_dir, root_file);
         // Each file is read once, however many pieces of it there are.
         let mut texts: HashMap<String, String> = HashMap::new();
-        let mut piece_texts: Vec<String> = Vec::new();
+        // Each piece's file and its lines, in reading order.
+        let mut piece_texts: Vec<(String, String)> = Vec::new();
         for piece in &order.pieces {
             if !texts.contains_key(&piece.path) {
                 let text = fs::read_to_string(project_dir.join(&piece.path)).unwrap_or_default();
@@ -78,10 +79,10 @@ pub fn count_document(
                 .skip(piece.first_line - 1)
                 .take(piece.last_line + 1 - piece.first_line)
                 .collect();
-            piece_texts.push(lines.join("\n"));
+            piece_texts.push((piece.path.clone(), lines.join("\n")));
         }
         let mut spans = Vec::new();
-        for text in without_preamble(&piece_texts) {
+        for text in document_body(&piece_texts) {
             spans.extend(count_by_heading(text));
         }
         let mut counted = from_spans(&spans);
@@ -92,9 +93,9 @@ pub fn count_document(
     match open_file {
         Some(open_file) => {
             let text = fs::read_to_string(project_dir.join(open_file)).unwrap_or_default();
-            let pieces = [text];
+            let pieces = [(open_file.to_string(), text)];
             let mut spans = Vec::new();
-            for text in without_preamble(&pieces) {
+            for text in document_body(&pieces) {
                 spans.extend(count_by_heading(text));
             }
             from_spans(&spans)
@@ -103,29 +104,58 @@ pub fn count_document(
     }
 }
 
-/// The document's text in reading order, from just after its `\begin{document}`: what comes before it (the
-/// settings, the files `\input` among them, the names `\newcommand` defines) is not prose. A document with
-/// no `\begin{document}` (a chapter open on its own) is all body.
+/// The document's text in reading order, from just after its `\begin{document}` to its `\end{document}`:
+/// what comes before (the settings, the files `\input` among them, the names `\newcommand` defines) is not
+/// prose, and LaTeX prints nothing after the end, where old drafts are often kept. A document with no
+/// `\begin{document}` (a chapter open on its own) is all body.
+///
+/// `pieces` is `(file, text)` in reading order; the first piece's file is the main file. A `subfiles`
+/// chapter has an `\end{document}` of its own: it ends that file's text, not the document.
 /// The answer borrows from `pieces` (`&str` slices of its `String`s), so nothing is copied.
-fn without_preamble(pieces: &[String]) -> Vec<&str> {
-    for (index, text) in pieces.iter().enumerate() {
-        if let Some(body_starts) = after_begin_document(text) {
-            let mut body = vec![&text[body_starts..]];
-            body.extend(pieces[index + 1..].iter().map(String::as_str));
-            return body;
+fn document_body(pieces: &[(String, String)]) -> Vec<&str> {
+    let mut body_starts = (0, 0); // (which piece, where in it)
+    for (index, (_, text)) in pieces.iter().enumerate() {
+        if let Some(at) = first_uncommented(text, BEGIN_DOCUMENT) {
+            body_starts = (index, at + BEGIN_DOCUMENT.len());
+            break;
         }
     }
-    pieces.iter().map(String::as_str).collect()
+    // `let … else`: take the first piece apart, or, when there is none, leave the function at once.
+    let Some((main_file, _)) = pieces.first() else {
+        return Vec::new();
+    };
+    let mut ended_files: Vec<&str> = Vec::new();
+    let mut body = Vec::new();
+    for (index, (file, text)) in pieces.iter().enumerate().skip(body_starts.0) {
+        if ended_files.contains(&file.as_str()) {
+            continue;
+        }
+        let from = if index == body_starts.0 { body_starts.1 } else { 0 };
+        let text = &text[from..];
+        match first_uncommented(text, END_DOCUMENT) {
+            Some(end) => {
+                body.push(&text[..end]);
+                if file == main_file {
+                    break;
+                }
+                ended_files.push(file);
+            }
+            None => body.push(text),
+        }
+    }
+    body
 }
 
-/// Where the body starts in `text`: just after the first `\begin{document}` that is not in a comment.
-fn after_begin_document(text: &str) -> Option<usize> {
-    const MARKER: &str = "\\begin{document}";
+const BEGIN_DOCUMENT: &str = "\\begin{document}";
+const END_DOCUMENT: &str = "\\end{document}";
+
+/// Where the first `marker` in `text` that is not in a comment starts.
+fn first_uncommented(text: &str, marker: &str) -> Option<usize> {
     let mut line_start = 0;
     for line in text.split_inclusive('\n') {
-        if let Some(at) = line.find(MARKER) {
+        if let Some(at) = line.find(marker) {
             if !commented_before(&line[..at]) {
-                return Some(line_start + at + MARKER.len());
+                return Some(line_start + at);
             }
         }
         line_start += line.len();
@@ -328,6 +358,41 @@ mod tests {
         )]);
         let counted = count_document(dir.path(), None, Some("notes.tex"));
         assert_eq!(counted.total.words, 4);
+    }
+
+    // The final review: LaTeX prints nothing after `\end{document}`, and old drafts are often kept there.
+    #[test]
+    fn nothing_after_end_document_is_counted() {
+        let dir = folder(&[(
+            "main.tex",
+            "\\begin{document}\nthree body words\n% \\end{document} is below\nstill the body\n\\end{document}\n\
+             an old draft kept after the end\n\\input{late}\n",
+        ), ("late.tex", "never printed either\n")]);
+        let counted = count_document(dir.path(), Some(Path::new("main.tex")), None);
+        assert_eq!(counted.total.words, 3 + 3);
+        let counted = count_document(dir.path(), None, Some("main.tex"));
+        assert_eq!(counted.total.words, 3 + 3);
+    }
+
+    // A `subfiles` chapter has its own `\begin{document}…\end{document}`: its end is not the document's.
+    #[test]
+    fn a_subfile_chapters_own_end_does_not_end_the_document() {
+        let dir = folder(&[
+            (
+                "main.tex",
+                "\\documentclass{book}\n\\usepackage{subfiles}\n\\begin{document}\n\\subfile{one}\n\\subfile{two}\n\\end{document}\n",
+            ),
+            (
+                "one.tex",
+                "\\documentclass[main]{subfiles}\n\\begin{document}\n\\chapter{One}\na b\n\\end{document}\nnotes on one\n",
+            ),
+            (
+                "two.tex",
+                "\\documentclass[main]{subfiles}\n\\begin{document}\n\\chapter{Two}\nc d e\n\\end{document}\n",
+            ),
+        ]);
+        let counted = count_document(dir.path(), Some(Path::new("main.tex")), None);
+        assert_eq!(rows(&counted), vec![(Some("One"), 1 + 2), (Some("Two"), 1 + 3)]);
     }
 
     #[test]

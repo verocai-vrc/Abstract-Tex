@@ -18,7 +18,8 @@ with one exception, v0.9.0, explained in its entry.
 - **A word count** in the status bar: the whole document, following the files in the order a reader
   meets them, updated as you type; with a selection, *120 of 4,512 words*. Pressed, or *Word count* in
   the palette, it shows the words in each chapter, characters with and without spaces, and the pages.
-  Maths, citations, comments and the reference list are not counted, and it says so.
+  Maths, citations, comments and the reference list (typed or made by BibTeX) are not counted, and it
+  says so; nor is anything before `\begin{document}` or after `\end{document}`.
 - **A letter the font lacks** (“ — ő in a T1 font that has none, a Chinese character in Latin Modern)
   is no longer left out of the PDF in silence: a warning names the letter and how often it went, and
   the letter is underlined wherever it is typed. Its warning goes to the first one; *Page › Letters*
