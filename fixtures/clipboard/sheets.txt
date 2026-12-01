@@ -1,0 +1,5 @@
+Month	Rain (mm)	Share
+January	1,5	50%
+February	12	30%
+"March
+(late)"	7	20%

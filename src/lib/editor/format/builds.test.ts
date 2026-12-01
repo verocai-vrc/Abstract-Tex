@@ -16,7 +16,8 @@ import { INLINE, type Inline } from './reader';
 import { insertSign, SIGNS } from './signs';
 import { insertCite, whereTheyGo } from './cite-insert';
 import { insertFigure, pictureLabel } from './picture';
-import { insertTable } from './table';
+import { insertTable, pasteCells } from './table';
+import { cellsOf } from '../sheet-paste';
 
 const TECTONIC = resolve('src-tauri/binaries/tectonic-x86_64-unknown-linux-gnu');
 const TEMPLATES = ['blank', 'essay', 'paper', 'report', 'thesis', 'slides', 'letter', 'cv'];
@@ -264,6 +265,52 @@ describe.runIf(import.meta.env.MODE === 'builds')('every press, built', () => {
       }
       writeFileSync(join(folder, file), text);
       const lines = ['\\usepackage{booktabs}', '\\usepackage{tabularx}', '\\usepackage{xltabular}'];
+      writeFileSync(join(folder, 'main.tex'), readFileSync(join(folder, 'main.tex'), 'utf8').replace('\\begin{document}', `${lines.join('\n')}\n\\begin{document}`));
+      const made = build(folder);
+      expect(made.status, made.said).toBe(0);
+      if (pdfLatexBefore?.status === 0) {
+        const again = buildWithPdfLatex(folder)!;
+        expect(again.status, again.said).toBe(0);
+      }
+    } finally {
+      if (!process.env.KEEP_BUILDS) rmSync(folder, { recursive: true, force: true });
+    }
+  }, 1_200_000);
+
+  // S19.11: each clipboard fixture pasted in prose, its rows pasted again inside the first, and a long range of
+  // numbers (a longtable, with no X column), in every template.
+  it.each(TEMPLATES)('pasted ranges in %s', (template) => {
+    const folder = mkdtempSync(join(tmpdir(), `abstract-tex-builds-sheet-${template}-`));
+    try {
+      cpSync(join('templates', template), folder, { recursive: true });
+      const pdfLatexBefore = buildWithPdfLatex(folder);
+      const main = readFileSync(join(folder, 'main.tex'), 'utf8');
+      const className = /\\documentclass(?:\[[^\]]*\])?\{([^}]+)\}/.exec(main)![1]!;
+      const family = headingFamily(className, className === 'report' || className === 'book');
+      const file = wordsFile(folder);
+      let text = readFileSync(join(folder, file), 'utf8');
+      const end = file === 'main.tex' ? bodyEnd(text, family) : text.length;
+      const words = 'Ranges zqx go here.';
+      text = `${text.slice(0, end)}${family === 'beamer' ? `\\begin{frame}{T}\n${words}\n\\end{frame}\n\n` : `${words}\n\n`}${text.slice(end)}`;
+      let at = text.indexOf('zqx');
+      const ranges = ['calc', 'excel', 'sheets'].map((name) => cellsOf(readFileSync(join('fixtures/clipboard', `${name}.txt`), 'utf8'))!);
+      ranges.push(Array.from({ length: 42 }, (_, n) => [`${n}`, `${n * 2},5`]));
+      for (const [k, cells] of ranges.entries()) {
+        const edit = pasteCells(text, at, at, cells, family, `tab:sheet-${k}`);
+        if ('declined' in edit) throw new Error(`range ${k} was declined (${edit.declined})`);
+        text = applied(text, edit.changes);
+        if (k === 0) {
+          // Its own rows again, inside it.
+          const inside = text.indexOf('January');
+          const again = pasteCells(text, inside, inside, cells.slice(1), family, 'x');
+          if ('declined' in again) throw new Error(`rows inside were declined (${again.declined})`);
+          text = applied(text, again.changes);
+        }
+        const closes = [...text.matchAll(/\\end\{(?:table|xltabular|longtable|center)\}/g)].filter((m) => m.index! > at);
+        at = text.indexOf('\n', closes[0]!.index!);
+      }
+      writeFileSync(join(folder, file), text);
+      const lines = ['\\usepackage{booktabs}', '\\usepackage{tabularx}', '\\usepackage{xltabular}', '\\usepackage{longtable}'];
       writeFileSync(join(folder, 'main.tex'), readFileSync(join(folder, 'main.tex'), 'utf8').replace('\\begin{document}', `${lines.join('\n')}\n\\begin{document}`));
       const made = build(folder);
       expect(made.status, made.said).toBe(0);

@@ -144,6 +144,7 @@ export const words = {
     /** S19.9: the Table menu, its grid and its window. */
     table: 'Table',
     tableOther: 'Other size…',
+    sheetTooBig: 'Pasted as text: a table can have at most 200 rows and 20 columns.',
     tableGrid: 'Table size',
     tableSize: (rows: number, columns: number) => `${rows} × ${columns}`,
     tableSizeSaid: (rows: number, columns: number) => `${rows} by ${columns}`,
@@ -280,6 +281,7 @@ export const words = {
       mergedCells: 'This column has merged cells. Change it by hand.',
       tableByHand: 'The columns of this table are written in a way Abstract-Tex cannot change. Change them by hand.',
       lastOne: 'A table keeps at least one row and one column.',
+      columnsDiffer: 'The rows copied have a different number of cells from this table’s columns. Paste them outside the table, or add or delete a column first.',
       paragraph: 'Put the cursor in a paragraph, or on an empty line.',
       insideSlide: 'A heading goes between two slides. Put the cursor outside the slide.',
       noHeading: 'Put the cursor in a heading first.',

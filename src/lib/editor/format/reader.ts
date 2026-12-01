@@ -603,7 +603,8 @@ export type Reason =
   | 'noTable'
   | 'mergedCells'
   | 'tableByHand'
-  | 'lastOne';
+  | 'lastOne'
+  | 'columnsDiffer';
 
 export interface Piece {
   from: number;

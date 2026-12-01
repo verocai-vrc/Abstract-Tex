@@ -82,7 +82,7 @@ const { documentSettings, forgetSettings, readSettings, settingsMayHaveChanged }
 const { format, goToToolbar, closeSigns, linkAsk, makeLink, nameOf, pressNeeding, putSign, signsAsk, toggleToolbar } = await import('./format-controller.svelte');
 const { SIGNS } = await import('./editor/format/signs');
 const { citeAsk, citeKey, citeTyped } = await import('./format-controller.svelte');
-const { cancelTable, insertTableOf, tableAsk } = await import('./format-controller.svelte');
+const { cancelTable, insertTableOf, pasteSheet, tableAsk } = await import('./format-controller.svelte');
 const { bibliography } = await import('./bibliography.svelte');
 const { referenceAsk, referTo, closeReference } = await import('./format-controller.svelte');
 const { pageAsk, closePage, usePage } = await import('./format-controller.svelte');
@@ -607,6 +607,29 @@ describe('what S18.11 adds', () => {
     inFront('main.tex', MAIN, 'words');
     format('table:deleteRow');
     expect(app.notice).toBe(words.format.reasons.noTable);
+  });
+
+  it('a range from a spreadsheet becomes a table with what it needs, or rows of the table it is pasted in (S19.11)', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    await known(said());
+    const view = activeEditor.view!;
+    expect(pasteSheet([['Month', 'Rain'], ['Jan', '1,5']], view)).toBe(true);
+    expect(doc.text()).toContain('\\usepackage{booktabs}\n\\usepackage{tabularx}\n\\begin{document}');
+    expect(doc.text()).toContain('\\begin{tabularx}{\\linewidth}{Xr}\n    \\toprule\n    Month & Rain \\\\\n    \\midrule\n    Jan & 1,5 \\\\');
+    const row = doc.text().indexOf('Jan &');
+    view.dispatch({ selection: { anchor: row } });
+    expect(pasteSheet([['Feb', '2']], view)).toBe(true);
+    expect(doc.text()).toContain('    Jan & 1,5 \\\\\n    Feb & 2 \\\\\n');
+    const before = doc.text();
+    expect(pasteSheet([['a', 'b', 'c']], view)).toBe(true);
+    expect(doc.text()).toBe(before);
+    expect(app.notice).toBe(words.format.reasons.columnsDiffer);
+  });
+
+  it('a range pasted in a formula is left to the plain paste (S19.11)', () => {
+    const { doc } = inFront('main.tex', MAIN.replace('words', '$x$'), 'x');
+    expect(pasteSheet([['a', 'b']], activeEditor.view!)).toBe(false);
+    expect(doc.text()).toBe(MAIN.replace('words', '$x$'));
   });
 
   it('a link with no address writes nothing, and one in a formula is not asked for', () => {

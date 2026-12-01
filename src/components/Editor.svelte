@@ -19,7 +19,7 @@
   import { look } from '../lib/look.svelte';
   import { startScreen } from '../lib/start.svelte';
   import { factsMayHaveChanged, setActiveView } from '../lib/editor/active-view.svelte';
-  import { dropPictures, format, pastePicture, pictureFromClipboard } from '../lib/format-controller.svelte';
+  import { dropPictures, format, pastePicture, pasteSheet, pictureFromClipboard, sheetTooBig } from '../lib/format-controller.svelte';
   import { ipc } from '../lib/ipc';
   import { dropPlace, picturesChanged, showDropAt } from '../lib/editor/pictures';
   import { picturesAmong } from '../lib/editor/picture-paste';
@@ -101,6 +101,7 @@
       isCitingSource(path),
       isCitingSource(path) ? untrack(() => look.writing) : 'typewriter',
       isCitingSource(path) ? { paste: pastePicture, fromClipboard: pictureFromClipboard } : undefined,
+      isCitingSource(path) ? { paste: pasteSheet, tooBig: sheetTooBig } : undefined,
     );
     view = created;
     setActiveView(created, path);

@@ -12,7 +12,7 @@ import type { EditorView } from '@codemirror/view';
 export function isFromWordProcessor(html: string): boolean {
   const start = html.slice(0, 20_000); // the marks are at the top, and there may be megabytes
   // Spreadsheets carry the same marks, but their rows are not paragraphs.
-  if (/<[^>]*(?:Excel\.Sheet|Microsoft Excel)|body,div,table,thead/i.test(start)) return false;
+  if (isFromSpreadsheet(start)) return false;
   return (
     /<html[^>]*urn:schemas-microsoft-com:office:word/i.test(start) ||
     /<meta[^>]*(?:Word\.Document|Microsoft Word|content=["']?(?:LibreOffice|OpenOffice))/i.test(start) ||
@@ -22,6 +22,18 @@ export function isFromWordProcessor(html: string): boolean {
     /<[^>]*\sid=["']?docs-internal-guid-/.test(start) || // Google Docs
     // LibreOffice without its head: it alone measures the space after a paragraph in inches or centimetres.
     /^(?:\s|<meta[^>]*>)*<(?:p|h[1-6])\s[^>]*margin-bottom: [\d.]+(?:in|cm)\b/.test(start)
+  );
+}
+
+/** Whether HTML on the clipboard was put there by a spreadsheet: Excel, LibreOffice Calc or Google Sheets, with
+ * its head or, as WebKit gives it, without. */
+export function isFromSpreadsheet(html: string): boolean {
+  const start = html.slice(0, 20_000);
+  return (
+    /<[^>]*(?:Excel\.Sheet|Microsoft Excel)|body,div,table,thead/i.test(start) ||
+    /<google-sheets-html-origin|\sdata-sheets-(?:root|value)=/i.test(start) ||
+    /^(?:\s|<meta[^>]*>)*<table cellspacing="0" border="0"/i.test(start) || // Calc, as WebKit gives it
+    /<td[^>]*\sclass=["']?xl\d/i.test(start) // Excel's cell styles, as WebKit gives them
   );
 }
 
@@ -69,6 +81,16 @@ const WRITTEN = new Map<string, string>([
 ]);
 WRITTEN.set('′', "$'$"); // a raised sign of its own: `\prime` alone is not
 
+/** A line of text as LaTeX that shows it: its signs written as LaTeX needs them. */
+export function escapeText(line: string): string {
+  return (
+    line
+      .replace(/([?!`‘“])(?=[‘“])|(['’”])(?=[’”])|([-–—])(?=[-–—])/g, `$&${APART}`)
+      // A run of Greek letters is a word of somebody's language unless it is one letter long.
+      .replace(/\p{Script=Greek}+|[^A-Za-z0-9 .,]/gu, (sign) => WRITTEN.get(sign) ?? sign)
+  );
+}
+
 /** The text of a word processor as LaTeX that shows it, or `null` when it is LaTeX already. */
 export function latexFromWord(pasted: string): string | null {
   if (LATEX_SOURCE.test(pasted)) return null;
@@ -78,15 +100,13 @@ export function latexFromWord(pasted: string): string | null {
     // What is not seen: control characters (some stop the build), marks of where a word may be broken.
     .replace(/[\u0000-\u0008\u000e-\u001d\u001f\u007f\u00ad\u200b\u2060\ufeff]/g, '')
     .replace(/\t+|[\u2000-\u2006\u2008\u200a\u205f]/g, ' ')
-    .replace(/([?!`‘“])(?=[‘“])|(['’”])(?=[’”])|([-–—])(?=[-–—])/g, `$&${APART}`)
     .split(/\n|\v{2,}/)
     .map((paragraph) =>
       paragraph
         .split('\v') // Word's line break by hand (Shift Enter)
         .map((line) => line.trim())
         .filter(Boolean)
-        // A run of Greek letters is a word of somebody's language unless it is one letter long.
-        .map((line) => line.replace(/\p{Script=Greek}+|[^A-Za-z0-9 .,]/gu, (sign) => WRITTEN.get(sign) ?? sign))
+        .map(escapeText)
         // `\\` would take a `[` or `*` that follows it for its own.
         .reduce((before, line) => (before ? `${before}\\\\${/^[[*]/.test(line) ? '{}' : ''}\n${line}` : line), ''),
     )

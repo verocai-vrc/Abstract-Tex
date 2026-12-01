@@ -18,7 +18,7 @@ import { insertSign, type Sign } from './editor/format/signs';
 import { bibliographyRefusal, insertCite, whereTheyGo } from './editor/format/cite-insert';
 import { insertReference, labelFor, labelled, labelsIn, referenceTo, scanTargets, type Target } from './editor/format/targets';
 import { picturesAmong } from './editor/picture-paste';
-import { addColumn, addRow, deleteColumn, deleteRow, insertTable, tableLabel } from './editor/format/table';
+import { addColumn, addRow, deleteColumn, deleteRow, insertTable, pasteCells, tableLabel } from './editor/format/table';
 import { insertFigure, PICTURE_SIZE_CHOICES, pictureLabel, replacePicture, setPictureSize, type PictureSize } from './editor/format/picture';
 import { live } from './live.svelte';
 import { bibliography } from './bibliography.svelte';
@@ -703,6 +703,7 @@ const BOOKTABS: Need = { package: 'booktabs', line: '\\usepackage{booktabs}', co
 const TABULARX: Need = { package: 'tabularx', line: '\\usepackage{tabularx}', command: '\\begin{tabularx}' };
 /** Loads `tabularx` and `longtable` itself: a table that breaks across pages. */
 const XLTABULAR: Need = { package: 'xltabular', line: '\\usepackage{xltabular}', command: '\\begin{xltabular}' };
+const LONGTABLE: Need = { package: 'longtable', line: '\\usepackage{longtable}', command: '\\begin{longtable}' };
 
 /** *Table ▸ Other size…*: open or not. */
 class TableAsk {
@@ -721,6 +722,29 @@ export function insertTableOf(rows: number, columns: number): void {
   view.focus();
   // The window, as it goes, gives the focus back to what opened it (More, say): the caption is where it goes.
   void tick().then(() => view.focus());
+}
+
+/**
+ * A spreadsheet's range pasted (S19.11): a table after the paragraph, or rows of the table the cursor is in.
+ * `false` where it cannot go (a formula, a caption), and the plain paste runs; rows that do not fit the table are
+ * said, and nothing is pasted.
+ */
+export function pasteSheet(cells: string[][], view: EditorView): boolean {
+  const label = tableLabel(new Set(labelsIn(view.state.doc.toString())));
+  const press: Press = (text, from, to) => pasteCells(text, from, to, cells, family(), label);
+  const tried = pressOn(view.state, press);
+  if ('declined' in tried) {
+    if (tried.declined !== 'columnsDiffer') return false;
+    tell(words.format.reasons.columnsDiffer);
+    return true;
+  }
+  pressNeeding([BOOKTABS, TABULARX, XLTABULAR, LONGTABLE], press);
+  return true;
+}
+
+/** A range too big for a table, pasted as text. */
+export function sheetTooBig(): void {
+  tell(words.format.sheetTooBig);
 }
 
 export function cancelTable(): void {

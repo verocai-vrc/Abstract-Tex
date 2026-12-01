@@ -40,6 +40,7 @@ import { lspHoverSource, type HoverRequester } from './hover';
 import { mathPreview } from './math-preview';
 import { selectionReporter } from './selection';
 import { picturePasteHandler, type PictureRequests } from './picture-paste';
+import { sheetPasteHandler, type SheetRequests } from './sheet-paste';
 import { dropMarker, dropTheme, picturesExtension } from './pictures';
 import { thumbnailFor } from './thumbnails';
 import { placeholderMarks } from './placeholders';
@@ -239,6 +240,8 @@ export function createEditor(
   writing: Writing = 'typewriter',
   // S19.4: a pasted picture becomes a file and a figure, where prose is written.
   pictures?: PictureRequests,
+  // S19.11: a range pasted from a spreadsheet becomes a table, where prose is written.
+  sheets?: SheetRequests,
 ): EditorView {
   const state = EditorState.create({
     // y-codemirror requires the initial CodeMirror document to equal the Y.Text content.
@@ -300,6 +303,8 @@ export function createEditor(
         : []),
       // Before the two below: a screenshot is no DOI, and has no text for Word's handler.
       ...(pictures ? [pasteTracking, dropMarker, dropTheme, EditorView.domEventHandlers({ paste: picturePasteHandler(pictures) })] : []),
+      // After pictures: a spreadsheet's range comes with a picture of itself, and is wanted as text.
+      ...(sheets ? [EditorView.domEventHandlers({ paste: sheetPasteHandler(sheets) })] : []),
       ...(pasteCiteRequest ? [pasteTracking, EditorView.domEventHandlers({ paste: pasteCiteHandler(pasteCiteRequest) })] : []),
       // After the one above: a DOI copied from Word is still a DOI.
       ...(onWordPaste

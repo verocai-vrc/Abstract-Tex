@@ -5,6 +5,8 @@ import type { Family } from './heading';
 import type { Change, Declined, Edit } from './inline';
 import { afterParagraph, whyNoFigureHere } from './picture';
 import { enclosing, tree, type Node } from './reader';
+import { isNumberColumn } from '../sheet-paste';
+import { escapeText } from '../word-paste';
 
 export type TableEnv = 'tabular' | 'tabular*' | 'tabularx' | 'longtable' | 'xltabular';
 
@@ -191,14 +193,45 @@ export const LONG_TABLE = 40;
 /** An empty row of `columns` cells, at `indent`. */
 const emptyRow = (indent: string, columns: number): string => `${indent}${Array<string>(columns).fill('').join(' & ')} \\\\`;
 
-/** The rows of a new table: the header, a rule, the rest. */
-function body(indent: string, rows: number, columns: number, long: boolean): string[] {
-  const lines = [`${indent}\\toprule`, emptyRow(indent, columns)];
-  if (rows > 1 || long) lines.push(`${indent}\\midrule`);
+/** The lines of a new table's body: the header row, a rule, the other rows. */
+function body(indent: string, rows: readonly string[], long: boolean): string[] {
+  const lines = [`${indent}\\toprule`, rows[0]!];
+  if (rows.length > 1 || long) lines.push(`${indent}\\midrule`);
   if (long) lines.push(`${indent}\\endhead`);
-  for (let k = 1; k < rows; k++) lines.push(emptyRow(indent, columns));
-  lines.push(`${indent}\\bottomrule`);
+  lines.push(...rows.slice(1), `${indent}\\bottomrule`);
   return lines;
+}
+
+const emptyRows = (indent: string, rows: number, columns: number): string[] => Array<string>(rows).fill(emptyRow(indent, columns));
+
+/** A table around `rows` (their lines, written at `indent` for where they go): what *Table* writes and what a
+ * pasted range becomes. `list` is the column list; with no `X` in it, a `tabular` (or a `longtable`), since
+ * `tabularx` needs one. */
+function tableAround(list: string, rows: (indent: string) => string[], family: Family, label: string, text: string, from: number, to: number): Edit {
+  const wide = list.includes('X');
+  const inner = wide ? `tabularx}{\\linewidth}{${list}` : `tabular}{${list}`;
+  const innerEnd = wide ? 'tabularx' : 'tabular';
+  if (family === 'letter' || family === 'moderncv') {
+    const block = ['\\begin{center}', `  \\begin{${inner}}`, ...body('    ', rows('    '), false), `  \\end{${innerEnd}}`, '\\end{center}'];
+    return afterParagraph(text, from, to, block.join('\n'), null);
+  }
+  const lines = rows('  ');
+  if (lines.length > LONG_TABLE && family !== 'beamer') {
+    const [open, end] = wide ? [`xltabular}{\\linewidth}{${list}`, 'xltabular'] : [`longtable}{${list}`, 'longtable'];
+    const block = [`\\begin{${open}}`, '  \\caption{}', `  \\label{${label}} \\\\`, ...body('  ', lines, true), `\\end{${end}}`];
+    return afterParagraph(text, from, to, block.join('\n'), '\\caption{');
+  }
+  const block = [
+    '\\begin{table}[htbp]',
+    '  \\centering',
+    '  \\caption{}',
+    `  \\label{${label}}`,
+    `  \\begin{${inner}}`,
+    ...body('    ', rows('    '), false),
+    `  \\end{${innerEnd}}`,
+    '\\end{table}',
+  ];
+  return afterParagraph(text, from, to, block.join('\n'), '\\caption{');
 }
 
 /**
@@ -209,26 +242,57 @@ function body(indent: string, rows: number, columns: number, long: boolean): str
 export function insertTable(text: string, from: number, to: number, rows: number, columns: number, family: Family, label: string): Edit | Declined {
   const refused = whyNoFigureHere(text, from, to);
   if (refused) return { declined: refused };
-  const list = 'X'.repeat(columns);
-  if (family === 'letter' || family === 'moderncv') {
-    const block = [`\\begin{center}`, `  \\begin{tabularx}{\\linewidth}{${list}}`, ...body('    ', rows, columns, false), '  \\end{tabularx}', '\\end{center}'];
-    return afterParagraph(text, from, to, block.join('\n'), null);
+  return tableAround('X'.repeat(columns), (indent) => emptyRows(indent, rows, columns), family, label, text, from, to);
+}
+
+/** Rows of cells as a table writes them, at `indent`; the signs written as LaTeX needs them. */
+export function rowsFromCells(cells: readonly (readonly string[])[], indent = ''): string {
+  return cells
+    .map((row) => {
+      const written = row.map(escapeText).join(' & ');
+      // `\\` would take a `[` or `*` that begins the next row for its own.
+      return `${indent}${/^[[*]/.test(written) ? '{}' : ''}${written} \\\\`;
+    })
+    .join('\n');
+}
+
+const columnList = (cells: readonly (readonly string[])[]): string => cells[0]!.map((_, k) => (isNumberColumn(cells, k) ? 'r' : 'X')).join('');
+
+/** The table a pasted range becomes, as [`pasteCells`] writes it in prose; the first row its header. */
+export function tableFromCells(cells: readonly (readonly string[])[], family: Family, label: string): string {
+  const made = tableAround(columnList(cells), (indent) => cells.map((row) => rowsFromCells([row], indent)), family, label, '', 0, 0);
+  return made.changes[0]!.insert;
+}
+
+/**
+ * A pasted range: in prose, a table after the paragraph, as [`tableFromCells`]; inside a table, its rows after
+ * the cursor's row (or the line the cursor is on, between rows), when they have as many cells as it has
+ * columns. The cursor goes in the caption, or after the rows.
+ */
+export function pasteCells(text: string, from: number, to: number, cells: readonly (readonly string[])[], family: Family, label: string): Edit | Declined {
+  const shape = tableAt(text, from, to);
+  if (shape) {
+    if (cells[0]!.length !== columnCount(shape)) return { declined: 'columnsDiffer' };
+    const row = shape.rows[shape.row];
+    let at: number;
+    let indent: string;
+    let ended = true;
+    if (row) {
+      at = row.to;
+      indent = indentBefore(text, row.from) ?? '';
+      ended = endsInBreak(text, row);
+    } else {
+      const lineEnd = text.indexOf('\n', from);
+      at = lineEnd < 0 ? text.length : lineEnd;
+      const lineStart = text.lastIndexOf('\n', from - 1) + 1;
+      indent = /^[ \t]*/.exec(text.slice(lineStart))![0];
+    }
+    const insert = `${ended ? '' : ' \\\\'}\n${rowsFromCells(cells, indent)}`;
+    return { changes: [{ from: at, to: at, insert }], anchor: at + insert.length, head: at + insert.length };
   }
-  if (rows > LONG_TABLE && family !== 'beamer') {
-    const block = [`\\begin{xltabular}{\\linewidth}{${list}}`, '  \\caption{}', `  \\label{${label}} \\\\`, ...body('  ', rows, columns, true), '\\end{xltabular}'];
-    return afterParagraph(text, from, to, block.join('\n'), '\\caption{');
-  }
-  const block = [
-    '\\begin{table}[htbp]',
-    '  \\centering',
-    '  \\caption{}',
-    `  \\label{${label}}`,
-    `  \\begin{tabularx}{\\linewidth}{${list}}`,
-    ...body('    ', rows, columns, false),
-    '  \\end{tabularx}',
-    '\\end{table}',
-  ];
-  return afterParagraph(text, from, to, block.join('\n'), '\\caption{');
+  const refused = whyNoFigureHere(text, from, to);
+  if (refused) return { declined: refused };
+  return tableAround(columnList(cells), (indent) => cells.map((row) => rowsFromCells([row], indent)), family, label, text, from, to);
 }
 
 /** The grid of *Table*: rows 1 to 10, columns 1 to 8. */
