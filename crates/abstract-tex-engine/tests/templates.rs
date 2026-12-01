@@ -68,6 +68,18 @@ async fn every_template_builds_clean_from_its_instantiated_folder() {
             .and_then(|path| fs::read_to_string(path).ok())
             .unwrap_or_default();
         let diagnostics = texlog::diagnostics(&log);
+        // Said on its own, before the general check: a letter left out of a starter's PDF is the one
+        // fault a person cannot see by looking at the text (S20.7).
+        let lost: Vec<&str> = diagnostics
+            .iter()
+            .filter(|d| d.rule == Some(texlog::rules::LOST_LETTER))
+            .filter_map(|d| d.letter.as_deref())
+            .collect();
+        assert!(
+            lost.is_empty(),
+            "template `{}` loses letters from its PDF: {lost:?}",
+            template.id
+        );
         assert!(
             diagnostics.is_empty(),
             "template `{}` builds with diagnostics: {:?}",

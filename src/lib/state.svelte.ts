@@ -123,6 +123,8 @@ class AppState {
 
   /** Asset URL of the last *successful* PDF. Stays put when a build fails (DESIGN.md §6). */
   pdfUrl = $state<string | null>(null);
+  /** How many pages the PDF on show has (the live one or a comparison); `null` with none (S20.3). */
+  pdfPages = $state<number | null>(null);
   /** The chapter the PDF on screen is a one-chapter draft of (S9.9), as its `\include` wrote it;
    * `null` when it is a full build. SyncTeX searches whichever of the two is showing. */
   pdfDraftOf = $state<string | null>(null);

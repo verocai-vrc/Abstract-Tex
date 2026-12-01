@@ -227,6 +227,20 @@
     background: var(--bg-editor);
     color: var(--fg);
   }
+  /* On WebKitGTK the closed list was drawn by the GTK theme, dark and faint in the light look, whatever the
+     colours above said. Without the native look it takes them, and its arrow is drawn here, in the text colour. */
+  select {
+    appearance: none;
+    padding-right: 28px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+  }
+  select option {
+    background: var(--bg-editor);
+    color: var(--fg);
+  }
   .own,
   .muted {
     margin: 4px 0 0;

@@ -53,6 +53,9 @@ import { startScreen } from './start.svelte';
 import { newProject } from './templates.svelte';
 import { words } from './words';
 import { app, type ActivityView, type Conflict, type Pane } from './state.svelte';
+import { forgetDocumentCount, scheduleDocumentCount, showWordCount } from './word-count.svelte';
+import { lineAtOffset, lostLetterRanges } from './editor/lost-letters';
+import { lostInReferences } from './editor/diagnostics';
 
 const backend: DocumentBackend = {
   writeFile: async (path, contents) => {
@@ -65,6 +68,8 @@ const backend: DocumentBackend = {
     // already debounced to 700 ms idle, and `didChange` is the message TexLab reparses on.
     syncDocumentToServer(path);
     settingsMayHaveChanged(path);
+    // The word count reads the files on disk, so it is asked for once they are written (S20.6).
+    if (path.endsWith('.tex')) scheduleDocumentCount();
     void triggerCompile();
   },
 };
@@ -2276,6 +2281,9 @@ async function openFolderNow(
     app.launching = false;
     app.project = info;
     nameWindow(info.title);
+    // The last document's count is not this one's (S20.6).
+    forgetDocumentCount();
+    scheduleDocumentCount();
     app.hasPdf = info.hasPdf;
     changedSinceBuild = false; // the one before's; nothing of this one is built yet
     app.savedPdf = null;
@@ -2444,6 +2452,8 @@ export async function openFile(relativePath: string): Promise<void> {
   if (!manager.isOpen(relativePath) && !(await openBehind(relativePath))) return;
   app.activePath = relativePath;
   void refreshOutline();
+  // With no main file, the count is of the open file (S20.6).
+  if (!app.project?.rootFile) scheduleDocumentCount();
 }
 
 /** The file's tab, if it has one. */
@@ -2843,6 +2853,12 @@ registerCommand({
   run: () => showActivityView('source-control'),
 });
 registerCommand({
+  id: 'word-count',
+  title: words.wordCount.palette,
+  category: 'action',
+  run: () => showWordCount(),
+});
+registerCommand({
   id: 'find-in-pdf',
   title: 'Find in the PDF',
   category: 'action',
@@ -3193,6 +3209,21 @@ function placeOf(diagnostic: Diagnostic) {
  */
 export async function jumpToDiagnostic(diagnostic: Diagnostic): Promise<void> {
   const place = placeOf(diagnostic);
+  // A lost letter has no line: its first place is found by the letter itself (S20.8).
+  if (diagnostic.letter) {
+    if (lostInReferences(diagnostic)) {
+      app.notice = words.lostLetters.inReferences;
+      return;
+    }
+    if (place.file && app.activePath !== place.file) await openFile(place.file);
+    const text = manager.get(place.file ?? app.activePath ?? '')?.text();
+    // No text: the file could not be opened, and `openFile` has said why. Blaming the letter would be wrong.
+    if (text === undefined) return;
+    const first = lostLetterRanges(text, diagnostic.letter)[0];
+    if (first === undefined) app.notice = words.lostLetters.notTyped;
+    else jumpToLine(lineAtOffset(text, first.from));
+    return;
+  }
   if (place.line === null && place.raisedIn === null) return;
   if (place.file && app.activePath !== place.file) await openFile(place.file);
   if (place.line !== null) jumpToLine(place.line);
@@ -3476,6 +3507,7 @@ async function handleFsEvent(event: FsEvent): Promise<void> {
   if (!isSavedPdf) changedSinceBuild = true;
 
   settingsMayHaveChanged(relative);
+  if (relative.endsWith('.tex')) scheduleDocumentCount();
   await reconcileOpenDocument(relative, event.exists);
   if (relative.endsWith('.tex') && !manager.isOpen(relative)) void refreshPlaceholdersOnDisk(relative, event.exists);
 

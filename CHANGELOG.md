@@ -5,6 +5,29 @@ with one exception, v0.9.0, explained in its entry.
 
 ## Unreleased
 
+### The PDF, the word count and lost letters
+
+- **A bar under the PDF**: *Page 3 of 12*, where a page number typed and Enter goes there; − and +;
+  and a list of sizes from 50 to 200% with *Fit width* and *Whole page*; the keys and the wheel go
+  from 25 to 400%. `Ctrl +`, `Ctrl −` and
+  `Ctrl 0`, and `Ctrl` with the mouse wheel on the place under the pointer; `Page Up`, `Page Down`,
+  `Home` and `End` move through the pages. The size is kept across rebuilds and reset for another
+  document.
+- **The PDF's scroll bar is always drawn**, in the colours of each look, with a thumb never smaller
+  than 32 pixels, so the length of the document can be seen without the mouse.
+- **A word count** in the status bar: the whole document, following the files in the order a reader
+  meets them, updated as you type; with a selection, *120 of 4,512 words*. Pressed, or *Word count* in
+  the palette, it shows the words in each chapter, characters with and without spaces, and the pages.
+  Maths, citations, comments and the reference list (typed or made by BibTeX) are not counted, and it
+  says so; nor is anything before `\begin{document}` or after `\end{document}`.
+- **A letter the font lacks** (“ — ő in a T1 font that has none, a Chinese character in Latin Modern)
+  is no longer left out of the PDF in silence: a warning names the letter and how often it went, and
+  the letter is underlined wherever it is typed. Its warning goes to the first one; *Page › Letters*
+  with a font that has it clears them. A letter lost in the list of references says so.
+- Help says how to zoom the PDF or go to a page, and how many words the document has.
+- A new PDF that arrived while a chapter's quick draft was still opening could fail to show, leaving the
+  last one on screen; every PDF is now opened on the one worker, which none of them closes.
+
 ### Pictures and tables
 
 - **A picture** goes in by *Picture* → *From a file…*, by pasting a screenshot or a browser's *Copy

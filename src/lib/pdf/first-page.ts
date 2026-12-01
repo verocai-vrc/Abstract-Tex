@@ -1,11 +1,10 @@
 // A PDF picture's first page, drawn small (S19.7), with the pdf.js the preview pane has already set up.
 
-import * as pdfjs from 'pdfjs-dist';
-import './viewer'; // sets pdf.js's worker, once, for the whole window
+import { openPdf } from './viewer';
 
 /** The first page of `pdf`, `height` pixels tall, as PNG bytes. */
 export async function drawFirstPage(pdf: Uint8Array, height: number): Promise<Uint8Array> {
-  const document = await pdfjs.getDocument({ data: pdf }).promise;
+  const document = await openPdf(pdf).promise;
   try {
     const page = await document.getPage(1);
     const viewport = page.getViewport({ scale: height / page.getViewport({ scale: 1 }).height });

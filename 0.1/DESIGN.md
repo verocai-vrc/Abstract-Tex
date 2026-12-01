@@ -377,6 +377,16 @@ matcher, an explanation written in complete sentences, and where it is safe, an 
 > explanation with a suggestion, and the author applies it. Silently wrong edits to a manuscript
 > are far worse than no edit.
 
+**Lost letters** (Sprint 20). When the font has no glyph for a letter, TeX leaves it out of the PDF
+and writes one `Missing character: There is no … in font …!` line in the log, and the build still
+succeeds. The `lost-letter` rule turns those lines into one warning per letter per file, saying how
+often, and carries the letter itself on the diagnostic so the editor can underline every place it is
+written. Losses in `nullfont` are skipped: TeX puts text there when it is not being set at all, and
+nobody can fix it. So are losses while reading `.toc`, `.lof` and `.lot`: those files repeat a
+heading or caption whose own loss is already reported, and counting them twice would double every
+warning. A loss while reading the `.bbl` is "in the list of references", a file nobody writes. TeX's
+font names never reach the screen.
+
 ### 5.3 Editor and navigation
 
 TexLab supplies the language layer over LSP. On top of it we build the things a writing tool
@@ -395,7 +405,7 @@ needs and a language server has no opinion about:
   around it, after the paragraph; GIF, WebP, BMP and TIFF become PNG on the way in. Paste a range
   from a spreadsheet and it becomes a table with three rules (`booktabs`) whose text wraps
   (`tabularx`), its number columns right-aligned; inside a table, its rows join that table
-  (Sprint 19). Bold, headings, lists and footnotes come along from Word (Sprint 21).
+  (Sprint 19). Bold, headings, lists and footnotes come along from Word (Sprint 22).
 - **Pictures in the text.** Under each line with `\includegraphics`, a small picture of what it
   names, drawn between the lines: nothing of the text is hidden. *Pictures in the text* in
   *Text and colours* turns them off. A name that finds no file says so in their place.
@@ -672,6 +682,12 @@ PDF, which also happens by itself. `F10` or `Alt F10` goes to the toolbar (some 
 second for themselves) and Esc comes back. Headings get no `Ctrl Alt` digits: on many keyboards
 `AltGr` with a digit types a sign, and Windows reports `AltGr` as `Ctrl Alt`.
 
+**The PDF pane has a bar under its pages** (Sprint 20): a page box ("Page 3 of 12"), − and +, and a
+percentage with a list (*Fit width*, *Whole page*, 50–200%). 100% is the page's real size, as in
+Word and every PDF reader; the app's *Text size* enlarges it as display scaling does. The pane's
+scroll bar is always drawn, not only under the mouse. **The status bar has the word count** after
+the open file's name, which opens a window with characters, pages and the words under each chapter.
+
 **An activity bar, borrowed from VS Code.** The left pane is hosted by a narrow vertical strip of
 icons, exactly as in VS Code, and each icon swaps what the pane shows: **Files** (file icon — the
 tree and outline that exist today), **Source Control** (the VS Code graph icon, with a badge
@@ -721,6 +737,8 @@ init so *Changes* never fills with `.aux` files.
 | **Add a citation** | Paste a DOI, or *Cite* | Entry fetched, deduplicated, appended to `.bib`, `\cite` inserted at the cursor. No browser, no dialog. *Cite* lists the document's references by author, title and year, and takes a DOI, an arXiv number or an ISBN too. With no bibliography yet, the first reference makes one and says so. |
 | **Comment** | *Comment*, with text selected | Kept with the document: in its Git history if its folder has one, on this computer if not, and carried across the day it gets one. |
 | **Page** | *Page* in the toolbar | What the document's settings say about letters, size, spacing, paper and margins, and a choice for each. What it does not understand it says, with the file and the line, and leaves alone. |
+| **Read the PDF** | The bar under the pages, `Ctrl +`, `Ctrl −`, `Ctrl 0`, `Ctrl` + wheel, `Page Up`/`Down`, `Home`/`End` | − and + step through 25–400% of the page's real size, keeping the point at the centre where it is; the list offers *Fit width* (the default), *Whole page* and six percentages. The page box follows the scroll, and a number and Enter goes there. A scroll bar is always drawn. A rebuild keeps the zoom and the place. |
+| **Count words** | The status bar, a selection, or *Word count* | "2,345 words" after the file name, recounted about a second after a save; "120 of 2,345 words" with text selected. A click opens a window with characters with and without spaces, pages, and the words under each chapter. Maths, citations, comments and the reference list are not counted. |
 | **Review changes** | Click two Graph rows | A `latexdiff` PDF, older → newer, opens in the preview pane with additions and deletions marked, behind a banner with *Save as…* and *Back to live PDF*. |
 | **Save PDF** | *Save PDF…* in the top bar or on Home | Asks where, waits for the newest build, saves a copy, and offers *Open it* and *Show in folder*. If the text has an error, the last good PDF is saved and the sentence says so. |
 | **Sync** | One action | Commit, pull, merge, push — reported as a sentence about what moved, not a Git transcript. On another machine, clone from inside the app and everything works, because the project is just files (§5.8). |
@@ -874,20 +892,25 @@ the documentation, which needed no signing key, second repository or outside tes
 installers with auto-update, the companion Action and the stranger test were not built; they move
 to v1.0 below, and the exit criterion above is v1.0's.
 
-### v1.0 — Public release · Sprints 17–23
+### v1.0 — Public release · Sprints 17–25
 
 Re-planned 25 November 2026: what someone who has only used Word looks for and did not find.
+Re-ordered 1 December 2026 to put the smart bibliography before launch.
 
 - **17** The start screen, built before the stranger test, so the stranger meets the real front door
 - **18** The toolbar, the styled writing area, the *Page* window, and comments on any document (§6)
 - **19** Pictures and tables: choose, paste or drag a picture in; insert a table by rows and columns;
   paste a spreadsheet range (done 30 November 2026; Excel's and Google Sheets' clipboards recorded in
-  Sprint 23)
+  Sprint 25)
 - **20** Word count; zoom buttons, percentage, page number and a visible scroll bar for the PDF; a
   problem shown for every letter that is lost from the PDF
-- **21** Paste from Word keeps bold, italics, headings, lists and footnotes
-- **22** Spelling, offline, skipping the commands; English and Portuguese
-- **23** Release: CI green on three systems, signed installers with auto-update (moved here from
+- **21** Smart bibliography, core: a counter of problems, underlines in the text and the PDF, a
+  *References* window, three styles, and the forms of *Cite*
+- **22** Paste from Word keeps bold, italics, headings, lists and footnotes
+- **23** Smart bibliography, the Word part: "Is this a citation?", linking the whole document, and a
+  typed reference list turned into real references
+- **24** Spelling, offline, skipping the commands; English and Portuguese
+- **25** Release: CI green on three systems, signed installers with auto-update (moved here from
   v0.9, above), Windows and macOS walked, the companion Action, the sentences of the screens in one
   file so that they can be translated (English at launch), and the stranger test
 - After the stranger test: hardening against the real-world documents testers broke it with
@@ -961,7 +984,7 @@ settled or re-dated several.
 | **Crowded folders** | Sprint 17 — **settled 24 November 2026** | Crowded folders are never opened as a document: home, Desktop, Downloads, Documents and the like, a drive's root, and the place new documents go. Every file in one would be listed, watched and copied into saved versions. A lone `.tex` in one is copied into a folder of its own after asking. The command line remains the way round. |
 | **Toolbar and styled source** | Sprint 18 — **settled 25 November 2026** | One full-width row under the top bar, and a writing area where commands stay visible but muted (§1.3, §6). The buttons understand the text through a small reader of our own rather than a LaTeX grammar: no new dependency, bounded work per press, and what it does not know it leaves alone. `Ctrl B` became Bold, *Build* became *Update PDF* (`F5`) and *Diagnostics* became *Problems*. Fonts and sizes are offered both for the whole document (*Page*) and for a selection. A missing package is added to the document's settings, and said. |
 | **Comments without Git** | Sprint 18 — **settled 25 November 2026** | Comments work on any document. With no Git of its own the document keeps them in `.abstract-tex/comments.git`, on this computer; a repository further up the disk is not asked. When the folder becomes a repository they are carried across once, and the old store is kept. |
-| **Languages** | Sprint 23 — **settled 25 November 2026** | Groundwork only: every sentence of a new screen goes in `src/lib/words.ts` from now on, and the older screens' sentences move there in Sprint 23. English at launch. |
+| **Languages** | Sprint 25 — **settled 25 November 2026** | Groundwork only: every sentence of a new screen goes in `src/lib/words.ts` from now on, and the older screens' sentences move there in Sprint 25. English at launch. |
 | **Updater and crash reports** | Sprint 16 — **settled 2 October 2026** | The updater's manifest is read from GitHub Releases; crash reporting is a local report plus a prefilled GitHub issue the author submits themselves. Neither needs a server of our own (§1.3). |
 
 ---

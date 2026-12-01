@@ -6,7 +6,8 @@
 //! no temp directory needed); `graph` walks disk breadth-first from a root file and resolves
 //! each directive's argument to a project-relative path. The same split `abstract-tex-reconcile`
 //! (diff) and `abstract-tex-synctex` (parse) already use. `settings` reads the same files for another question: what the document's
-//! settings say before `\begin{document}` (S18.6).
+//! settings say before `\begin{document}` (S18.6). `order` walks the same files depth-first, for the order a reader
+//! meets them in (S20.5b).
 //!
 //! This crate must never know about Tauri, a CodeMirror buffer, or `\includeonly` — pruning a
 //! *build* is not the same as knowing what the *document* is made of, and a file `\includeonly`
@@ -15,12 +16,14 @@
 //! does with that is `abstract-tex-engine`'s `draft` module.
 
 pub mod graph;
+pub mod order;
 pub mod page;
 pub mod page_write;
 pub mod scan;
 pub mod settings;
 
 pub use graph::{build_graph, resolve_include_argument, Chapter, IncludeGraph, Node, Unresolved};
+pub use order::{reading_order, Piece, ReadingOrder};
 pub use page::{read_page, Letters, Margins, Page, Paper, Reading, Spacing};
 pub use page_write::{apply_line_edits, letters_block, plan_page, How, LineEdit, PageChange, PageRefusal};
 pub use scan::{scan_includes, Directive};

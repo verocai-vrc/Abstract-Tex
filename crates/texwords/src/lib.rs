@@ -6,8 +6,9 @@
 //! twenty. S10.3c needs the writer's number — for the commit message it suggests and for the
 //! delta on every graph row — so it needs its own scan.
 //!
-//! **What it owns:** one scan that throws away everything a reader would not read aloud, and a
-//! list of the headings in a file. Nothing else. It never reads a file (callers pass text), never
+//! **What it owns:** one scan that throws away everything a reader would not read aloud, what it
+//! keeps counted three ways (words, and characters with and without the spaces, S20.5a), the count
+//! under each heading, and a list of the headings in a file. Nothing else. It never reads a file (callers pass text), never
 //! knows about Git, and never resolves `\input` — the include graph is
 //! `abstract-tex-includes`'s, and a caller that wants a whole document's count adds up its files.
 //!
@@ -36,11 +37,12 @@ pub use title::title_of;
 
 /// Environments whose bodies are not prose at any word count.
 ///
-/// Maths and verbatim, and nothing else. A `tabular` body *is* counted, which is a deliberate
+/// Maths, verbatim, and a reference list typed into the document (`thebibliography`: one made by BibTeX
+/// is in a `.bbl`, which is not counted either). A `tabular` body *is* counted, which is a deliberate
 /// choice rather than an omission: a table of prose cells is writing, a table of numbers
 /// contributes almost nothing to a word count either way, and guessing which one a table is
 /// would be the kind of cleverness this module's contract rules out.
-const SKIPPED_ENVIRONMENTS: [&str; 14] = [
+const SKIPPED_ENVIRONMENTS: [&str; 15] = [
     "equation",
     "equation*",
     "align",
@@ -55,6 +57,7 @@ const SKIPPED_ENVIRONMENTS: [&str; 14] = [
     "eqnarray",
     "eqnarray*",
     "verbatim",
+    "thebibliography",
 ];
 
 /// Environments whose body is code: `lstlisting`, `minted`, `Verbatim` and friends, matched by
@@ -177,6 +180,82 @@ pub fn count_prose(text: &str) -> usize {
     counter.finish()
 }
 
+/// What a stretch of prose holds, counted as a word processor counts it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ProseCount {
+    /// What [`count_prose`] counts.
+    pub words: usize,
+    /// The characters of everything kept, words or not (a lone `—` is one), plus one for each gap
+    /// between two of them: a run of spaces or line breaks is one space, as Word counts it.
+    pub characters_with_spaces: usize,
+    /// The characters of everything kept, not counting the gaps. Characters, not bytes: `é` is one.
+    pub characters_without_spaces: usize,
+}
+
+impl ProseCount {
+    /// This text followed by `next`, as if they were one: the counts add, and the gap between the two
+    /// is one more space when both hold something.
+    pub fn then(self, next: ProseCount) -> ProseCount {
+        let gap = usize::from(self.characters_without_spaces > 0 && next.characters_without_spaces > 0);
+        ProseCount {
+            words: self.words + next.words,
+            characters_with_spaces: self.characters_with_spaces + next.characters_with_spaces + gap,
+            characters_without_spaces: self.characters_without_spaces + next.characters_without_spaces,
+        }
+    }
+}
+
+/// How many words and characters of prose `text` holds: the same scan as [`count_prose`], with the
+/// characters counted too.
+pub fn count(text: &str) -> ProseCount {
+    let mut counter = ProseCounter::default();
+    scan(text, &mut counter);
+    counter.finish()
+}
+
+/// What falls under one heading: from the start of its line to the line before the next heading.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Span {
+    /// `None` for what comes before the first heading.
+    pub heading: Option<Heading>,
+    pub count: ProseCount,
+}
+
+/// The text cut at the start of each heading's line, each piece counted. What comes before the first
+/// heading is a first span with no heading, left out when it holds nothing.
+pub fn count_by_heading(text: &str) -> Vec<Span> {
+    // Where each line starts, in bytes, so a heading's line number becomes a place to cut.
+    let mut line_starts = vec![0];
+    for (index, byte) in text.bytes().enumerate() {
+        if byte == b'\n' {
+            line_starts.push(index + 1);
+        }
+    }
+    let start_of = |line: usize| line_starts.get(line - 1).copied().unwrap_or(text.len());
+
+    let found = headings(text);
+    let mut spans = Vec::new();
+    let first_cut = found.first().map_or(text.len(), |heading| start_of(heading.line));
+    let before = count(&text[..first_cut]);
+    if before != ProseCount::default() {
+        spans.push(Span {
+            heading: None,
+            count: before,
+        });
+    }
+    for (index, heading) in found.iter().enumerate() {
+        let from = start_of(heading.line);
+        let to = found
+            .get(index + 1)
+            .map_or(text.len(), |next| start_of(next.line));
+        spans.push(Span {
+            heading: Some(heading.clone()),
+            count: count(&text[from..to]),
+        });
+    }
+    spans
+}
+
 /// The prose with the markup taken out: what [`count_prose`] counts, exposed because it is the
 /// only way to see *why* a count came out as it did when one looks wrong.
 pub fn prose_of(text: &str) -> String {
@@ -231,6 +310,47 @@ impl Sink for WordCounter {
 
     fn separate(&mut self) {
         self.end_word();
+    }
+}
+
+/// Counts words as [`WordCounter`] does, and characters as well, for [`count`]. A *token* is a run of
+/// kept characters between two pieces of whitespace or markup; the gaps between tokens are spaces.
+#[derive(Default)]
+struct ProseCounter {
+    words: WordCounter,
+    characters: usize,
+    tokens: usize,
+    in_token: bool,
+}
+
+impl ProseCounter {
+    fn finish(self) -> ProseCount {
+        let gaps = self.tokens.saturating_sub(1);
+        ProseCount {
+            words: self.words.finish(),
+            characters_with_spaces: self.characters + gaps,
+            characters_without_spaces: self.characters,
+        }
+    }
+}
+
+impl Sink for ProseCounter {
+    fn keep(&mut self, character: char) {
+        self.words.keep(character);
+        if character.is_whitespace() {
+            self.in_token = false;
+            return;
+        }
+        if !self.in_token {
+            self.tokens += 1;
+            self.in_token = true;
+        }
+        self.characters += 1;
+    }
+
+    fn separate(&mut self) {
+        self.words.separate();
+        self.in_token = false;
     }
 }
 
@@ -508,6 +628,71 @@ mod tests {
     use super::*;
 
     #[test]
+    fn counts_characters_with_and_without_the_spaces_between_words() {
+        let counted = count("We sampled $n = 40$ people.");
+        assert_eq!(
+            counted,
+            ProseCount {
+                words: 3,
+                characters_without_spaces: 16,
+                characters_with_spaces: 18
+            }
+        );
+    }
+
+    #[test]
+    fn a_dash_is_characters_but_not_a_word() {
+        assert_eq!(
+            count("A — B"),
+            ProseCount {
+                words: 2,
+                characters_without_spaces: 3,
+                characters_with_spaces: 5
+            }
+        );
+    }
+
+    #[test]
+    fn counts_characters_not_bytes() {
+        assert_eq!(count("café").characters_without_spaces, 4);
+    }
+
+    #[test]
+    fn nothing_counts_as_nothing() {
+        assert_eq!(count(""), ProseCount::default());
+        assert_eq!(count("% only a comment\n$x$"), ProseCount::default());
+    }
+
+    #[test]
+    fn two_counts_in_a_row_are_one_text() {
+        assert_eq!(count("a b").then(count("c")), count("a b c"));
+        assert_eq!(count("a b").then(ProseCount::default()), count("a b"));
+        assert_eq!(ProseCount::default().then(count("a b")), count("a b"));
+    }
+
+    #[test]
+    fn cuts_the_text_at_each_heading() {
+        let spans = count_by_heading("Intro words\n\\section{One}\nalpha beta\n\\subsection{Two}\ngamma\n");
+        let summary: Vec<(Option<&str>, usize)> = spans
+            .iter()
+            .map(|span| {
+                (
+                    span.heading.as_ref().map(|heading| heading.title.as_str()),
+                    span.count.words,
+                )
+            })
+            .collect();
+        assert_eq!(summary, vec![(None, 2), (Some("One"), 3), (Some("Two"), 2)]);
+        assert_eq!(spans[1].heading.as_ref().unwrap().level, 2);
+    }
+
+    #[test]
+    fn no_text_before_the_first_heading_means_no_first_span() {
+        let spans = count_by_heading("\\chapter{Only}\nwords here\n");
+        assert_eq!(spans.len(), 1);
+    }
+
+    #[test]
     fn plain_prose_counts_its_words() {
         assert_eq!(count_prose("The quick brown fox jumps."), 5);
         assert_eq!(count_prose(""), 0);
@@ -561,6 +746,14 @@ mod tests {
     fn a_code_listing_is_not_prose_however_many_words_it_contains() {
         let text = "before\n\\begin{lstlisting}\nfor word in words: print(word, word, word)\n\\end{lstlisting}\nafter";
         assert_eq!(count_prose(text), 2);
+    }
+
+    #[test]
+    fn a_reference_list_written_by_hand_is_not_prose() {
+        // The word count's window says the reference list is not counted; a `.bbl` never is, because it
+        // is never read, so a list typed into the document has to be left out too.
+        let text = "cited here\n\\begin{thebibliography}{9}\n\\bibitem{a} A. Author. A long title. Journal, 2020.\n\\end{thebibliography}\nafter";
+        assert_eq!(count_prose(text), 3);
     }
 
     #[test]

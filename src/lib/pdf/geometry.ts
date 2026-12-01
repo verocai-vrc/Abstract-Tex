@@ -1,14 +1,6 @@
 // The arithmetic and the decisions of the PDF pane that need no DOM, so they can be tested without
-// one: where a click on a page is in PDF points, what a link in the PDF should do, how far to zoom.
+// one: where a click on a page is in PDF points, what a link in the PDF should do, where to scroll to.
 // `viewer.ts` owns pdf.js and the elements; this file owns none of them.
-
-/** The zoom range, as a multiple of the fit-to-width size. */
-export const ZOOM_MIN = 0.25;
-export const ZOOM_MAX = 4;
-
-export function clampZoom(zoom: number): number {
-  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
-}
 
 /**
  * A click on a page, in PDF points from the page's top-left corner — the unit and the origin SyncTeX

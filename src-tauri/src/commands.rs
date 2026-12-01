@@ -674,6 +674,42 @@ pub fn bibliography_health(state: State<'_, AppState>) -> CommandResult<Vec<Find
     })
 }
 
+// ---------------------------------------------------------------------------
+// Word count (S20.5c). `word_count` does the counting; this is only the Tauri glue on top of it.
+// ---------------------------------------------------------------------------
+
+/// The document's words and characters, and its words under each chapter, read from the files on
+/// disk. `open_file` is counted alone when the document has no main file. The project is only looked
+/// at under its lock; the reading and counting happen on a blocking thread.
+#[tauri::command]
+pub async fn document_word_count(
+    state: State<'_, AppState>,
+    open_file: Option<String>,
+) -> CommandResult<crate::word_count::DocumentCount> {
+    let (project_dir, root_file) = with_project(&state, |project| {
+        // Like every path from the frontend, the open file goes through `resolve`, which refuses one
+        // that leaves the project folder. The counting then reads it by its relative name.
+        if let Some(open_file) = &open_file {
+            project.resolve(open_file)?;
+        }
+        Ok((project.root_dir.clone(), project.root_file()))
+    })?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::word_count::count_document(&project_dir, root_file.as_deref(), open_file.as_deref())
+    })
+    .await
+    .map_err(to_message)
+}
+
+/// A selection's words and characters, counted as the document's are.
+#[tauri::command]
+pub async fn count_words(text: String) -> CommandResult<crate::word_count::TextCount> {
+    // A whole file selected with Ctrl+A is counted on a blocking thread, as the document is.
+    tauri::async_runtime::spawn_blocking(move || crate::word_count::count_text(&text))
+        .await
+        .map_err(to_message)
+}
+
 /// What `identify` recognised a paste as, so the frontend can offer "Cite" without repeating
 /// `texbib::acquire::identify`'s own matching rules.
 #[tauri::command]

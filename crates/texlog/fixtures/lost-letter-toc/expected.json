@@ -1,0 +1,75 @@
+[
+  {
+    "explanation": "The font has no “, so it was left out of the PDF once. Choose a font that has it in Page › Letters.",
+    "file": "main.tex",
+    "fix": null,
+    "letter": "“",
+    "line": null,
+    "openFiles": [
+      "main.tex"
+    ],
+    "rawMessage": "Missing character: There is no “ (\"201C) in font ec-qtmb!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter “ is missing from the PDF"
+  },
+  {
+    "explanation": "The font has no ”, so it was left out of the PDF once. Choose a font that has it in Page › Letters.",
+    "file": "main.tex",
+    "fix": null,
+    "letter": "”",
+    "line": null,
+    "openFiles": [
+      "main.tex"
+    ],
+    "rawMessage": "Missing character: There is no ” (\"201D) in font ec-qtmb!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter ” is missing from the PDF"
+  },
+  {
+    "explanation": "The font has no —, so it was left out of the PDF once. Choose a font that has it in Page › Letters.",
+    "file": "chapters/two",
+    "fix": null,
+    "letter": "—",
+    "line": null,
+    "openFiles": [
+      "main.tex",
+      "chapters/two"
+    ],
+    "rawMessage": "Missing character: There is no — (\"2014) in font ec-qtmr!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter — is missing from the PDF"
+  },
+  {
+    "explanation": "The font has no “, so it was left out of the PDF once. Choose a font that has it in Page › Letters.",
+    "file": "chapters/two",
+    "fix": null,
+    "letter": "“",
+    "line": null,
+    "openFiles": [
+      "main.tex",
+      "chapters/two"
+    ],
+    "rawMessage": "Missing character: There is no “ (\"201C) in font ec-qtmr!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter “ is missing from the PDF"
+  },
+  {
+    "explanation": "The font has no ”, so it was left out of the PDF once. Choose a font that has it in Page › Letters.",
+    "file": "chapters/two",
+    "fix": null,
+    "letter": "”",
+    "line": null,
+    "openFiles": [
+      "main.tex",
+      "chapters/two"
+    ],
+    "rawMessage": "Missing character: There is no ” (\"201D) in font ec-qtmr!",
+    "rule": "lost-letter",
+    "severity": "warning",
+    "title": "The letter ” is missing from the PDF"
+  }
+]

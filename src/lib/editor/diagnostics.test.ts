@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EditorSelection, EditorState } from '@codemirror/state';
-import { build, buildLsp, buildSquiggles, diagnosticAt, diagnosticGutter, mergeMarkers, mergedMarkers, setDiagnostics } from './diagnostics';
+import { build, buildLetterMarks, buildLsp, buildSquiggles, diagnosticAt, diagnosticGutter, letterTitleAt, mergeMarkers, mergedMarkers, setDiagnostics } from './diagnostics';
+import { Decoration } from '@codemirror/view';
 import type { Diagnostic } from '../ipc';
 import type { EditorDiagnostic } from '../lsp-diagnostics';
 import type { Position } from '../lsp-protocol';
@@ -278,5 +279,34 @@ describe('mergedMarkers (S9.6)', () => {
     const lineTwoEnd = state.doc.line(2).to;
     const joined = state.update({ changes: { from: lineTwoEnd, to: lineTwoEnd + 1 } }).state;
     expect(markerLines(joined)).toEqual([2]);
+  });
+});
+
+describe('lost letters underlined (S20.8)', () => {
+  const lost: Diagnostic = { ...diag(null, 'warning', 'T'), rule: 'lost-letter', letter: '“', file: 'main.tex', openFiles: ['main.tex'] };
+
+  it('underlines each place the letter is written, with the warning\'s colour and title', () => {
+    const set = buildLetterMarks([lost], 'a “b”');
+    const marks: Array<[number, number, string]> = [];
+    set.between(0, 10, (from, to, decoration) => {
+      marks.push([from, to, (decoration.spec as { class: string }).class]);
+    });
+    expect(marks).toEqual([[2, 3, 'cm-diag-squiggle cm-diag-squiggle-warning']]);
+    expect(letterTitleAt(set, 2)).toBe('T');
+    expect(letterTitleAt(set, 0)).toBeNull();
+  });
+
+  it('underlines nothing for diagnostics with no letter, or a letter lost in the list of references', () => {
+    expect(buildLetterMarks([diag(3, 'error')], 'a “b”')).toBe(Decoration.none);
+    const inReferences = { ...lost, file: 'main.bbl', openFiles: ['main.tex', 'main.bbl'] };
+    expect(buildLetterMarks([inReferences], 'a “b”')).toBe(Decoration.none);
+  });
+
+  it('marks a place once even when two warnings name the same letter', () => {
+    let count = 0;
+    buildLetterMarks([lost, { ...lost, title: 'U' }], 'a “b”').between(0, 10, () => {
+      count++;
+    });
+    expect(count).toBe(1);
   });
 });

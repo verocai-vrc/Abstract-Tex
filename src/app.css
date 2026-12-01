@@ -18,6 +18,10 @@
   --fg: #1d1d1b;
   --fg-muted: #6b6963;
   --border: #d9d4c8;
+  /* The PDF's scroll bar (S20.4): the thumb at 3:1 or more against its track. */
+  --scrollbar-track: #e6e2d8;
+  --scrollbar-thumb: #7a766c;
+  --scrollbar-thumb-hover: #5a5852;
   --accent: #1f3a5f;
   --accent-fg: #f4efe6;
   --ok: #2c784b;
@@ -57,6 +61,10 @@
   --fg: #e6e4de;
   --fg-muted: #9a988f;
   --border: #33373f;
+  /* The PDF's scroll bar (S20.4): the thumb at 3:1 or more against its track. */
+  --scrollbar-track: #2a2e35;
+  --scrollbar-thumb: #878b94;
+  --scrollbar-thumb-hover: #a5a9b1;
   --accent: #8fb3e6;
   --accent-fg: #101418;
   --ok: #6ccf8e;
@@ -91,6 +99,10 @@
   --fg: #000000;
   --fg-muted: #2e2e2e;
   --border: #595959;
+  /* The PDF's scroll bar (S20.4): the thumb at 3:1 or more against its track. */
+  --scrollbar-track: #ffffff;
+  --scrollbar-thumb: #595959;
+  --scrollbar-thumb-hover: #000000;
   --accent: #0b2d6b;
   --accent-fg: #ffffff;
   --ok: #0b4a24;
@@ -124,6 +136,10 @@
   --fg: #ffffff;
   --fg-muted: #d6d6d6;
   --border: #9a9a9a;
+  /* The PDF's scroll bar (S20.4): the thumb at 3:1 or more against its track. */
+  --scrollbar-track: #000000;
+  --scrollbar-thumb: #b0b0b0;
+  --scrollbar-thumb-hover: #ffffff;
   --accent: #a9ccff;
   --accent-fg: #000000;
   --ok: #8be8a8;
@@ -483,6 +499,28 @@ kbd {
   position: absolute;
   inset: 0;
   overflow: auto;
+}
+/* A scroll bar that is always drawn (S20.4). WebKitGTK and macOS draw an overlay bar only under the
+   mouse; styling it with these is what makes WebKitGTK, WebView2 and WKWebView draw it all the time.
+   The writing area's scroll bar is left as it is. */
+.pdf-pane .pdf-scroll::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+.pdf-pane .pdf-scroll::-webkit-scrollbar-track,
+.pdf-pane .pdf-scroll::-webkit-scrollbar-corner {
+  background: var(--scrollbar-track);
+}
+.pdf-pane .pdf-scroll::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border: 2px solid var(--scrollbar-track);
+  border-radius: 6px;
+  /* A long document at a large size would leave a thumb too short to take hold of. */
+  min-height: 32px;
+  min-width: 32px;
+}
+.pdf-pane .pdf-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
 }
 .pdf-pane .pdfViewer {
   padding: 8px 0;

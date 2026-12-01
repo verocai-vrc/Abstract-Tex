@@ -343,6 +343,16 @@ export const words = {
         'Press Page, at the right end of the toolbar. It shows the letters, the size, the spacing, the paper and the margins of the whole document as they are now. Change what you want and press “Use these”; the PDF is made again with them. Some kinds of document, such as slides or a CV, set some of these their own way, and Page says where.',
     },
     {
+      question: 'How do I zoom the PDF or go to a page?',
+      answer:
+        'Use the bar under the PDF. Type a number in the “Page” box and press Enter to go there. The − and + buttons make the pages smaller or larger, and the list beside them has sizes such as 100% and “Fit width”, which fills the width of the pane. With the PDF clicked, Ctrl + and Ctrl − (⌘ on a Mac) do the same, Ctrl 0 goes back to “Fit width”, and Page Up, Page Down, Home and End move through the pages. Holding Ctrl while you turn the mouse wheel zooms on the place under the pointer.',
+    },
+    {
+      question: 'How many words does my document have?',
+      answer:
+        'The count is at the bottom of the window, and it follows your typing. Select some text and it says how many of the words are in the selection. Press the count, or press Ctrl K (⌘ K on a Mac) and type “Word count”, for the words in each chapter, the characters with and without spaces, and the pages. Maths, citations, comments and the reference list are not counted.',
+    },
+    {
       question: 'Can I open a Word file?',
       answer:
         'No. Start a new document here, copy the text in Word, LibreOffice or Google Docs, and paste it in. Words and paragraphs come along; bold and italics, headings, footnotes, formulas, tables and pictures do not, and are made again here.',
@@ -381,6 +391,55 @@ export const words = {
   /** Where there is room for one pane (S17.13). */
   panesLabel: 'What to show',
   panes: { files: 'Files', write: 'Write', pdf: 'PDF' },
+
+  /** The word count in the status bar, and its window (S20.6). */
+  wordCount: {
+    status: ({ total, selected, one, wholeDocument }: { total: string; selected: string | null; one: boolean; wholeDocument: boolean }) =>
+      (selected === null ? `${total} ${one ? 'word' : 'words'}` : `${selected} of ${total} words`) + (wholeDocument ? '' : ' in this file'),
+    said: (label: string) => `Word count: ${label}`,
+    title: 'Word count',
+    words: 'Words',
+    withSpaces: 'Characters (with spaces)',
+    noSpaces: 'Characters (no spaces)',
+    pages: 'Pages',
+    noPages: '—',
+    document: 'Document',
+    thisFile: 'This file',
+    selection: 'Selection',
+    beforeFirstHeading: 'Before the first heading',
+    notCounted: 'Maths, citations, comments and the reference list are not counted.',
+    notRead: (files: string[]) =>
+      files.length === 1 ? `${files[0]} could not be read, so its words are not counted.` : `${files.join(', ')} could not be read, so their words are not counted.`,
+    notFollowed: (lines: string[]) =>
+      lines.length === 1
+        ? `The file brought in by ${lines[0]} is not counted: the count cannot follow it.`
+        : `The files brought in by ${lines.join(', ')} are not counted: the count cannot follow them.`,
+    close: 'Close',
+    palette: 'Word count',
+  },
+
+  /** A letter left out of the PDF (S20.8), when its warning is clicked. */
+  lostLetters: {
+    notTyped: 'This letter is made by a command, not typed, so there is nothing to underline. Choose a font that has it in Page › Letters.',
+    inReferences: 'This letter is in your list of references, not in the text, so there is nothing to underline. Choose a font that has it in Page › Letters.',
+  },
+
+  /** The bar under the PDF's pages (S20.3). */
+  pdfBar: {
+    page: 'Page',
+    /** `pages` is already grouped for reading (`1,234`); before the first PDF is drawn there are none to say. */
+    of: (pages: string) => `of ${pages}`,
+    pageLabel: 'Page number',
+    group: 'Pages and zoom',
+    zoom: 'Zoom',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    zoomInTitle: 'Zoom in (Ctrl +)',
+    zoomOutTitle: 'Zoom out (Ctrl −)',
+    fitWidth: 'Fit width',
+    wholePage: 'Whole page',
+    percent: (percent: number) => `${percent}%`,
+  },
 
   /** Over an open document: the way back to it. */
   backTo: (title: string) => `Back to ${title}`,

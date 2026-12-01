@@ -163,8 +163,8 @@ it('the window says document, never project', () => {
 
 // ---- Help (S17.16) ------------------------------------------------------------------------------
 
-it('Help has twelve questions, each with an answer', () => {
-  expect(words.help).toHaveLength(12);
+it('Help has fourteen questions, each with an answer', () => {
+  expect(words.help).toHaveLength(14);
   const screen = read('src/components/StartScreen.svelte');
   expect(screen).toContain("goToPage('help', 'heading')");
   expect(screen).toContain('<StartHelp />');
@@ -185,6 +185,27 @@ it('Help says how to format and how to set the page, and still that Word files d
   expect(answer('How do I put in a picture?')).toContain(`“${words.format.picture}”`);
   expect(answer('How do I make a table?')).toContain(`“${words.format.table}”`);
   expect(answer('How do I make a table?')).toContain(`“${words.format.tableOther}”`);
+});
+
+// S20.9: the PDF's controls and the word count, by the names on screen.
+it('Help says how to zoom the PDF, go to a page, and count words', () => {
+  const answer = (q: string) => words.help.find((h) => h.question === q)?.answer ?? '';
+  const zoom = answer('How do I zoom the PDF or go to a page?');
+  expect(zoom).toContain(`“${words.pdfBar.page}”`);
+  expect(zoom).toContain(`“${words.pdfBar.fitWidth}”`);
+  expect(zoom).toContain('Ctrl');
+  const count = answer('How many words does my document have?');
+  expect(count).toContain(`“${words.wordCount.title}”`);
+  expect(count).toContain(words.wordCount.notCounted);
+});
+
+// S20.9: pdf.js draws a link for every cross-reference and citation, and Tab stops on each. The bar comes
+// before the pages in the page's order, so Tab reaches it straight after the pane, and is drawn under them.
+it('Tab reaches the bar under the PDF before the links in the PDF', () => {
+  const pane = read('src/components/PdfPane.svelte');
+  expect(pane.indexOf('<PdfBar')).toBeGreaterThan(0);
+  expect(pane.indexOf('<PdfBar')).toBeLessThan(pane.indexOf('<section class="pdf-pane"'));
+  expect(pane).toMatch(/\.pdf-column > :global\(\.pdf-bar\) \{\s*order: 1;/);
 });
 
 // ---- The accessible tree (S17.17) ---------------------------------------------------------------

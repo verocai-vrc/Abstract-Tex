@@ -20,9 +20,11 @@ import { AnnotationMode } from 'pdfjs-dist';
 import { EventBus, PDFLinkService, PDFViewer, RenderingStates } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&url';
+import { documentOpener } from './documents';
 import { FindSession, type FindOptions, type FindRequest, type FindStatus } from './find';
 import { PaneFindController } from './find-controller';
-import { clampZoom, linkAction, pointsFromClick, scrollToReveal } from './geometry';
+import { linkAction, pointsFromClick, scrollToReveal } from './geometry';
+import { percentOf, scaleFor, nextStep, wheelPercent, type ZoomChoice } from './zoom';
 
 // The worker is handed to pdf.js as a live Worker object rather than as a URL, and which
 // spelling we use to build it matters more than it looks.
@@ -39,11 +41,12 @@ import { clampZoom, linkAction, pointsFromClick, scrollToReveal } from './geomet
 // `?worker&url` is the spelling that works: Vite bundles the file as a dedicated worker
 // entry and hands back a URL it guarantees is loadable from the page, in dev and in a
 // packaged build alike. `type: 'module'` is required — pdf.js 5 ships an ESM worker — and
-// we set `workerPort` rather than `workerSrc` because we already hold the instance, and
-// pdf.js would otherwise fetch a second copy of it.
+// pdf.js is handed the instance (through `documents.ts`) rather than `workerSrc`, because we already
+// hold it, and pdf.js would otherwise fetch a second copy of it.
 const pdfWorker = new Worker(workerUrl, { type: 'module' });
 
-pdfjs.GlobalWorkerOptions.workerPort = pdfWorker;
+/** Every PDF the window opens is opened through this, on that one worker (`documents.ts` says why). */
+export const openPdf = documentOpener(pdfjs, pdfWorker);
 
 /** Have pdf.js draw its pages at the ratio `current` answers, in device pixels to a CSS pixel, and not at
  * the window's `devicePixelRatio`, which in WebKit does not have the zoom in it (S17.11). pdf.js asks its
@@ -51,10 +54,6 @@ pdfjs.GlobalWorkerOptions.workerPort = pdfWorker;
 export function drawAtPixelRatio(current: () => number): void {
   Object.defineProperty(pdfjs.OutputScale, 'pixelRatio', { get: current, configurable: true });
 }
-
-/** The share of the pane's width a page fills at the "fit" size: a page flush with both edges of the
- * pane looks cut off. */
-const FIT_SHARE = 0.94;
 
 /** How long a new PDF may take to draw the pages in view before it takes over anyway. */
 const FIRST_PAGES_TIMEOUT_MS = 4000;
@@ -69,6 +68,15 @@ export interface PdfViewerCallbacks {
   onExternalLink?: (url: string) => void;
 }
 
+/** What the bar under the pages shows: the page most in view, how many there are, the pdf.js scale
+ * (1 is the page's real size) and what the reader chose to get it. */
+export interface PdfView {
+  page: number;
+  pages: number;
+  scale: number;
+  zoom: ZoomChoice;
+}
+
 /** One pdf.js viewer with its own scroll container: the pane holds one that is showing and, for a
  * moment while a new PDF draws, a second that is hidden. */
 class Surface {
@@ -77,14 +85,15 @@ class Surface {
   private readonly eventBus = new EventBus();
   private readonly linkService: PDFLinkService;
   private document: PDFDocumentProxy | null = null;
-  /** The size that fits the pane's width, as a pdf.js scale; what a zoom is a multiple of. */
-  private fitScale = 1;
   /** Searches the text of this surface's document; the controller does the finding, the session talks to it. */
   readonly findController: PaneFindController;
   readonly find: FindSession;
   /** Who hears how this surface's search is going. Set while this is the surface on show: a hidden one
    * that is still drawing must not report to the find bar. */
   findStatusListener: ((status: FindStatus) => void) | null = null;
+  /** Who hears that the page, the scale or the number of pages changed. Set, like `findStatusListener`,
+   * only while this is the surface on show: a hidden one drawing a new PDF changes all three. */
+  viewListener: (() => void) | null = null;
 
   constructor(host: HTMLElement, callbacks: PdfViewerCallbacks, hidden: boolean) {
     this.container = window.document.createElement('div');
@@ -114,6 +123,12 @@ class Surface {
       removePageBorders: true,
     });
     this.linkService.setViewer(this.pdfViewer);
+
+    // pdf.js says on its event bus when the page most in view changes (`pagechanging`), when the scale
+    // does (`scalechanging`), and when a document's pages are laid out (`pagesinit`).
+    for (const name of ['pagechanging', 'scalechanging', 'pagesinit']) {
+      this.eventBus.on(name, () => this.viewListener?.());
+    }
 
     // Capture phase, so this sees the click before pdf.js's own link handling and before the browser
     // acts on the address. A link in a PDF is its author's text, not ours: a web address goes to the
@@ -196,17 +211,47 @@ class Surface {
     if (this.document) this.pdfViewer.refresh();
   }
 
-  /** The size that fits the pane's width ([`FIT_SHARE`] of it), times `zoom`. */
-  applyZoom(zoom: number): void {
-    // pdf.js works out what fits the width; the fit size is then a little smaller than that.
-    this.pdfViewer.currentScaleValue = 'page-width';
-    this.fitScale = this.pdfViewer.currentScale * FIT_SHARE;
-    this.pdfViewer.currentScale = this.fitScale * zoom;
+  /**
+   * Show the pages at `choice`. With an `origin` (pixels from the pane's top-left corner), the point of
+   * the page under it stays where it is, as when zooming at the mouse. The two fit sizes are worked out
+   * by pdf.js, so they are read by asking for them; a percentage needs no reading.
+   */
+  applyZoom(choice: ZoomChoice, origin?: [number, number]): void {
+    if (!this.document) return;
+    let target: number;
+    if (choice.kind === 'percent') {
+      target = scaleFor(choice, { pageWidth: 1, pageFit: 1 });
+    } else {
+      // Asking pdf.js for a preset moves the scale there; the fit sizes are then a little smaller.
+      this.pdfViewer.currentScaleValue = choice.kind === 'fit-width' ? 'page-width' : 'page-fit';
+      const preset = this.pdfViewer.currentScale;
+      target = scaleFor(choice, { pageWidth: preset, pageFit: preset });
+      origin = undefined; // the page is where pdf.js put it for the preset; nothing to keep still
+    }
+    if (origin && this.pdfViewer.currentScale > 0) {
+      // pdf.js's own zoom-at-a-point: it scrolls by how far the origin moves as the scale changes.
+      this.pdfViewer.updateScale({ scaleFactor: target / this.pdfViewer.currentScale, origin });
+    } else {
+      this.pdfViewer.currentScale = target;
+    }
   }
 
-  /** The pane was resized: a document at the fit size is fitted again; a zoomed one stays as it is. */
-  refit(zoom: number): void {
-    if (zoom === 1 && this.document) this.applyZoom(1);
+  /** The pane was resized: a fit size is fitted again; a percentage stays as it is. */
+  refit(choice: ZoomChoice): void {
+    if (choice.kind !== 'percent') this.applyZoom(choice);
+  }
+
+  /** The point at the centre of the pane, for a zoom that keeps it there. */
+  centre(): [number, number] {
+    return [this.container.clientWidth / 2, this.container.clientHeight / 2];
+  }
+
+  get currentPage(): number {
+    return this.pdfViewer.currentPageNumber;
+  }
+
+  get currentScale(): number {
+    return this.pdfViewer.currentScale;
   }
 
   get pageCount(): number {
@@ -253,7 +298,8 @@ export class PdfViewer {
   private renderToken = 0;
   /** What is on show, as `load` was given it. */
   private shown: string | null = null;
-  private zoom = 1;
+  private zoom: ZoomChoice = { kind: 'fit-width' };
+  private viewHandler: ((view: PdfView) => void) | null = null;
   /** What the reader is searching for, kept here so a new PDF can be searched for the same thing. */
   private findRequest: FindRequest | null = null;
   private findStatusHandler: ((status: FindStatus) => void) | null = null;
@@ -324,7 +370,7 @@ export class PdfViewer {
     const data = await response.arrayBuffer();
     if (token !== this.renderToken) return;
 
-    const document = await pdfjs.getDocument({ data }).promise;
+    const document = await openPdf(new Uint8Array(data)).promise;
     if (token !== this.renderToken) {
       await document.destroy();
       return;
@@ -356,6 +402,10 @@ export class PdfViewer {
     this.shown = url;
     if (previous) previous.findStatusListener = null;
     next.findStatusListener = (status) => this.findStatusHandler?.(status);
+    if (previous) previous.viewListener = null;
+    next.viewListener = () => this.reportView();
+    // The new surface's page, scale and length were set while it was hidden, so nobody heard them.
+    this.reportView();
     // The reader's search carries over to the new PDF. The view is held still: they are reading wherever
     // they are, and a rebuild must not take them to the first match.
     if (this.findRequest) {
@@ -396,10 +446,65 @@ export class PdfViewer {
     mark.addEventListener('transitionend', () => mark.remove());
   }
 
-  /** Zoom as a multiple of the size that fits the pane's width; applied at once. */
-  setZoom(zoom: number): void {
-    this.zoom = clampZoom(zoom);
-    this.active?.applyZoom(this.zoom);
+  /** Call `handler` whenever the page in view, the scale or the number of pages changes, and when a new
+   * PDF takes over. */
+  onView(handler: (view: PdfView) => void): void {
+    this.viewHandler = handler;
+  }
+
+  private reportView(): void {
+    const surface = this.active;
+    if (!surface || !this.viewHandler) return;
+    this.viewHandler({
+      page: surface.currentPage,
+      pages: surface.pageCount,
+      scale: surface.currentScale,
+      zoom: this.zoom,
+    });
+  }
+
+  /** Show the pages at `choice`, applied at once; a percentage keeps the point at the centre of the
+   * pane where it is. Kept for the next PDF. */
+  setZoom(choice: ZoomChoice): void {
+    this.zoom = choice;
+    this.active?.applyZoom(choice, this.active.centre());
+    this.reportView();
+  }
+
+  getZoom(): ZoomChoice {
+    return this.zoom;
+  }
+
+  /** − and +: the next step of the list from where the zoom is now, keeping the centre. */
+  zoomStep(direction: 1 | -1): void {
+    const surface = this.active;
+    if (!surface) return;
+    this.setZoom({ kind: 'percent', percent: nextStep(percentOf(surface.currentScale), direction) });
+  }
+
+  /** One notch of `Ctrl` + wheel, keeping still the point under the mouse: `origin` is in pixels from the
+   * pane's top-left corner. */
+  zoomByWheel(deltaY: number, origin: [number, number]): void {
+    const surface = this.active;
+    if (!surface) return;
+    this.zoom = { kind: 'percent', percent: wheelPercent(percentOf(surface.currentScale), deltaY) };
+    surface.applyZoom(this.zoom, origin);
+    this.reportView();
+  }
+
+  goToPage(page: number): void {
+    if (this.active) this.active.pdfViewer.currentPageNumber = page;
+  }
+
+  /** Page Up and Page Down: most of a screen, so the last lines seen are still there at the top. */
+  scrollByScreen(direction: 1 | -1): void {
+    const container = this.active?.container;
+    container?.scrollBy({ top: direction * 0.9 * container.clientHeight, behavior: 'instant' });
+  }
+
+  scrollToEdge(edge: 'start' | 'end'): void {
+    const container = this.active?.container;
+    if (container) container.scrollTop = edge === 'start' ? 0 : container.scrollHeight;
   }
 
   /** The first page of the PDF at `url`, `width` pixels wide; `null` when another one is on show. */
@@ -410,10 +515,6 @@ export class PdfViewer {
   /** Draw the pages again: the pixel ratio has changed (see `drawAtPixelRatio`). */
   redraw(): void {
     this.active?.redraw();
-  }
-
-  getZoom(): number {
-    return this.zoom;
   }
 
   /** Show no pages, and stop any load still in flight from showing some later. Used when there is
