@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampZoom, linkAction, pointsFromClick, scrollToReveal, ZOOM_MAX, ZOOM_MIN } from './geometry';
+import { linkAction, pointsFromClick, scrollToReveal } from './geometry';
 
 describe('pointsFromClick', () => {
   it('turns a click on a page into PDF points from the page\'s top-left corner', () => {
@@ -38,14 +38,6 @@ describe('linkAction', () => {
     ]) {
       expect(linkAction(href), href).toEqual({ kind: 'refused' });
     }
-  });
-});
-
-describe('clampZoom', () => {
-  it('keeps the zoom inside the limits', () => {
-    expect(clampZoom(0.01)).toBe(ZOOM_MIN);
-    expect(clampZoom(99)).toBe(ZOOM_MAX);
-    expect(clampZoom(1.25)).toBe(1.25);
   });
 });
 

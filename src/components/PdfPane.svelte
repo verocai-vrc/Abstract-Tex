@@ -180,7 +180,8 @@
   function onWheel(event: WheelEvent) {
     if (!event.ctrlKey || !viewer || !shownUrl) return;
     event.preventDefault();
-    viewer.setZoom(viewer.getZoom() * (event.deltaY < 0 ? 1.1 : 0.9));
+    const box = container!.getBoundingClientRect();
+    viewer.zoomByWheel(event.deltaY, [event.clientX - box.left, event.clientY - box.top]);
   }
 </script>
 
