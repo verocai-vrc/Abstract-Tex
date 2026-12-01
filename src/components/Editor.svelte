@@ -36,11 +36,25 @@
   import SavedPdfNotice from './SavedPdfNotice.svelte';
   import Drawer from './Drawer.svelte';
   import Tabs from './Tabs.svelte';
+  import { selectionChanged } from '../lib/word-count.svelte';
 
   let host: HTMLDivElement | undefined = $state();
   // `$state.raw` rather than a plain `let` so the gutter effect below re-runs when a tab switch
   // replaces the view; raw because CodeMirror's view must never be proxied.
   let view = $state.raw<EditorView | null>(null);
+
+  /** Whether the word count was last told of a selection. The cursor moves on every key, and with
+   * nothing selected the count must hear nothing then: nothing new runs on a keystroke (S20.6). */
+  let toldOfSelection = false;
+  function reportSelectionToWordCount(from: number, to: number): void {
+    if (from === to) {
+      if (toldOfSelection) selectionChanged('');
+      toldOfSelection = false;
+      return;
+    }
+    toldOfSelection = true;
+    selectionChanged(view?.state.sliceDoc(from, to) ?? '');
+  }
 
   // Rebuild the editor whenever the open document changes — including switching tabs: each
   // open file keeps its own Y.Doc (S2.3), but only the active one has a live CodeMirror view.
@@ -94,7 +108,10 @@
       // Paste-to-cite only where a citation is being written: in a `.bib` a pasted DOI is a field's text.
       isCitingSource(path) ? pasteCite : undefined,
       (line) => (placeholders.cursorLine = line),
-      (from, to) => reportSelection(path, from, to),
+      (from, to) => {
+        reportSelection(path, from, to);
+        reportSelectionToWordCount(from, to);
+      },
       awareness,
       isCitingSource(path) ? toldOfWordPaste : undefined,
       { press: format, moved: factsMayHaveChanged },

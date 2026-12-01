@@ -11,6 +11,8 @@
   import { compileAnnouncement } from '../lib/announce';
   import { problemCounts } from '../lib/drawer';
   import { words } from '../lib/words';
+  import { showWordCount, wordCount } from '../lib/word-count.svelte';
+  import { statusLabel } from '../lib/word-count';
 
   // Clicking the Zotero button probes on the first click (status still `null`); once it reads
   // `ready`, the same button opens the "link a collection" picker (S8.2) instead of re-probing —
@@ -121,6 +123,12 @@
 
   {#if app.activePath}
     <span>{app.activePath}{app.dirty ? ' •' : ''}</span>
+  {/if}
+  {#if app.project && wordCount.document}
+    {@const label = statusLabel(wordCount.document.total.words, wordCount.selection?.words ?? null, wordCount.document.wholeDocument)}
+    <button class="ghost" aria-label={words.wordCount.said(label)} onclick={showWordCount}>{label}</button>
+  {/if}
+  {#if app.activePath}
     {#if liveStatus === 'connected'}
       <!-- S14.2c: one verb to end it, same as Zotero's and shell-escape's buttons elsewhere on
            this bar — the status itself is the button, there is no separate indicator to click

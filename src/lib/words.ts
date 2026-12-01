@@ -382,6 +382,28 @@ export const words = {
   panesLabel: 'What to show',
   panes: { files: 'Files', write: 'Write', pdf: 'PDF' },
 
+  /** The word count in the status bar, and its window (S20.6). */
+  wordCount: {
+    status: ({ total, selected, one, wholeDocument }: { total: string; selected: string | null; one: boolean; wholeDocument: boolean }) =>
+      (selected === null ? `${total} ${one ? 'word' : 'words'}` : `${selected} of ${total} words`) + (wholeDocument ? '' : ' in this file'),
+    said: (label: string) => `Word count: ${label}`,
+    title: 'Word count',
+    words: 'Words',
+    withSpaces: 'Characters (with spaces)',
+    noSpaces: 'Characters (no spaces)',
+    pages: 'Pages',
+    noPages: '—',
+    document: 'Document',
+    thisFile: 'This file',
+    selection: 'Selection',
+    beforeFirstHeading: 'Before the first heading',
+    notCounted: 'Maths, citations, comments and the reference list are not counted.',
+    notRead: (files: string[]) =>
+      files.length === 1 ? `${files[0]} could not be read, so its words are not counted.` : `${files.join(', ')} could not be read, so their words are not counted.`,
+    close: 'Close',
+    palette: 'Word count',
+  },
+
   /** The bar under the PDF's pages (S20.3). */
   pdfBar: {
     page: 'Page',
