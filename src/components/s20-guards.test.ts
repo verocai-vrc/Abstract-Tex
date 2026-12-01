@@ -53,3 +53,10 @@ describe('the bar under the PDF', () => {
     expect(source).toContain('view.pages > 0 ? words.pdfBar.of(formatCount(view.pages)) :');
   });
 });
+
+describe('the Page window', () => {
+  it('draws its Letters list from the theme: the native look was dark and faint in the light look', () => {
+    const source = read('PageWindow.svelte');
+    expect(source).toMatch(/select \{[^}]*appearance: none/);
+  });
+});
