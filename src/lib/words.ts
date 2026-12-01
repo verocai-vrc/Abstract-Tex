@@ -404,6 +404,12 @@ export const words = {
     palette: 'Word count',
   },
 
+  /** A letter left out of the PDF (S20.8), when its warning is clicked. */
+  lostLetters: {
+    notTyped: 'This letter is not typed in the text as it is: a command makes it, so there is nothing to underline.',
+    inReferences: 'This letter comes from your list of references, so it is not underlined in the text.',
+  },
+
   /** The bar under the PDF's pages (S20.3). */
   pdfBar: {
     page: 'Page',

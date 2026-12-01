@@ -2,6 +2,10 @@
 // dot beside each line something is wrong on, coloured by severity, with the title as its
 // tooltip. The drawer is where an explanation lives; the gutter only says "here".
 //
+// S20.8: build diagnostics underline too, but only lost letters (`Diagnostic.letter`), whose places
+// are found by the letter itself in the text rather than claimed by TeX. Every place the letter is
+// written, outside comments, gets the warning's wavy underline, and hovering says the warning's title.
+//
 // S3.3d adds a second visual for the LSP set only: a wavy underline drawn under the diagnostic's
 // own range (`EditorDiagnostic.from`/`to`, kept unread since S3.3b for exactly this) and a hover
 // tooltip over that underline showing the message. The gutter dot answers "which line"; the
@@ -29,6 +33,7 @@ import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, hover
 import type { Diagnostic } from '../ipc';
 import type { EditorDiagnostic } from '../lsp-diagnostics';
 import { positionToOffset } from './positions';
+import { lostLetterRanges } from './lost-letters';
 
 class DiagnosticMarker extends GutterMarker {
   constructor(
@@ -297,6 +302,75 @@ function diagnosticHoverSource(view: EditorView, pos: number): Tooltip | null {
   };
 }
 
+/** Replace the lost letters' underlines. Dispatched with `setDiagnostics`, by `applyDiagnostics`. */
+export const setLetterMarks = StateEffect.define<Diagnostic[]>();
+
+/** A letter lost while TeX read the list of references (`main.bbl`) is in no file the author writes
+ * here, so it is underlined nowhere: the warning's sentence says where it comes from. */
+export function lostInReferences(diagnostic: Diagnostic): boolean {
+  return diagnostic.file?.toLowerCase().endsWith('.bbl') ?? false;
+}
+
+/** One wavy underline on each place a lost letter is written in `text`. Each place is marked once,
+ * by the first warning that names its letter. Exported for its test. */
+export function buildLetterMarks(diagnostics: Diagnostic[], text: string): DecorationSet {
+  const marks: Array<{ from: number; to: number; diagnostic: Diagnostic }> = [];
+  const letters = new Set<string>();
+  for (const diagnostic of diagnostics) {
+    if (!diagnostic.letter || lostInReferences(diagnostic) || letters.has(diagnostic.letter)) continue;
+    letters.add(diagnostic.letter);
+    for (const range of lostLetterRanges(text, diagnostic.letter)) marks.push({ ...range, diagnostic });
+  }
+  if (marks.length === 0) return Decoration.none;
+  marks.sort((a, b) => a.from - b.from);
+  const builder = new RangeSetBuilder<Decoration>();
+  for (const { from, to, diagnostic } of marks) {
+    builder.add(from, to, Decoration.mark({ class: `cm-diag-squiggle cm-diag-squiggle-${diagnostic.severity}`, title: diagnostic.title }));
+  }
+  return builder.finish();
+}
+
+/** The title of the lost letter's warning underlined at `pos`, if any. Exported for its test. */
+export function letterTitleAt(decorations: DecorationSet, pos: number): string | null {
+  let found: string | null = null;
+  decorations.between(pos, pos, (_from, _to, decoration) => {
+    found = (decoration.spec as { title: string }).title;
+    return false;
+  });
+  return found;
+}
+
+const letterMarks = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(value, transaction) {
+    for (const effect of transaction.effects) {
+      if (!effect.is(setLetterMarks)) continue;
+      // The whole text is read only when a warning names a letter: almost every build names none.
+      if (!effect.value.some((diagnostic) => diagnostic.letter)) return Decoration.none;
+      return buildLetterMarks(effect.value, transaction.state.doc.toString());
+    }
+    // Typing moves the underlines with the text, as every other mark; the next build finds them again.
+    return value.map(transaction.changes);
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+/** `hoverTooltip`'s source for the lost letters' underlines. */
+function letterHoverSource(view: EditorView, pos: number): Tooltip | null {
+  const title = letterTitleAt(view.state.field(letterMarks), pos);
+  if (title === null) return null;
+  return {
+    pos,
+    above: true,
+    create: () => {
+      const dom = document.createElement('div');
+      dom.className = 'cm-diag-hover';
+      dom.textContent = title;
+      return { dom };
+    },
+  };
+}
+
 /** The extension to add to an editor. */
 export function diagnosticGutter() {
   return [
@@ -304,11 +378,13 @@ export function diagnosticGutter() {
     lspMarkers,
     mergedMarkers,
     squiggles,
+    letterMarks,
     gutter({
       class: 'cm-diag-gutter',
       markers: (view) => view.state.field(mergedMarkers),
     }),
     hoverTooltip(diagnosticHoverSource),
+    hoverTooltip(letterHoverSource),
     theme,
     squiggleTheme,
   ];
@@ -317,7 +393,7 @@ export function diagnosticGutter() {
 /** Show the last build's diagnostics in `view`'s gutter, replacing whatever the *build* put
  * there. Leaves the language server's dots alone. */
 export function applyDiagnostics(view: EditorView, diagnostics: Diagnostic[]): void {
-  view.dispatch({ effects: setDiagnostics.of(diagnostics) });
+  view.dispatch({ effects: [setDiagnostics.of(diagnostics), setLetterMarks.of(diagnostics)] });
 }
 
 /** The same for the language server's, replacing whatever the *server* put there. Leaves the

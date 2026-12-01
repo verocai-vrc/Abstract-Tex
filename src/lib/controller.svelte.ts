@@ -54,6 +54,8 @@ import { newProject } from './templates.svelte';
 import { words } from './words';
 import { app, type ActivityView, type Conflict, type Pane } from './state.svelte';
 import { forgetDocumentCount, scheduleDocumentCount, showWordCount } from './word-count.svelte';
+import { lineAtOffset, lostLetterRanges } from './editor/lost-letters';
+import { lostInReferences } from './editor/diagnostics';
 
 const backend: DocumentBackend = {
   writeFile: async (path, contents) => {
@@ -3207,6 +3209,19 @@ function placeOf(diagnostic: Diagnostic) {
  */
 export async function jumpToDiagnostic(diagnostic: Diagnostic): Promise<void> {
   const place = placeOf(diagnostic);
+  // A lost letter has no line: its first place is found by the letter itself (S20.8).
+  if (diagnostic.letter) {
+    if (lostInReferences(diagnostic)) {
+      app.notice = words.lostLetters.inReferences;
+      return;
+    }
+    if (place.file && app.activePath !== place.file) await openFile(place.file);
+    const text = manager.get(place.file ?? app.activePath ?? '')?.text();
+    const first = text === undefined ? undefined : lostLetterRanges(text, diagnostic.letter)[0];
+    if (text === undefined || first === undefined) app.notice = words.lostLetters.notTyped;
+    else jumpToLine(lineAtOffset(text, first.from));
+    return;
+  }
   if (place.line === null && place.raisedIn === null) return;
   if (place.file && app.activePath !== place.file) await openFile(place.file);
   if (place.line !== null) jumpToLine(place.line);

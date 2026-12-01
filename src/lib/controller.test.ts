@@ -1626,6 +1626,25 @@ describe('diagnostics (S2.7)', () => {
     expect(app.activePath).toBe('main.tex');
   });
 
+  it('a lost letter goes to the first line it is written on (S20.8)', async () => {
+    disk.set('chapters/said.tex', 'one\n% “ in a comment\nsaid “hi”\n');
+    const file = { file: 'chapters/said.tex', openFiles: ['chapters/said.tex'] };
+    const lost = { ...underscore, ...file, severity: 'warning' as const, line: null, rule: 'lost-letter', letter: '“', fix: null };
+    await jumpToDiagnostic(lost);
+    expect(app.activePath).toBe('chapters/said.tex');
+    expect(app.jumpRequest?.line).toBe(3);
+  });
+
+  it('a lost letter that is not typed in the text says so, and goes nowhere (S20.8)', async () => {
+    disk.set('chapters/dash.tex', 'one\n\\textemdash\n');
+    const before = app.jumpRequest;
+    const file = { file: 'chapters/dash.tex', openFiles: ['chapters/dash.tex'] };
+    const lost = { ...underscore, ...file, severity: 'warning' as const, line: null, rule: 'lost-letter', letter: '—', fix: null };
+    await jumpToDiagnostic(lost);
+    expect(app.jumpRequest).toBe(before);
+    expect(app.notice).toBe(words.lostLetters.notTyped);
+  });
+
   it('a diagnostic with no line goes nowhere', async () => {
     const before = app.jumpRequest;
     await jumpToDiagnostic({ ...underscore, line: null });
