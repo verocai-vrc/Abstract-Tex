@@ -26,7 +26,7 @@ use crate::scan::{scan_includes, Directive};
 /// already stops true cycles from looping forever; this is a second, paranoid guard against a
 /// resolution bug feeding the walk something that keeps producing "new" paths. No real document
 /// nests `\input` anywhere near this deep, so it is not expected to fire in practice.
-const MAX_DEPTH: usize = 32;
+pub(crate) const MAX_DEPTH: usize = 32;
 
 /// One file in the include graph.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -338,7 +338,7 @@ fn append_tex_extension(path: &Path) -> PathBuf {
 /// not exist yet). Returns `None` if a `..` would climb above where `path` started — i.e. the
 /// argument names something outside the project — the same shape of check
 /// `src-tauri/src/project.rs`'s `Project::resolve` does for paths the frontend sends.
-fn normalize_relative(path: &Path) -> Option<PathBuf> {
+pub(crate) fn normalize_relative(path: &Path) -> Option<PathBuf> {
     let mut normal_parts: Vec<Component> = Vec::new();
     for component in path.components() {
         match component {
@@ -359,7 +359,7 @@ fn normalize_relative(path: &Path) -> Option<PathBuf> {
 
 /// Windows paths use `\`; every path this crate hands back uses `/`, so a node's `path` is a
 /// stable key regardless of which platform built the graph.
-fn to_forward_slashes(path: &Path) -> String {
+pub(crate) fn to_forward_slashes(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
