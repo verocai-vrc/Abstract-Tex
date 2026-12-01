@@ -67,7 +67,7 @@ pub fn count_document(
         let order = reading_order(project_dir, root_file);
         // Each file is read once, however many pieces of it there are.
         let mut texts: HashMap<String, String> = HashMap::new();
-        let mut spans = Vec::new();
+        let mut piece_texts: Vec<String> = Vec::new();
         for piece in &order.pieces {
             if !texts.contains_key(&piece.path) {
                 let text = fs::read_to_string(project_dir.join(&piece.path)).unwrap_or_default();
@@ -78,7 +78,11 @@ pub fn count_document(
                 .skip(piece.first_line - 1)
                 .take(piece.last_line + 1 - piece.first_line)
                 .collect();
-            spans.extend(count_by_heading(&lines.join("\n")));
+            piece_texts.push(lines.join("\n"));
+        }
+        let mut spans = Vec::new();
+        for text in without_preamble(&piece_texts) {
+            spans.extend(count_by_heading(text));
         }
         let mut counted = from_spans(&spans);
         counted.not_read = order.not_read;
@@ -88,10 +92,59 @@ pub fn count_document(
     match open_file {
         Some(open_file) => {
             let text = fs::read_to_string(project_dir.join(open_file)).unwrap_or_default();
-            from_spans(&count_by_heading(&text))
+            let pieces = [text];
+            let mut spans = Vec::new();
+            for text in without_preamble(&pieces) {
+                spans.extend(count_by_heading(text));
+            }
+            from_spans(&spans)
         }
         None => DocumentCount::default(),
     }
+}
+
+/// The document's text in reading order, from just after its `\begin{document}`: what comes before it (the
+/// settings, the files `\input` among them, the names `\newcommand` defines) is not prose. A document with
+/// no `\begin{document}` (a chapter open on its own) is all body.
+/// The answer borrows from `pieces` (`&str` slices of its `String`s), so nothing is copied.
+fn without_preamble(pieces: &[String]) -> Vec<&str> {
+    for (index, text) in pieces.iter().enumerate() {
+        if let Some(body_starts) = after_begin_document(text) {
+            let mut body = vec![&text[body_starts..]];
+            body.extend(pieces[index + 1..].iter().map(String::as_str));
+            return body;
+        }
+    }
+    pieces.iter().map(String::as_str).collect()
+}
+
+/// Where the body starts in `text`: just after the first `\begin{document}` that is not in a comment.
+fn after_begin_document(text: &str) -> Option<usize> {
+    const MARKER: &str = "\\begin{document}";
+    let mut line_start = 0;
+    for line in text.split_inclusive('\n') {
+        if let Some(at) = line.find(MARKER) {
+            if !commented_before(&line[..at]) {
+                return Some(line_start + at + MARKER.len());
+            }
+        }
+        line_start += line.len();
+    }
+    None
+}
+
+/// Whether `before` holds a `%` that starts a comment: one after an even number of backslashes (`\%` is a
+/// percent sign, `\\%` a line break and then a comment).
+fn commented_before(before: &str) -> bool {
+    let mut backslashes = 0;
+    for character in before.chars() {
+        match character {
+            '\\' => backslashes += 1,
+            '%' if backslashes % 2 == 0 => return true,
+            _ => backslashes = 0,
+        }
+    }
+    false
 }
 
 /// The total and the rows, from the spans of the whole document in reading order. The rows are at the
@@ -246,6 +299,37 @@ mod tests {
         assert_eq!(count_document(dir.path(), None, None), DocumentCount::default());
     }
 
+    // The S20.9 exit walk: *Page › Letters* wrote a font's options into `preamble.tex`, and the count went up by
+    // one. Nothing before `\begin{document}` is prose: not the files `\input` there, not the names
+    // `\newcommand` defines. A `\begin{document}` in a comment is not where the body starts.
+    #[test]
+    fn nothing_before_begin_document_is_counted() {
+        let dir = folder(&[
+            (
+                "main.tex",
+                "\\documentclass{article}\n% \\begin{document} is below\n\\input{defs}\n\\title{A Title}\n\
+                 \\newcommand{\\name}{Tideglass}\n\\begin{document}\nbody words here\n\\input{more}\n\\end{document}\n",
+            ),
+            (
+                "defs.tex",
+                "\\setmainfont{x}[Extension=.otf]\n\\hypersetup{pdftitle={Long title}}\n",
+            ),
+            ("more.tex", "and two more\n"),
+        ]);
+        let counted = count_document(dir.path(), Some(Path::new("main.tex")), None);
+        assert_eq!(counted.total.words, 3 + 3);
+    }
+
+    #[test]
+    fn with_no_main_file_the_open_files_preamble_is_not_counted_either() {
+        let dir = folder(&[(
+            "notes.tex",
+            "\\newtheorem{lemma}{Lemma}\n\\begin{document}\nfour words in here\n\\end{document}\n",
+        )]);
+        let counted = count_document(dir.path(), None, Some("notes.tex"));
+        assert_eq!(counted.total.words, 4);
+    }
+
     #[test]
     fn a_selection_of_maths_is_no_words() {
         assert_eq!(count_text("$x^2$").words, 0);
@@ -256,17 +340,21 @@ mod tests {
     fn the_thesis_fixture_counts_what_its_files_count() {
         let thesis = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fixtures/thesis");
         let graph = abstract_tex_includes::build_graph(&thesis, Path::new("main.tex"));
+        // Every file but the preamble's, and the main file from `\begin{document}` on.
+        let main = fs::read_to_string(thesis.join("main.tex")).unwrap();
+        let body = &main[main.find("\\begin{document}").unwrap()..];
         let expected: usize = graph
             .nodes
             .iter()
-            .filter(|node| node.exists)
+            .filter(|node| node.exists && node.path.starts_with("sections/"))
             .map(|node| texwords::count_prose(&fs::read_to_string(thesis.join(&node.path)).unwrap()))
-            .sum();
+            .sum::<usize>()
+            + texwords::count_prose(body);
         let counted = count_document(&thesis, Some(Path::new("main.tex")), None);
         assert!(expected > 500, "the thesis has {expected} words");
         assert_eq!(counted.total.words, expected);
         assert!(counted.not_read.is_empty());
-        // The title page's words come first, under no heading; then the four chapters.
+        // The title is set in the preamble (`\title`), so no words come before the first chapter.
         let titles: Vec<Option<&str>> = counted
             .chapters
             .iter()
@@ -275,7 +363,6 @@ mod tests {
         assert_eq!(
             titles,
             vec![
-                None,
                 Some("Introduction"),
                 Some("Background"),
                 Some("Results"),

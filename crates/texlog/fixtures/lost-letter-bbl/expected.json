@@ -1,6 +1,6 @@
 [
   {
-    "explanation": "The font has no Ł, so it was left out of the list of references once. It comes from your list of references; choose a font that has it in Page › Letters.",
+    "explanation": "The font has no Ł, so it was left out of the list of references once. Choose a font that has it in Page › Letters.",
     "file": "main.bbl",
     "fix": null,
     "letter": "Ł",
@@ -15,7 +15,7 @@
     "title": "The letter Ł is missing from the PDF"
   },
   {
-    "explanation": "The font has no “, so it was left out of the list of references once. It comes from your list of references; choose a font that has it in Page › Letters.",
+    "explanation": "The font has no “, so it was left out of the list of references once. Choose a font that has it in Page › Letters.",
     "file": "main.bbl",
     "fix": null,
     "letter": "“",
@@ -30,7 +30,7 @@
     "title": "The letter “ is missing from the PDF"
   },
   {
-    "explanation": "The font has no ”, so it was left out of the list of references once. It comes from your list of references; choose a font that has it in Page › Letters.",
+    "explanation": "The font has no ”, so it was left out of the list of references once. Choose a font that has it in Page › Letters.",
     "file": "main.bbl",
     "fix": null,
     "letter": "”",

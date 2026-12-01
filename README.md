@@ -42,6 +42,8 @@ converting anything.
 - One-click fixes where the correction is unambiguous, applied as ordinary, undoable edits.
 - Gutter markers and a *Problems* drawer you can group and filter. The raw log is always one
   click away, but never the default.
+- A letter the font does not have, which TeX leaves out of the PDF without stopping, is a
+  warning that names it, underlined in the text wherever it is typed.
 
 ### Format it as you would in Word
 
@@ -102,6 +104,12 @@ converting anything.
 - **Open what you have**: a `.tex` file, a folder, a `.zip` from Overleaf, or a Git address. A `.tex`
   lying among other things is copied, with the files it uses, into a folder of its own.
 - **Save PDF…** puts the newest PDF where you choose, and says so if it is not the newest.
+- **A word count** in the status bar, as Word has it: the whole document as you type, or the
+  selection's share of it. Pressed, it shows the words in each chapter, characters with and without
+  spaces, and the pages. Maths, citations, comments and the reference list are not counted.
+- **A bar under the PDF**: the page you are on (type one to go there), − and +, and a list of sizes
+  with *Fit width* and *Whole page*. `Ctrl +`, `Ctrl −`, `Ctrl 0` and `Ctrl`-wheel zoom on the place
+  under the pointer, and the PDF's scroll bar is always drawn.
 - **Text from 100 to 200%**, light, dark or high contrast. Where three panes do not fit, one is shown
   at a time.
 - **Every successful build is remembered.** A hidden snapshot is taken after each one, as real Git

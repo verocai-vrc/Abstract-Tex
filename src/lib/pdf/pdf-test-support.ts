@@ -6,6 +6,8 @@ import { vi } from 'vitest';
 /** pdf.js's two halves, as a test needs them: the parser (its Node-friendly build) and the web viewer. */
 export interface PdfJs {
   getDocument: typeof import('pdfjs-dist/legacy/build/pdf.mjs').getDocument;
+  /** The whole parser module, for what `getDocument` alone does not give (its `PDFWorker`). */
+  lib: typeof import('pdfjs-dist/legacy/build/pdf.mjs');
   web: typeof import('pdfjs-dist/web/pdf_viewer.mjs');
 }
 
@@ -19,9 +21,9 @@ export async function loadPdfJs(): Promise<PdfJs> {
   vi.stubGlobal('window', { requestAnimationFrame: (callback: () => void) => setTimeout(callback, 0) });
   vi.stubGlobal('document', { documentElement: { style: {} }, createElement: () => ({ style: {} }) });
   // pdf.js first: the web viewer finds it on `globalThis.pdfjsLib`, as it does in a browser.
-  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const lib = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const web = await import('pdfjs-dist/web/pdf_viewer.mjs');
-  return { getDocument, web };
+  return { getDocument: lib.getDocument, lib, web };
 }
 
 /** A PDF with one page per entry of `pages`, each a list of text lines. Plain ASCII, one built-in font. */

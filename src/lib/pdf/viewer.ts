@@ -20,6 +20,7 @@ import { AnnotationMode } from 'pdfjs-dist';
 import { EventBus, PDFLinkService, PDFViewer, RenderingStates } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&url';
+import { documentOpener } from './documents';
 import { FindSession, type FindOptions, type FindRequest, type FindStatus } from './find';
 import { PaneFindController } from './find-controller';
 import { linkAction, pointsFromClick, scrollToReveal } from './geometry';
@@ -40,11 +41,12 @@ import { percentOf, scaleFor, nextStep, wheelPercent, type ZoomChoice } from './
 // `?worker&url` is the spelling that works: Vite bundles the file as a dedicated worker
 // entry and hands back a URL it guarantees is loadable from the page, in dev and in a
 // packaged build alike. `type: 'module'` is required — pdf.js 5 ships an ESM worker — and
-// we set `workerPort` rather than `workerSrc` because we already hold the instance, and
-// pdf.js would otherwise fetch a second copy of it.
+// pdf.js is handed the instance (through `documents.ts`) rather than `workerSrc`, because we already
+// hold it, and pdf.js would otherwise fetch a second copy of it.
 const pdfWorker = new Worker(workerUrl, { type: 'module' });
 
-pdfjs.GlobalWorkerOptions.workerPort = pdfWorker;
+/** Every PDF the window opens is opened through this, on that one worker (`documents.ts` says why). */
+export const openPdf = documentOpener(pdfjs, pdfWorker);
 
 /** Have pdf.js draw its pages at the ratio `current` answers, in device pixels to a CSS pixel, and not at
  * the window's `devicePixelRatio`, which in WebKit does not have the zoom in it (S17.11). pdf.js asks its
@@ -368,7 +370,7 @@ export class PdfViewer {
     const data = await response.arrayBuffer();
     if (token !== this.renderToken) return;
 
-    const document = await pdfjs.getDocument({ data }).promise;
+    const document = await openPdf(new Uint8Array(data)).promise;
     if (token !== this.renderToken) {
       await document.destroy();
       return;

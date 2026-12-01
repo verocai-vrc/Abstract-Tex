@@ -778,8 +778,8 @@ fn explain_lost_letter(letter: char, times: usize, in_references: bool) -> (Stri
     let often = how_often(times);
     let explanation = if in_references {
         format!(
-            "The font has no {named}, so it was left out of the list of references {often}. It comes from your list \
-             of references; choose a font that has it in Page › Letters."
+            "The font has no {named}, so it was left out of the list of references {often}. Choose a font that has it \
+             in Page › Letters."
         )
     } else {
         format!(

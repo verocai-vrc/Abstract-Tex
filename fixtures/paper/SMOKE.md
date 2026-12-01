@@ -71,6 +71,26 @@ The exit demo, on a copy of the essay template, at 1366 × 768, by someone who h
 6. *Save PDF…*. Both high-contrast looks and 200%: the small picture, the grid and its lines readable.
 7. Rename the photo in the folder: the small picture says the file is not there; rename it back.
 
+## §0d PDF controls, word count, lost letters (S20)
+
+The exit demo, on a copy of `fixtures/thesis`, at 1366 × 768, by someone who has only used Word. Walked under Xvfb
+in S20.9; the demo with a real person is the maintainer's.
+
+1. Open the copy. The status bar says *1,511 words*; under the PDF: *Page 1 of 8*, −, *Fit width* (shown as a
+   percentage) and +. The scroll bar beside the pages is drawn without the mouse over it.
+2. Click the page box, type 5, Enter: page 5. Open the size list, choose *150%*: the place in the middle of the pane
+   stays put. `Ctrl −` and `Ctrl +` with the PDF clicked step down and up; `Ctrl 0` is *Fit width* again.
+3. In `sections/introduction.tex`, select the first paragraph: *94 of 1,511 words*. Press the count: words,
+   characters with and without spaces, pages 8, and the four chapters with their words. `Esc` closes it.
+4. At the end of that paragraph type ` After Kāne.` After the rebuild: *1 warning*, "The letter ā is missing from
+   the PDF", and ā underlined in the text. Click the warning in *Problems*: the cursor goes to it. The bar under the
+   PDF is still there, at page 5 and 150%.
+5. *Page* → *Letters* → *Palatino* → *Use these*. After the rebuild: no warning, no underline, and Kāne in the PDF.
+   *1,511 words* has not moved: the line *Page* wrote is in the preamble, which is not counted.
+6. 200% text in both high-contrast looks: the bar fits and its targets are large; the count window fits and its list
+   scrolls. Keyboard only: from the *PDF* switch, Tab reaches the activity bar, then the page box, −, the size list
+   (Enter opens it, arrows choose, Enter takes one, and the focus is back on it) and +, before any link in the PDF.
+
 ## §1 First run and the write loop (S1.10, v0.1 exit)
 
 1. The tree shows `main.tex` with a `root` badge; the editor shows it highlighted; the status

@@ -343,6 +343,16 @@ export const words = {
         'Press Page, at the right end of the toolbar. It shows the letters, the size, the spacing, the paper and the margins of the whole document as they are now. Change what you want and press “Use these”; the PDF is made again with them. Some kinds of document, such as slides or a CV, set some of these their own way, and Page says where.',
     },
     {
+      question: 'How do I zoom the PDF or go to a page?',
+      answer:
+        'Use the bar under the PDF. Type a number in the “Page” box and press Enter to go there. The − and + buttons make the pages smaller or larger, and the list beside them has sizes such as 100% and “Fit width”, which fills the width of the pane. With the PDF clicked, Ctrl + and Ctrl − (⌘ on a Mac) do the same, Ctrl 0 goes back to “Fit width”, and Page Up, Page Down, Home and End move through the pages. Holding Ctrl while you turn the mouse wheel zooms on the place under the pointer.',
+    },
+    {
+      question: 'How many words does my document have?',
+      answer:
+        'The count is at the bottom of the window, and it follows your typing. Select some text and it says how many of the words are in the selection. Press the count, or press Ctrl K (⌘ K on a Mac) and type “Word count”, for the words in each chapter, the characters with and without spaces, and the pages. Maths, citations, comments and the reference list are not counted.',
+    },
+    {
       question: 'Can I open a Word file?',
       answer:
         'No. Start a new document here, copy the text in Word, LibreOffice or Google Docs, and paste it in. Words and paragraphs come along; bold and italics, headings, footnotes, formulas, tables and pictures do not, and are made again here.',
@@ -406,8 +416,8 @@ export const words = {
 
   /** A letter left out of the PDF (S20.8), when its warning is clicked. */
   lostLetters: {
-    notTyped: 'This letter is not typed in the text as it is: a command makes it, so there is nothing to underline.',
-    inReferences: 'This letter comes from your list of references, so it is not underlined in the text.',
+    notTyped: 'This letter is made by a command, not typed, so there is nothing to underline. Choose a font that has it in Page › Letters.',
+    inReferences: 'This letter is in your list of references, not in the text, so there is nothing to underline. Choose a font that has it in Page › Letters.',
   },
 
   /** The bar under the PDF's pages (S20.3). */

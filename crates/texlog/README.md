@@ -37,11 +37,12 @@ Three layers, each usable on its own:
 2. **`resolver`** walks those parens as a stack to answer "which file was open when this line
    was printed", which is the whole problem in resolving a message to a real `file:line`. The
    rule it uses, and the real captures that overturned every simpler one, are in its module doc.
-3. **`rules`** is the catalog: 37 rules covering the mistakes people actually make — undefined
+3. **`rules`** is the catalog: 41 rules covering the mistakes people actually make — undefined
    control sequences, maths outside `$`, unbalanced braces, misplaced `&`, missing packages and
    images, undefined references and citations, over/underfull boxes, `\verb` at end of line,
    `\include` nesting, package errors from `babel`, `hyperref`, `tikz`, `xcolor`, `fontspec`
-   and `amsmath`, and packages such as `minted` that need shell escape. Eight of them offer a
+   and `amsmath`, packages such as `minted` that need shell escape, and a letter
+   the font does not have, which TeX leaves out of the PDF with only a line in the log. Eight of them offer a
    `Fix`: a literal `find`/`replace` pair on the reported line, never a byte offset, since the
    crate has no source text to offset into.
 

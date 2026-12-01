@@ -251,6 +251,16 @@
       <button class="ghost" onclick={clearComparison}>Back to live PDF</button>
     </div>
   {/if}
+  <!-- The bar is before the pages here and drawn under them (`order` below): pdf.js makes every link in the
+       PDF a Tab stop, and the bar must not come after all of them. -->
+  {#if shownUrl && !loadError}
+    <PdfBar
+      {view}
+      onPage={(page) => viewer?.goToPage(page)}
+      onZoom={(choice) => viewer?.setZoom(choice)}
+      onStep={(direction) => viewer?.zoomStep(direction)}
+    />
+  {/if}
 <section class="pdf-pane" bind:this={container} onwheel={onWheel}>
   <!-- A load failure must show even once a URL exists: before, `loadError` was rendered
        only inside `{#if !app.pdfUrl}`, so a PDF that failed to load left the pane silently
@@ -265,14 +275,6 @@
     <div><FirstPdf active={!loadError && !shownUrl && !compare.mode} otherwise={placeholderText} /></div>
   </div>
 </section>
-  {#if shownUrl && !loadError}
-    <PdfBar
-      {view}
-      onPage={(page) => viewer?.goToPage(page)}
-      onZoom={(choice) => viewer?.setZoom(choice)}
-      onStep={(direction) => viewer?.zoomStep(direction)}
-    />
-  {/if}
   {#if findOpen}
     <!-- Over the top corner of the pane, not above it: opening it must not shift the pages. -->
     <div class="find-bar" role="search">
@@ -365,6 +367,9 @@
   .pdf-column > :global(.pdf-pane) {
     flex: 1;
     min-height: 0;
+  }
+  .pdf-column > :global(.pdf-bar) {
+    order: 1;
   }
   .diff-banner {
     flex: none;
