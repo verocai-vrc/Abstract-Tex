@@ -8,7 +8,7 @@ import { toggleInline, type Declined, type Edit } from './inline';
 import { enterInList, toggleList, toggleQuotation } from './list';
 import { insertContents, insertFootnote, insertFormula, insertLink, insertPageBreak, setAlign, setSize } from './insert';
 import { INLINE, tokens, type Inline } from './reader';
-import { insertTable, tableAt } from './table';
+import { addColumn, addRow, deleteColumn, deleteRow, insertTable, tableAt, type TableShape } from './table';
 import { insertFigure, pictureAt, PICTURE_SIZE_CHOICES, PICTURE_SIZES, setPictureSize } from './picture';
 
 const PLACES = 40;
@@ -279,6 +279,67 @@ describe('a table', () => {
       if (shape) {
         expect(shape.columns, where).toHaveLength(columns);
         expect(shape.rows.map((row) => row.cells.length), where).toEqual(Array(rows).fill(columns));
+      }
+    }
+  });
+});
+
+describe('rows and columns of a table', () => {
+  /** Each row's columns, counting spans. */
+  const widths = (shape: TableShape): number[] => shape.rows.map((row) => row.cells.reduce((sum, cell) => sum + cell.span, 0));
+  /** The start of the cell at `column` in row `r`, or -1. */
+  const cellStart = (shape: TableShape, r: number, column: number): number => {
+    let at = 0;
+    for (const cell of shape.rows[r]?.cells ?? []) {
+      if (at === column && cell.span === 1) return cell.from;
+      at += cell.span;
+    }
+    return -1;
+  };
+  const PRESSES = {
+    rowAbove: (t: string, f: number) => addRow(t, f, f, 'above'),
+    rowBelow: (t: string, f: number) => addRow(t, f, f, 'below'),
+    columnLeft: (t: string, f: number) => addColumn(t, f, f, 'left'),
+    columnRight: (t: string, f: number) => addColumn(t, f, f, 'right'),
+    deleteRow: (t: string, f: number) => deleteRow(t, f, f),
+    deleteColumn: (t: string, f: number) => deleteColumn(t, f, f),
+  };
+
+  it.each(bodies.map((body) => [body.name, body] as const))('%s', (_, body) => {
+    // Its own tables, and one put in after its first words.
+    const made = insertTable(body.text, body.start + 1, body.start + 1, 3, 3, 'article', 'tab:table-1');
+    const texts = [body.text, ...('declined' in made ? [] : [apply(body.text, made)])];
+    for (const text of texts) {
+      for (const found of text.matchAll(/\\begin\{(?:tabular\*?|tabularx|longtable|xltabular)\}/g)) {
+        const inside = text.indexOf('\n', found.index) + 1;
+        const shape = tableAt(text, inside, inside);
+        if (!shape) continue;
+        const even = new Set(widths(shape)).size === 1;
+        for (const [r, row] of shape.rows.entries()) {
+          for (const cell of row.cells) {
+            const where = JSON.stringify(`${text.slice(Math.max(0, cell.from - 40), cell.from)}‸${text.slice(cell.from, cell.from + 40)}`);
+            for (const [name, press] of Object.entries(PRESSES)) {
+              const edit = press(text, cell.from);
+              if ('declined' in edit) continue;
+              const after = apply(text, edit);
+              const changed = tableAt(after, edit.anchor, edit.anchor);
+              expect(changed, `${name} ${where}`).not.toBeNull();
+              if (even) expect(new Set(widths(changed!)).size, `${name} ${where}`).toBe(1);
+              // Add, then delete what was added, gives the text back.
+              let undo: Edit | Declined | null = null;
+              if (name === 'rowAbove' || (name === 'rowBelow' && /\\\\\s*(%.*)?$/.test(text.slice(row.from, row.to)))) {
+                undo = deleteRow(after, edit.anchor, edit.anchor);
+              } else if (name === 'columnLeft' || name === 'columnRight') {
+                const column = row.cells.slice(0, row.cells.indexOf(cell)).reduce((sum, one) => sum + one.span, 0);
+                const added = name === 'columnLeft' ? column : column + 1;
+                const start = cellStart(changed!, changed!.row, added);
+                if (start >= 0) undo = deleteColumn(after, start, start);
+              }
+              if (undo) expect('declined' in undo ? undo.declined : apply(after, undo), `${name} then delete ${where}`).toBe(text);
+            }
+          }
+          if (r > 12) break; // a long table's later rows add nothing
+        }
       }
     }
   });

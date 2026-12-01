@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { NO_FACTS, type Place } from './editor/format/reader';
 import { rove, typeahead, whatFits, whyGrey, type Where } from './format-bar';
+import { TABLE_CHANGES } from './format-controller.svelte';
 
 const given = (at: Partial<Omit<Where, 'facts'>> & { place?: Place }): Where => {
   const { place, ...rest } = at;
@@ -138,6 +139,16 @@ describe('a picture size', () => {
     expect(whyGrey('picture:small', withPicture(null))).toBe('noPicture');
     expect(whyGrey('picture:replace', withPicture(null))).toBe('noPicture');
     expect(whyGrey('picture:file', withPicture(null))).toBeNull();
+  });
+
+  it('a row or column button is grey outside a table; Table… never is', () => {
+    const inTable = (table: { columns: number; row: number } | null | undefined): Where => ({ ...given({}), facts: { ...NO_FACTS, table } });
+    for (const id of TABLE_CHANGES) {
+      expect(whyGrey(id, inTable(null))).toBe('noTable');
+      expect(whyGrey(id, inTable({ columns: 2, row: 0 }))).toBeNull();
+      expect(whyGrey(id, inTable(undefined))).toBeNull();
+    }
+    expect(whyGrey('table:size', inTable(null))).toBeNull();
   });
 
   it('is not grey on a picture, nor while it is not known where the cursor is', () => {

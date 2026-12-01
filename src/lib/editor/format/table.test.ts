@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Family } from './heading';
 import { applied } from './inline';
 import { mark, read } from './marks';
-import { columnCount, gridMove, insertTable, tableAt, tableLabel } from './table';
+import { addColumn, addRow, columnCount, deleteColumn, deleteRow, gridMove, insertTable, tableAt, tableLabel } from './table';
 
 const table = (marked: string, rows: number, columns: number, family: Family = 'article', label = 'tab:table-1'): string => {
   const { text, from, to } = read(marked);
@@ -196,5 +196,151 @@ describe('the edges of a table read', () => {
   it('a tabular with no column list is none', () => {
     const text = '\\begin{tabular}\na & b\n\\end{tabular}';
     expect(tableAt(text, text.indexOf('a &'), text.indexOf('a &'))).toBeNull();
+  });
+});
+
+describe('rows and columns by button', () => {
+  /** `{spec}` then the rows, in a tabular; the spec is `ll` when the text gives none. */
+  const inTable = (marked: string, env = 'tabular') => {
+    const spec = marked.startsWith('{') ? '' : '{ll}\n';
+    const head = env === 'tabularx' ? '{\\linewidth}' : '';
+    return `\\begin{${env}}${head}${spec}${marked}\n\\end{${env}}`;
+  };
+  const outOf = (made: string, marked: string, env = 'tabular') => {
+    const head = env === 'tabularx' ? '{\\linewidth}' : '';
+    const inner = made.slice(`\\begin{${env}}${head}`.length, -`\n\\end{${env}}`.length);
+    return marked.startsWith('{') ? inner : inner.replace(/^\{ll\}\n/, '');
+  };
+  const pressed = (press: Press, marked: string, env = 'tabular'): string => {
+    const { text, from, to } = read(inTable(marked, env));
+    const edit = press(text, from, to);
+    if ('declined' in edit) return edit.declined;
+    return outOf(mark({ text: applied(text, edit.changes), from: Math.min(edit.anchor, edit.head), to: Math.max(edit.anchor, edit.head) }), marked, env);
+  };
+  type Press = (text: string, from: number, to: number) => ReturnType<typeof deleteRow>;
+  const PRESS: Record<string, Press> = {
+    rowAbove: (t, f, o) => addRow(t, f, o, 'above'),
+    rowBelow: (t, f, o) => addRow(t, f, o, 'below'),
+    columnLeft: (t, f, o) => addColumn(t, f, o, 'left'),
+    columnRight: (t, f, o) => addColumn(t, f, o, 'right'),
+    deleteRow,
+    deleteColumn,
+  };
+
+  it.each([
+    ['rowBelow', 'a & b \\\\‸\nc & d \\\\', 'a & b \\\\\n ‸ &  \\\\\nc & d \\\\'],
+    ['rowAbove', 'a & b \\\\\n  c‸ & d \\\\', 'a & b \\\\\n   ‸ &  \\\\\n  c & d \\\\'],
+    ['rowBelow', 'a & b \\\\\nc & d‸', 'a & b \\\\\nc & d \\\\\n ‸ &  '],
+    ['columnRight', '{ll}\na‸ & b \\\\\nc & d \\\\', '{lll}\na‸ &  & b \\\\\nc &  & d \\\\'],
+    ['columnLeft', '{ll}\na‸ & b \\\\\nc & d \\\\', '{lll}\n& a‸ & b \\\\\n& c & d \\\\'],
+    ['columnRight', '{|l|l|}\na & b‸ \\\\\nc & d \\\\', '{|l|ll|}\na & b‸ & \\\\\nc & d & \\\\'],
+    ['deleteColumn', '{lll}\na & b‸ & c \\\\', '{ll}\na & ‸c \\\\'],
+    ['deleteColumn', '{lll}\na & b & c‸ \\\\\nd & e & f \\\\', '{ll}\na & ‸b \\\\\nd & e \\\\'],
+    ['deleteColumn', '{lll}\na‸ & b & c \\\\', '{ll}\n‸b & c \\\\'],
+    ['deleteRow', 'a & b \\\\\nc‸ & d \\\\\ne & f \\\\', 'a & b \\\\\n‸e & f \\\\'],
+    ['deleteRow', 'a & b \\\\\nc‸ & d \\\\', '‸a & b \\\\'],
+  ])('%s: %s', (press, before, after) => {
+    expect(pressed(PRESS[press]!, before)).toBe(after);
+  });
+
+  it('a new column is X in a tabularx', () => {
+    expect(pressed(PRESS.columnRight!, '{XX}\na‸ & b \\\\', 'tabularx')).toBe('{XXX}\na‸ &  & b \\\\');
+  });
+
+  it('a new row beside a \\multicolumn row gets a cell for each column it spans', () => {
+    expect(pressed(PRESS.rowBelow!, '{lll}\n\\multicolumn{2}{c}{x‸} & y \\\\', )).toBe('{lll}\n\\multicolumn{2}{c}{x} & y \\\\\n ‸ &  &  \\\\');
+  });
+
+  it('a column crossed by \\multicolumn is declined: mergedCells', () => {
+    const table = '{lll}\n\\multicolumn{2}{c}{x} & y \\\\\na & b‸ & c \\\\';
+    expect(pressed(PRESS.deleteColumn!, table)).toBe('mergedCells');
+    expect(pressed(PRESS.columnLeft!, table)).toBe('mergedCells');
+    expect(pressed(PRESS.deleteColumn!, '{lll}\n\\multicolumn{2}{c}{x} & y \\\\\na‸ & b & c \\\\')).toBe('mergedCells');
+    expect(pressed(PRESS.deleteColumn!, '{lll}\n\\multicolumn{2}{c}{x‸} & y \\\\')).toBe('mergedCells');
+    // Beside a merged cell, a column goes beside all of it.
+    expect(pressed(PRESS.columnRight!, '{lll}\n\\multicolumn{2}{c}{x‸} & y \\\\')).toBe('{llll}\n\\multicolumn{2}{c}{x‸} &  & y \\\\');
+    expect(pressed(PRESS.columnLeft!, '{lll}\n\\multicolumn{2}{c}{x‸} & y \\\\')).toBe('{llll}\n& \\multicolumn{2}{c}{x‸} & y \\\\');
+    // A boundary at the merged cell's edge is not crossed.
+    expect(pressed(PRESS.columnRight!, table)).toBe('{llll}\n\\multicolumn{2}{c}{x} &  & y \\\\\na & b‸ &  & c \\\\');
+  });
+
+  it('a column list written by hand: columns are declined (tableByHand), rows are not', () => {
+    expect(pressed(PRESS.columnRight!, '{lY}\na‸ & b \\\\')).toBe('tableByHand');
+    expect(pressed(PRESS.deleteColumn!, '{@{}ll@{}}\na‸ & b \\\\')).toBe('tableByHand');
+    expect(pressed(PRESS.columnRight!, '{*{2}{l}}\na‸ & b \\\\')).toBe('tableByHand');
+    expect(pressed(PRESS.columnRight!, '{ll}\na & b & c‸ \\\\')).toBe('tableByHand');
+    expect(pressed(PRESS.deleteColumn!, '{ll}\na & b & c‸ \\\\')).toBe('tableByHand');
+    expect(pressed(PRESS.rowBelow!, '{lY}\na‸ & b \\\\')).toBe('{lY}\na & b \\\\\n ‸ &  \\\\');
+  });
+
+  it('the only row or column is not deleted: lastOne', () => {
+    expect(pressed(PRESS.deleteRow!, 'a‸ & b \\\\')).toBe('lastOne');
+    expect(pressed(PRESS.deleteColumn!, '{l}\na‸ \\\\\nb \\\\')).toBe('lastOne');
+  });
+
+  it('outside a row it is declined: noTable', () => {
+    expect(addRow('Words.', 2, 2, 'below')).toEqual({ declined: 'noTable' });
+    const text = inTable('\\toprule\na & b \\\\\n\\midrule\nc & d \\\\');
+    const rule = text.indexOf('midrule');
+    for (const press of Object.values(PRESS)) expect(press(text, rule, rule)).toEqual({ declined: 'noTable' });
+  });
+
+  it('rules stay where they were; a deleted row takes its own line only', () => {
+    expect(pressed(PRESS.deleteRow!, '\\toprule\na & b \\\\\n\\midrule\nc‸ & d \\\\\n\\bottomrule')).toBe('\\toprule\n‸a & b \\\\\n\\midrule\n\\bottomrule');
+    expect(pressed(PRESS.rowAbove!, '\\toprule\na & b \\\\\n\\midrule\nc‸ & d \\\\\n\\bottomrule')).toBe(
+      '\\toprule\na & b \\\\\n\\midrule\n ‸ &  \\\\\nc & d \\\\\n\\bottomrule',
+    );
+    expect(pressed(PRESS.deleteRow!, 'a & b \\\\ c‸ & d \\\\ e & f \\\\')).toBe('a & b \\\\ ‸e & f \\\\');
+  });
+
+  it('a selection over cells is the cell its start is in', () => {
+    const text = inTable('a & b \\\\\nc & d \\\\');
+    const edit = deleteColumn(text, text.indexOf('a &'), text.indexOf('d \\'));
+    expect('declined' in edit ? edit.declined : applied(text, edit.changes)).toContain('{l}\nb \\\\\nd \\\\');
+  });
+});
+
+describe('the row the cursor is in', () => {
+  it('takes in the spaces before it on its line', () => {
+    const text = '\\begin{tabular}{ll}\n\\toprule\n    a & b \\\\\n\\end{tabular}';
+    const lineStart = text.indexOf('    a');
+    expect(tableAt(text, lineStart, lineStart)!.row).toBe(0);
+    expect(tableAt(text, lineStart - 1, lineStart - 1)!.row).toBe(-1);
+    expect(addColumn(text, lineStart, lineStart, 'left')).not.toHaveProperty('declined');
+  });
+});
+
+describe('rows and columns, at their edges', () => {
+  const run = (marked: string, press: (t: string, f: number, o: number) => ReturnType<typeof deleteRow>): string => {
+    const { text, from, to } = read(`\\begin{tabular}${marked}\n\\end{tabular}`);
+    const edit = press(text, from, to);
+    if ('declined' in edit) return edit.declined;
+    return mark({ text: applied(text, edit.changes), from: edit.anchor, to: edit.head }).slice('\\begin{tabular}'.length, -'\n\\end{tabular}'.length);
+  };
+
+  it('a cursor past the last cell is in the last cell', () => {
+    expect(run('{ll}\na & b \\\\‸', deleteColumn)).toBe('{l}\n‸a \\\\');
+  });
+
+  it('a row deleted takes the spaces after it, when another follows on its line', () => {
+    expect(run('{ll}\na & b \\\\\nc‸ & d \\\\  e & f \\\\', deleteRow)).toBe('{ll}\na & b \\\\\n‸e & f \\\\');
+  });
+
+  it('a shorter row gets no new cell past its end, and its one cell is emptied with its column', () => {
+    expect(run('{lll}\na & b & c‸ \\\\\nd \\\\', (t, f, o) => addColumn(t, f, o, 'right'))).toBe('{llll}\na & b & c‸ & \\\\\nd \\\\');
+    expect(run('{ll}\na‸ & b \\\\\nd \\\\', deleteColumn)).toBe('{l}\n‸b \\\\\n\\\\');
+  });
+
+  it('a column put in at the cursor leaves the cursor with its own cell', () => {
+    expect(run('{ll}\na &‸ b \\\\', (t, f, o) => addColumn(t, f, o, 'left'))).toBe('{lll}\na &  &‸ b \\\\');
+  });
+
+  it('a new last cell is set off by a space', () => {
+    expect(run('{ll}\na & b‸\\\\', (t, f, o) => addColumn(t, f, o, 'right'))).toBe('{lll}\na & b‸ & \\\\');
+  });
+
+  it('a column of a *{n}{…} is not deleted: tableByHand', () => {
+    expect(run('{*{2}{l}c}\na‸ & b & c \\\\', deleteColumn)).toBe('tableByHand');
+    expect(run('{*{2}{l}c}\na & b & c‸ \\\\', deleteColumn)).toBe('{*{2}{l}}\na & ‸b \\\\');
   });
 });

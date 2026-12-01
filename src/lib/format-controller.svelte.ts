@@ -18,7 +18,7 @@ import { insertSign, type Sign } from './editor/format/signs';
 import { bibliographyRefusal, insertCite, whereTheyGo } from './editor/format/cite-insert';
 import { insertReference, labelFor, labelled, labelsIn, referenceTo, scanTargets, type Target } from './editor/format/targets';
 import { picturesAmong } from './editor/picture-paste';
-import { insertTable, tableLabel } from './editor/format/table';
+import { addColumn, addRow, deleteColumn, deleteRow, insertTable, tableLabel } from './editor/format/table';
 import { insertFigure, PICTURE_SIZE_CHOICES, pictureLabel, replacePicture, setPictureSize, type PictureSize } from './editor/format/picture';
 import { live } from './live.svelte';
 import { bibliography } from './bibliography.svelte';
@@ -63,7 +63,12 @@ export type FormatId =
   | 'picture:file'
   | `picture:${PictureSize}`
   | 'picture:replace'
-  | 'table:size';
+  | 'table:size'
+  | TableChange;
+
+/** What a button changes in the table the cursor is in. */
+export type TableChange = 'table:rowAbove' | 'table:rowBelow' | 'table:columnLeft' | 'table:columnRight' | 'table:deleteRow' | 'table:deleteColumn';
+export const TABLE_CHANGES: readonly TableChange[] = ['table:rowAbove', 'table:rowBelow', 'table:columnLeft', 'table:columnRight', 'table:deleteRow', 'table:deleteColumn'];
 
 export type FormulaKind = 'line' | 'own' | 'numbered';
 export const FORMULA_KINDS: readonly FormulaKind[] = ['line', 'own', 'numbered'];
@@ -119,6 +124,12 @@ const aligned =
 
 const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite' | 'reference' | 'comment' | 'find' | 'page' | 'picture:file' | 'picture:replace' | 'table:size'>, Press> = {
   ...(Object.fromEntries(PICTURE_SIZE_CHOICES.map((size) => [`picture:${size}`, (text: string, from: number, to: number) => setPictureSize(text, from, to, size)])) as Record<`picture:${PictureSize}`, Press>),
+  'table:rowAbove': (text, from, to) => addRow(text, from, to, 'above'),
+  'table:rowBelow': (text, from, to) => addRow(text, from, to, 'below'),
+  'table:columnLeft': (text, from, to) => addColumn(text, from, to, 'left'),
+  'table:columnRight': (text, from, to) => addColumn(text, from, to, 'right'),
+  'table:deleteRow': deleteRow,
+  'table:deleteColumn': deleteColumn,
   'formula:line': (text, from, to) => insertFormula(text, from, to, 'line'),
   'formula:own': (text, from, to) => insertFormula(text, from, to, 'own'),
   'formula:numbered': (text, from, to) => insertFormula(text, from, to, 'numbered'),

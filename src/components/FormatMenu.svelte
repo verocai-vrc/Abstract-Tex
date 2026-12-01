@@ -16,10 +16,12 @@
     onfocus?: () => void;
     button: Snippet;
     /** What stands above the lines, such as *Table*'s grid; given what closes the menu. Its `[data-first]`
-     * takes the focus when the menu opens. */
+     * takes the focus when the menu opens, and a `[data-rove]` in it is one stop of the arrows. */
     top?: Snippet<[(giveBack: boolean) => void]>;
+    /** Lines above `top`, such as the row and column buttons above *Table*'s grid. */
+    lead?: MenuGroup[];
   }
-  let { label, groups, tabindex, stop, title, grey = null, onfocus, button, top }: Props = $props();
+  let { label, groups, tabindex, stop, title, grey = null, onfocus, button, top, lead = [] }: Props = $props();
 
   let open = $state(false);
   let expanded = $state<string | null>(null);
@@ -32,7 +34,7 @@
   let typedAt = 0;
 
   const isSubmenu = (item: Entry | Submenu): item is Submenu => 'entries' in item;
-  const lines = (): HTMLElement[] => [...(menu?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
+  const lines = (): HTMLElement[] => [...(menu?.querySelectorAll<HTMLElement>('[role^="menuitem"], [data-rove]') ?? [])];
 
   async function show(): Promise<void> {
     if (grey !== null) {
@@ -109,6 +111,35 @@
   }}
 />
 
+{#snippet items(list: MenuGroup[])}
+  {#each list as group, index (index)}
+    {#if index > 0}<div class="rule" role="separator"></div>{/if}
+    {#each group as item (item.label)}
+      {#if isSubmenu(item)}
+        <button
+          role="menuitem"
+          aria-haspopup="menu"
+          aria-expanded={expanded === item.label}
+          tabindex="-1"
+          data-label={item.label}
+          onmousedown={(event) => event.preventDefault()}
+          onclick={() => void toggle(item)}
+        >
+          <span class="mark" aria-hidden="true">{#if expanded === item.label}▾{:else}▸{/if}</span>
+          <span class="name">{item.label}</span>
+        </button>
+        {#if expanded === item.label}
+          <div class="submenu" role="menu" aria-label={item.label} data-submenu>
+            {#each item.entries as entry (entry.label)}{@render line(entry)}{/each}
+          </div>
+        {/if}
+      {:else}
+        {@render line(item)}
+      {/if}
+    {/each}
+  {/each}
+{/snippet}
+
 {#snippet line(entry: Entry)}
   <button
     role={entry.checked === undefined ? 'menuitem' : entry.radio ? 'menuitemradio' : 'menuitemcheckbox'}
@@ -168,33 +199,9 @@
     }}
     {onkeydown}
   >
+    {#if lead.length > 0}{@render items(lead)}<div class="rule" role="separator"></div>{/if}
     {#if top}{@render top(close)}<div class="rule" role="separator"></div>{/if}
-    {#each groups as group, index (index)}
-      {#if index > 0}<div class="rule" role="separator"></div>{/if}
-      {#each group as item (item.label)}
-        {#if isSubmenu(item)}
-          <button
-            role="menuitem"
-            aria-haspopup="menu"
-            aria-expanded={expanded === item.label}
-            tabindex="-1"
-            data-label={item.label}
-            onmousedown={(event) => event.preventDefault()}
-            onclick={() => void toggle(item)}
-          >
-            <span class="mark" aria-hidden="true">{#if expanded === item.label}▾{:else}▸{/if}</span>
-            <span class="name">{item.label}</span>
-          </button>
-          {#if expanded === item.label}
-            <div class="submenu" role="menu" aria-label={item.label} data-submenu>
-              {#each item.entries as entry (entry.label)}{@render line(entry)}{/each}
-            </div>
-          {/if}
-        {:else}
-          {@render line(item)}
-        {/if}
-      {/each}
-    {/each}
+    {@render items(groups)}
   </div>
 {/if}
 

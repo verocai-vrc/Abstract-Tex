@@ -2,7 +2,7 @@
 // after the paragraph, as *Table* writes it.
 
 import type { Family } from './heading';
-import type { Declined, Edit } from './inline';
+import type { Change, Declined, Edit } from './inline';
 import { afterParagraph, whyNoFigureHere } from './picture';
 import { enclosing, tree, type Node } from './reader';
 
@@ -33,15 +33,23 @@ export interface TableShape {
   columns: string[] | null;
   spec: { from: number; to: number };
   rows: TableRow[];
-  /** The row the cursor is in; -1 on a rule or between rows. */
+  /** The row the cursor is in, or in the spaces before on its line; -1 on a rule or between rows. */
   row: number;
 }
 
 const MULTICOLUMN = /^\s*\\multicolumn\s*\{\s*(\d+)\s*\}/;
 
+/** One column of a column list, and where it is written in it; the columns of one `*{n}{…}` share its place. */
+interface Column {
+  text: string;
+  from: number;
+  to: number;
+  repeated: boolean;
+}
+
 /** The columns of a column list: `l c r X`, `p{…} m{…} b{…}`, `*{n}{…}`, and `|`, which is no column. */
-function columnsOf(spec: string): string[] | null {
-  const out: string[] = [];
+function columnsOf(spec: string): Column[] | null {
+  const out: Column[] = [];
   const group = (at: number): { inner: string; to: number } | null => {
     while (spec[at] === ' ') at++;
     if (spec[at] !== '{') return null;
@@ -56,12 +64,12 @@ function columnsOf(spec: string): string[] | null {
     const c = spec[i]!;
     if (c === ' ' || c === '\t' || c === '\n' || c === '|') i++;
     else if ('lcrX'.includes(c)) {
-      out.push(c);
+      out.push({ text: c, from: i, to: i + 1, repeated: false });
       i++;
     } else if ('pmb'.includes(c)) {
       const width = group(i + 1);
       if (!width) return null;
-      out.push(`${c}{${width.inner}}`);
+      out.push({ text: `${c}{${width.inner}}`, from: i, to: width.to, repeated: false });
       i = width.to;
     } else if (c === '*') {
       const times = group(i + 1);
@@ -69,7 +77,7 @@ function columnsOf(spec: string): string[] | null {
       const n = times ? Number(times.inner.trim()) : NaN;
       const inner = what ? columnsOf(what.inner) : null;
       if (!what || !inner || !Number.isInteger(n) || n < 1 || n > 100) return null;
-      for (let k = 0; k < n; k++) out.push(...inner);
+      for (let k = 0; k < n; k++) for (const one of inner) out.push({ text: one.text, from: i, to: what.to, repeated: true });
       i = what.to;
     } else return null;
   }
@@ -165,10 +173,10 @@ export function tableAt(text: string, from: number, to: number): TableShape | nu
   const rows = rowsOf(text, body.nodes);
   return {
     env: `${env.name}${env.star ? '*' : ''}` as TableEnv,
-    columns: columnsOf(text.slice(spec.from, spec.to)),
+    columns: columnsOf(text.slice(spec.from, spec.to))?.map((column) => column.text) ?? null,
     spec,
     rows,
-    row: rows.findIndex((row) => row.from <= from && from <= row.to),
+    row: rows.findIndex((row) => (row.from <= from || /^[ \t]*$/.test(text.slice(from, row.from))) && from <= row.to),
   };
 }
 
@@ -245,4 +253,153 @@ export function gridMove(at: { rows: number; columns: number }, key: string): { 
     default:
       return at;
   }
+}
+
+/** The row and cell the selection starts in, and the column that cell begins at. */
+function cellAt(text: string, from: number, to: number): { shape: TableShape; row: TableRow; cell: number; column: number } | null {
+  const shape = tableAt(text, from, to);
+  const row = shape && shape.rows[shape.row];
+  if (!shape || !row) return null;
+  let cell = row.cells.findIndex((one) => from <= one.to);
+  if (cell < 0) cell = row.cells.length - 1;
+  const column = row.cells.slice(0, cell).reduce((sum, one) => sum + one.span, 0);
+  return { shape, row, cell, column };
+}
+
+/** The spaces a line starts with, when nothing else comes before `at` on it. */
+function indentBefore(text: string, at: number): string | null {
+  const start = text.lastIndexOf('\n', at - 1) + 1;
+  const before = text.slice(start, at);
+  return /^[ \t]*$/.test(before) ? before : null;
+}
+
+const endsInBreak = (text: string, row: TableRow): boolean => {
+  const last = row.cells[row.cells.length - 1];
+  return last !== undefined && text.startsWith('\\\\', last.to);
+};
+
+/** An empty row of `cells` cells, the cursor's place in it one in. */
+const newRow = (cells: number, ended: boolean): string => ` ${Array<string>(cells).fill('').join(' & ')} ${ended ? '\\\\' : ''}`;
+
+/** A row of empty cells above or below the cursor's, as many as its columns; the cursor in its first cell. */
+export function addRow(text: string, from: number, to: number, where: 'above' | 'below'): Edit | Declined {
+  const at = cellAt(text, from, to);
+  if (!at) return { declined: 'noTable' };
+  const { row } = at;
+  const cells = row.cells.reduce((sum, one) => sum + one.span, 0);
+  const indent = indentBefore(text, row.from) ?? '';
+  if (where === 'above') {
+    const insert = `${newRow(cells, true)}\n${indent}`;
+    return { changes: [{ from: row.from, to: row.from, insert }], anchor: row.from + 1, head: row.from + 1 };
+  }
+  const ended = endsInBreak(text, row);
+  const insert = `${ended ? '' : ' \\\\'}\n${indent}${newRow(cells, ended)}`;
+  const cursor = row.to + insert.length - newRow(cells, ended).length + 1;
+  return { changes: [{ from: row.to, to: row.to, insert }], anchor: cursor, head: cursor };
+}
+
+/** The row the cursor is in taken out, with its line when it has one to itself; the cursor at the start of the
+ * row that takes its place, or of the one before when it was the last. */
+export function deleteRow(text: string, from: number, to: number): Edit | Declined {
+  const at = cellAt(text, from, to);
+  if (!at) return { declined: 'noTable' };
+  const { shape, row } = at;
+  if (shape.rows.length < 2) return { declined: 'lastOne' };
+  const own = indentBefore(text, row.from) !== null;
+  const start = own ? text.lastIndexOf('\n', row.from - 1) + 1 : row.from;
+  let end = row.to;
+  if (own && text[end] === '\n') end++;
+  else while (text[end] === ' ' || text[end] === '\t') end++;
+  const index = shape.rows.indexOf(row);
+  const next = shape.rows[index + 1];
+  const cursor = next ? next.from - (end - start) : shape.rows[index - 1]!.from;
+  return { changes: [{ from: start, to: end, insert: '' }], anchor: cursor, head: cursor };
+}
+
+/** Where a row is cut at column boundary `k`: the cell that starts there, `'end'` past its last, `'none'` when
+ * it is shorter, or `null` when a merged cell crosses it. */
+function boundary(row: TableRow, k: number): number | 'end' | 'none' | null {
+  let column = 0;
+  for (let i = 0; i < row.cells.length; i++) {
+    if (column === k) return i;
+    column += row.cells[i]!.span;
+    if (column > k) return null;
+  }
+  return column === k ? 'end' : 'none';
+}
+
+/** The columns of the table at the selection, when they can be changed by button; else why not. */
+function columnsHere(text: string, from: number, to: number): { at: NonNullable<ReturnType<typeof cellAt>>; list: Column[] } | Declined {
+  const at = cellAt(text, from, to);
+  if (!at) return { declined: 'noTable' };
+  const list = columnsOf(text.slice(at.shape.spec.from, at.shape.spec.to));
+  if (!list || at.column >= list.length) return { declined: 'tableByHand' }; // past the list: more cells than columns
+  return { at, list };
+}
+
+/** An empty cell in every row left or right of the cursor's column, and a column in the list: `X` in a
+ * `tabularx` or `xltabular`, `l` in the others. The cursor stays where it was. */
+export function addColumn(text: string, from: number, to: number, where: 'left' | 'right'): Edit | Declined {
+  const here = columnsHere(text, from, to);
+  if ('declined' in here) return here;
+  const { at, list } = here;
+  const k = where === 'left' ? at.column : at.column + at.row.cells[at.cell]!.span;
+  const before = list[k - 1];
+  const after = list[k];
+  if (before && after && before.repeated && after.repeated && before.from === after.from) return { declined: 'tableByHand' };
+  const letter = at.shape.env === 'tabularx' || at.shape.env === 'xltabular' ? 'X' : 'l';
+  const place = at.shape.spec.from + (before ? before.to : after!.from);
+  const changes: Change[] = [{ from: place, to: place, insert: letter }];
+  for (const row of at.shape.rows) {
+    const cut = boundary(row, k);
+    if (cut === null) return { declined: 'mergedCells' };
+    if (cut === 'none') continue;
+    if (cut === 'end') {
+      const end = row.cells[row.cells.length - 1]!.to;
+      changes.push({ from: end, to: end, insert: /\s/.test(text[end - 1] ?? '') ? '& ' : ' & ' });
+    } else if (cut === 0) changes.push({ from: row.cells[0]!.from, to: row.cells[0]!.from, insert: '& ' });
+    else changes.push({ from: row.cells[cut]!.from, to: row.cells[cut]!.from, insert: '  &' });
+  }
+  const moved = (pos: number): number =>
+    changes.reduce((sum, change) => sum + (change.from < pos || (change.from === pos && where === 'left') ? change.insert.length : 0), pos);
+  return { changes, anchor: moved(from), head: moved(to) };
+}
+
+/** The cursor's column taken out of every row and of the list; the cursor at the start of the cell that takes
+ * its place, or of the one before when it was the last. */
+export function deleteColumn(text: string, from: number, to: number): Edit | Declined {
+  const here = columnsHere(text, from, to);
+  if ('declined' in here) return here;
+  const { at, list } = here;
+  if (list.length < 2) return { declined: 'lastOne' };
+  const column = list[at.column]!;
+  if (column.repeated) return { declined: 'tableByHand' };
+  const changes: Change[] = [{ from: at.shape.spec.from + column.from, to: at.shape.spec.from + column.to, insert: '' }];
+  let cursor = from;
+  for (const row of at.shape.rows) {
+    const cut = boundary(row, at.column);
+    if (cut === null || (typeof cut === 'number' && row.cells[cut]!.span > 1)) return { declined: 'mergedCells' };
+    if (typeof cut !== 'number') continue;
+    const cells = row.cells;
+    const first = (cell: TableCell): number => cell.from + (/^\s*/.exec(text.slice(cell.from, cell.to))?.[0].length ?? 0);
+    let change: Change;
+    let landing: number;
+    if (cut === 0 && cells.length === 1) {
+      change = { from: cells[0]!.from, to: cells[0]!.to, insert: '' }; // a short row: its one cell emptied
+      landing = cells[0]!.from;
+    } else if (cut === cells.length - 1) {
+      change = { from: cells[cut - 1]!.to, to: cells[cut]!.to, insert: '' };
+      landing = first(cells[cut - 1]!);
+    } else {
+      const end = cut === 0 ? first(cells[1]!) : cells[cut + 1]!.from;
+      change = { from: cells[cut]!.from, to: end, insert: '' };
+      landing = first(cells[cut + 1]!);
+    }
+    changes.push(change);
+    if (row === at.row) cursor = landing;
+  }
+  const removedBefore = (pos: number): number =>
+    changes.reduce((sum, change) => sum + (change.to <= pos ? change.to - change.from : 0), 0);
+  const placed = cursor - removedBefore(cursor);
+  return { changes, anchor: placed, head: placed };
 }

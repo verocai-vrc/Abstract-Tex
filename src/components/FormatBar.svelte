@@ -87,7 +87,7 @@
         : id === 'picture'
           ? { label: words.format.picture, entries: pictures.flat() }
           : id === 'table'
-            ? { label: words.format.table, entries: [entry('table:size')] }
+            ? { label: words.format.table, entries: [...tableChanges.flat(), entry('table:size')] }
             : entry(id);
 
   const formulas = $derived<Entry[]>(FORMULA_KINDS.map((kind) => entry(`formula:${kind}`)));
@@ -99,7 +99,16 @@
       : [[entry('picture:file')]],
   );
   const pictureGrey = $derived(greyOf('picture:file'));
-  // Under the grid: a table of any size, in a window.
+  // Above the grid, in a table: its rows and columns. Under it: a table of any size, in a window.
+  const tableChanges = $derived<Entry[][]>(
+    activeEditor.facts.table
+      ? [
+          [entry('table:rowAbove'), entry('table:rowBelow')],
+          [entry('table:columnLeft'), entry('table:columnRight')],
+          [entry('table:deleteRow'), entry('table:deleteColumn')],
+        ]
+      : [],
+  );
   const tables = $derived<Entry[][]>([[{ ...entry('table:size'), label: words.format.tableOther }]]);
   const tableGrey = $derived(greyOf('table:size'));
 
@@ -218,6 +227,7 @@
         {:else if id === 'table'}
           <TableMenu
             groups={tables}
+            lead={tableChanges}
             tabindex={current === 'table' ? 0 : -1}
             title={tableGrey === null ? undefined : words.format.greyTooltip(words.format.table, tableGrey)}
             grey={tableGrey}

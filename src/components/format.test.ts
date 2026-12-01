@@ -102,7 +102,7 @@ describe('every item of the bar, of More and of its menus', async () => {
           : slot === 'picture'
             ? ['picture:small', 'picture:medium', 'picture:full', 'picture:replace', 'picture:file']
             : slot === 'table'
-              ? ['table:size']
+              ? [...controller.TABLE_CHANGES, 'table:size']
               : [slot],
     ),
     ...MORE_ITEMS.flat(),

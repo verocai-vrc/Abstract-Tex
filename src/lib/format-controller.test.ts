@@ -596,6 +596,19 @@ describe('what S18.11 adds', () => {
     expect(app.notice).toBe(words.format.reasons.formula);
   });
 
+  it('a row below and a column deleted, by the palette, and a sentence outside a table (S19.10)', () => {
+    const table = '\\begin{tabular}{ll}\na & b \\\\\nc & d \\\\\n\\end{tabular}';
+    const { doc } = inFront('main.tex', MAIN.replace('words', `words\n\n${table}\n`), 'a &');
+    format('table:rowBelow');
+    expect(doc.text()).toContain('a & b \\\\\n  &  \\\\\nc & d');
+    // The cursor is in the new row's first cell: the first column goes.
+    format('table:deleteColumn');
+    expect(doc.text()).toContain('\\begin{tabular}{l}\nb \\\\\n  \\\\\nd \\\\');
+    inFront('main.tex', MAIN, 'words');
+    format('table:deleteRow');
+    expect(app.notice).toBe(words.format.reasons.noTable);
+  });
+
   it('a link with no address writes nothing, and one in a formula is not asked for', () => {
     const { doc } = inFront('main.tex', MAIN, 'words');
     format('link');

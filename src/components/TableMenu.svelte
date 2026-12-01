@@ -1,6 +1,7 @@
 <script lang="ts">
   // S19.9: *Table ▾*. A grid of 10 rows by 8 columns: the pointer or the arrows mark a size, which is shown and
-  // read aloud, and a click or Enter writes it. *Other size…* below opens a window for any size.
+  // read aloud, and a click or Enter writes it. *Other size…* below opens a window for any size. S19.10: with the
+  // cursor in a table, its row and column buttons above the grid.
   import FormatMenu from './FormatMenu.svelte';
   import { gridMove, GRID } from '../lib/editor/format/table';
   import { insertTableOf } from '../lib/format-controller.svelte';
@@ -10,12 +11,14 @@
 
   interface Props {
     groups: MenuGroup[];
+    /** The row and column buttons, when the cursor is in a table. */
+    lead?: MenuGroup[];
     tabindex: number;
     title?: string;
     grey?: string | null;
     onfocus?: () => void;
   }
-  let { groups, tabindex, title, grey = null, onfocus }: Props = $props();
+  let { groups, lead = [], tabindex, title, grey = null, onfocus }: Props = $props();
 
   let size = $state({ rows: 1, columns: 1 });
   const rows = Array.from({ length: GRID.rows }, (_, k) => k + 1);
@@ -35,8 +38,9 @@
       write(close);
     } else {
       const next = gridMove(size, event.key);
-      // Down from the last row goes on to the lines below, as the menu takes it.
-      if (next === size || (next.rows === size.rows && next.columns === size.columns && event.key === 'ArrowDown')) return;
+      // Down from the last row and up from the first go on to the lines below and above, as the menu takes them.
+      const still = next.rows === size.rows && next.columns === size.columns;
+      if (next === size || (still && (event.key === 'ArrowDown' || event.key === 'ArrowUp'))) return;
       size = next;
     }
     event.preventDefault();
@@ -44,7 +48,7 @@
   }
 </script>
 
-<FormatMenu label={words.format.table} {groups} stop="table" {tabindex} {title} {grey} {onfocus}>
+<FormatMenu label={words.format.table} {groups} {lead} stop="table" {tabindex} {title} {grey} {onfocus}>
   {#snippet button()}{words.format.table}{/snippet}
   {#snippet top(close: (giveBack: boolean) => void)}
     <div
@@ -52,6 +56,7 @@
       role="grid"
       tabindex="-1"
       data-first
+      data-rove
       aria-label={words.format.tableGrid}
       aria-activedescendant={cellId(size.rows, size.columns)}
       onkeydown={(event) => onkeydown(event, close)}

@@ -599,7 +599,11 @@ export type Reason =
   | 'onlyTex'
   | 'conflict'
   | 'inFloat'
-  | 'noPicture';
+  | 'noPicture'
+  | 'noTable'
+  | 'mergedCells'
+  | 'tableByHand'
+  | 'lastOne';
 
 export interface Piece {
   from: number;
