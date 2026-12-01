@@ -155,12 +155,22 @@ function sizeOf(options: string): PictureSize | null {
   return (Object.keys(PICTURE_SIZES) as PictureSize[]).find((size) => Number(PICTURE_SIZES[size]) === amount) ?? null;
 }
 
+/** Where a comment starts in `line`: its first `%` with no backslash of its own; its length with none. */
+function commentStart(line: string): number {
+  for (let i = line.indexOf('%'); i >= 0; i = line.indexOf('%', i + 1)) {
+    let slashes = 0;
+    for (let k = i - 1; k >= 0 && line[k] === '\\'; k--) slashes++;
+    if (slashes % 2 === 0) return i;
+  }
+  return line.length;
+}
+
 /** The `\includegraphics` on the cursor's line, or else the first of the figure the cursor is in. */
 function includeAt(text: string, from: number, to: number): Include | null {
   const start = text.lastIndexOf('\n', to - 1) + 1;
   let end = text.indexOf('\n', to);
   if (end < 0) end = text.length;
-  const [onLine] = includesIn(text, start, end);
+  const [onLine] = includesIn(text, start, start + commentStart(text.slice(start, end)));
   if (onLine) return onLine;
   const figure = enclosing(tree(text), from, to).find((n) => n.type === 'env' && FLOATS.has(n.name!));
   return figure ? (includesIn(text, figure.from, figure.to)[0] ?? null) : null;
@@ -191,6 +201,7 @@ export function setPictureSize(text: string, from: number, to: number, size: Pic
   let written = false;
   const kept: string[] = [];
   for (const part of parts) {
+    if (part.trim() === '') continue; // `[]`, or `[a,,b]`: nothing to keep
     if (!SIZING.test(part)) kept.push(part);
     else if (!written) {
       kept.push(`${part.match(/^\s*/)![0]}${width}`);

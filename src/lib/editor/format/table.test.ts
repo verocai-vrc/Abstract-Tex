@@ -228,9 +228,9 @@ describe('rows and columns by button', () => {
   };
 
   it.each([
-    ['rowBelow', 'a & b \\\\‸\nc & d \\\\', 'a & b \\\\\n ‸ &  \\\\\nc & d \\\\'],
-    ['rowAbove', 'a & b \\\\\n  c‸ & d \\\\', 'a & b \\\\\n   ‸ &  \\\\\n  c & d \\\\'],
-    ['rowBelow', 'a & b \\\\\nc & d‸', 'a & b \\\\\nc & d \\\\\n ‸ &  '],
+    ['rowBelow', 'a & b \\\\‸\nc & d \\\\', 'a & b \\\\\n‸ &  \\\\\nc & d \\\\'],
+    ['rowAbove', 'a & b \\\\\n  c‸ & d \\\\', 'a & b \\\\\n  ‸ &  \\\\\n  c & d \\\\'],
+    ['rowBelow', 'a & b \\\\\nc & d‸', 'a & b \\\\\nc & d \\\\\n‸ &  '],
     ['columnRight', '{ll}\na‸ & b \\\\\nc & d \\\\', '{lll}\na‸ &  & b \\\\\nc &  & d \\\\'],
     ['columnLeft', '{ll}\na‸ & b \\\\\nc & d \\\\', '{lll}\n& a‸ & b \\\\\n& c & d \\\\'],
     ['columnRight', '{|l|l|}\na & b‸ \\\\\nc & d \\\\', '{|l|ll|}\na & b‸ & \\\\\nc & d & \\\\'],
@@ -248,7 +248,7 @@ describe('rows and columns by button', () => {
   });
 
   it('a new row beside a \\multicolumn row gets a cell for each column it spans', () => {
-    expect(pressed(PRESS.rowBelow!, '{lll}\n\\multicolumn{2}{c}{x‸} & y \\\\', )).toBe('{lll}\n\\multicolumn{2}{c}{x} & y \\\\\n ‸ &  &  \\\\');
+    expect(pressed(PRESS.rowBelow!, '{lll}\n\\multicolumn{2}{c}{x‸} & y \\\\', )).toBe('{lll}\n\\multicolumn{2}{c}{x} & y \\\\\n‸ &  &  \\\\');
   });
 
   it('a column crossed by \\multicolumn is declined: mergedCells', () => {
@@ -270,7 +270,16 @@ describe('rows and columns by button', () => {
     expect(pressed(PRESS.columnRight!, '{*{2}{l}}\na‸ & b \\\\')).toBe('tableByHand');
     expect(pressed(PRESS.columnRight!, '{ll}\na & b & c‸ \\\\')).toBe('tableByHand');
     expect(pressed(PRESS.deleteColumn!, '{ll}\na & b & c‸ \\\\')).toBe('tableByHand');
-    expect(pressed(PRESS.rowBelow!, '{lY}\na‸ & b \\\\')).toBe('{lY}\na & b \\\\\n ‸ &  \\\\');
+    expect(pressed(PRESS.rowBelow!, '{lY}\na‸ & b \\\\')).toBe('{lY}\na & b \\\\\n‸ &  \\\\');
+  });
+
+  it('rows made from rows stay at their indent: an empty first cell is no step in', () => {
+    const table = '{lll}\n    &  &  \\\\‸';
+    const once = pressed(PRESS.rowBelow!, table);
+    expect(once).toBe('{lll}\n    &  &  \\\\\n   ‸ &  &  \\\\');
+    expect(pressed(PRESS.rowBelow!, once)).toBe('{lll}\n    &  &  \\\\\n    &  &  \\\\\n   ‸ &  &  \\\\');
+    expect(pressed(PRESS.rowAbove!, '{ll}\n    &  \\\\\n    a‸ & b \\\\')).toBe('{ll}\n    &  \\\\\n    ‸ &  \\\\\n    a & b \\\\');
+    expect(pressed(PRESS.rowAbove!, '{ll}\n     ‸&  \\\\')).toBe('{ll}\n    ‸ &  \\\\\n     &  \\\\');
   });
 
   it('the only row or column is not deleted: lastOne', () => {
@@ -288,7 +297,7 @@ describe('rows and columns by button', () => {
   it('rules stay where they were; a deleted row takes its own line only', () => {
     expect(pressed(PRESS.deleteRow!, '\\toprule\na & b \\\\\n\\midrule\nc‸ & d \\\\\n\\bottomrule')).toBe('\\toprule\n‸a & b \\\\\n\\midrule\n\\bottomrule');
     expect(pressed(PRESS.rowAbove!, '\\toprule\na & b \\\\\n\\midrule\nc‸ & d \\\\\n\\bottomrule')).toBe(
-      '\\toprule\na & b \\\\\n\\midrule\n ‸ &  \\\\\nc & d \\\\\n\\bottomrule',
+      '\\toprule\na & b \\\\\n\\midrule\n‸ &  \\\\\nc & d \\\\\n\\bottomrule',
     );
     expect(pressed(PRESS.deleteRow!, 'a & b \\\\ c‸ & d \\\\ e & f \\\\')).toBe('a & b \\\\ ‸e & f \\\\');
   });

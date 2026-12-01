@@ -70,7 +70,7 @@ export function whyGrey(id: FormatId, { path, facts, hasView, family, inSettings
   if (id === 'pageBreak' && family === 'beamer') return 'inSlides';
   if (id === 'footnote' && family === 'moderncv') return 'noFootnotes'; // moderncv has no \footnote: found by building
   if (isPictureChange(id) && facts.picture === null) return 'noPicture';
-  if (id.startsWith('table:') && id !== 'table:size' && facts.table === null) return 'noTable';
+  if (id.startsWith('table:') && id !== 'table:size' && (facts.table === null || (facts.table && facts.table.row < 0))) return 'noTable'; // outside a table, or on a rule
   if (facts.place === 'formula' && isInline(id) && !INLINE[id].inFormula) return 'formula';
   if (facts.place === 'formula' && isAmongWords(id)) return 'formula';
   return null;

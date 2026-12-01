@@ -34,6 +34,8 @@ export interface TableShape {
   /** One letter, or `p{…}`, per column; `null` for a column list the reader does not understand. */
   columns: string[] | null;
   spec: { from: number; to: number };
+  /** Between the head and `\\end{…}`. */
+  body: { from: number; to: number };
   rows: TableRow[];
   /** The row the cursor is in, or in the spaces before on its line; -1 on a rule or between rows. */
   row: number;
@@ -177,6 +179,7 @@ export function tableAt(text: string, from: number, to: number): TableShape | nu
     env: `${env.name}${env.star ? '*' : ''}` as TableEnv,
     columns: columnsOf(text.slice(spec.from, spec.to))?.map((column) => column.text) ?? null,
     spec,
+    body: { from: body.from, to: body.to },
     rows,
     row: rows.findIndex((row) => (row.from <= from || /^[ \t]*$/.test(text.slice(from, row.from))) && from <= row.to),
   };
@@ -282,10 +285,31 @@ export function pasteCells(text: string, from: number, to: number, cells: readon
       indent = indentBefore(text, row.from) ?? '';
       ended = endsInBreak(text, row);
     } else {
+      // Between rows: after the cursor's line. Never outside them: not after the last row's rules or on the
+      // `\\end` line, nor before the first row's (a long table's caption is there).
       const lineEnd = text.indexOf('\n', from);
       at = lineEnd < 0 ? text.length : lineEnd;
       const lineStart = text.lastIndexOf('\n', from - 1) + 1;
       indent = /^[ \t]*/.exec(text.slice(lineStart))![0];
+      const first = shape.rows[0];
+      const last = shape.rows[shape.rows.length - 1];
+      if (last && at > last.to) {
+        at = last.to;
+        indent = rowIndent(text, last) ?? '';
+        ended = endsInBreak(text, last);
+      } else if (first && at < first.from) {
+        const own = rowIndent(text, first);
+        if (own === null) {
+          const insert = `${rowsFromCells(cells)}\n`;
+          return { changes: [{ from: first.from, to: first.from, insert }], anchor: first.from + insert.length - 1, head: first.from + insert.length - 1 };
+        }
+        at = text.lastIndexOf('\n', first.from - 1);
+        indent = own;
+      } else if (!first && at > shape.body.to) {
+        const insert = `${text[shape.body.to - 1] === '\n' ? '' : '\n'}${rowsFromCells(cells, indent)}\n`;
+        const end = shape.body.to + insert.length - 1;
+        return { changes: [{ from: shape.body.to, to: shape.body.to, insert }], anchor: end, head: end };
+      }
     }
     const insert = `${ended ? '' : ' \\\\'}\n${rowsFromCells(cells, indent)}`;
     return { changes: [{ from: at, to: at, insert }], anchor: at + insert.length, head: at + insert.length };
@@ -337,13 +361,22 @@ function indentBefore(text: string, at: number): string | null {
   return /^[ \t]*$/.test(before) ? before : null;
 }
 
+/** Where a row's text starts on its line, as the spaces before it; an empty first cell's one space is not
+ * counted, as a new row has it of its own. `null` when something else comes first on the line. */
+function rowIndent(text: string, row: TableRow): string | null {
+  const before = indentBefore(text, row.from);
+  const first = row.cells[0];
+  if (before === null || !first || first.from !== first.to) return before;
+  return /[ \t]$/.test(before) ? before.slice(0, -1) : before;
+}
+
 const endsInBreak = (text: string, row: TableRow): boolean => {
   const last = row.cells[row.cells.length - 1];
   return last !== undefined && text.startsWith('\\\\', last.to);
 };
 
-/** An empty row of `cells` cells, the cursor's place in it one in. */
-const newRow = (cells: number, ended: boolean): string => ` ${Array<string>(cells).fill('').join(' & ')} ${ended ? '\\\\' : ''}`;
+/** An empty row of `cells` cells, the cursor's place in it at its start. */
+const newRow = (cells: number, ended: boolean): string => `${Array<string>(cells).fill('').join(' & ')} ${ended ? '\\\\' : ''}`;
 
 /** A row of empty cells above or below the cursor's, as many as its columns; the cursor in its first cell. */
 export function addRow(text: string, from: number, to: number, where: 'above' | 'below'): Edit | Declined {
@@ -351,14 +384,20 @@ export function addRow(text: string, from: number, to: number, where: 'above' | 
   if (!at) return { declined: 'noTable' };
   const { row } = at;
   const cells = row.cells.reduce((sum, one) => sum + one.span, 0);
-  const indent = indentBefore(text, row.from) ?? '';
+  const indent = rowIndent(text, row);
   if (where === 'above') {
-    const insert = `${newRow(cells, true)}\n${indent}`;
-    return { changes: [{ from: row.from, to: row.from, insert }], anchor: row.from + 1, head: row.from + 1 };
+    if (indent === null) {
+      // Not alone on its line (after `\\hline`, say): the new row where it began, the row on the next line.
+      const insert = `${newRow(cells, true)}\n`;
+      return { changes: [{ from: row.from, to: row.from, insert }], anchor: row.from, head: row.from };
+    }
+    const start = text.lastIndexOf('\n', row.from - 1) + 1;
+    const insert = `${indent}${newRow(cells, true)}\n`;
+    return { changes: [{ from: start, to: start, insert }], anchor: start + indent.length, head: start + indent.length };
   }
   const ended = endsInBreak(text, row);
-  const insert = `${ended ? '' : ' \\\\'}\n${indent}${newRow(cells, ended)}`;
-  const cursor = row.to + insert.length - newRow(cells, ended).length + 1;
+  const insert = `${ended ? '' : ' \\\\'}\n${indent ?? ''}${newRow(cells, ended)}`;
+  const cursor = row.to + insert.length - newRow(cells, ended).length;
   return { changes: [{ from: row.to, to: row.to, insert }], anchor: cursor, head: cursor };
 }
 

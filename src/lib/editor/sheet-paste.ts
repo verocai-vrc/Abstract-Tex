@@ -49,6 +49,8 @@ export function cellsOf(text: string): string[][] | null {
     }
   }
   if (row.length > 0) endRow(); // text that ends in a tab
+  // Empty rows at the end were selected past the data, or are a last line break.
+  while (rows.length > 0 && rows[rows.length - 1]!.every((cell) => cell === '')) rows.pop();
   const width = Math.max(0, ...rows.map((each) => each.length));
   if (width < 2) return null;
   return rows.map((each) => [...each, ...Array<string>(width - each.length).fill('')]);

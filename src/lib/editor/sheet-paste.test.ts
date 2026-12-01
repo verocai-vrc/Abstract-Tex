@@ -48,6 +48,12 @@ describe('the cells of what was copied', () => {
     ]);
   });
 
+  it('empty rows at the end are left out; one between rows is kept', () => {
+    expect(cellsOf('a\tb\n\n')).toEqual([['a', 'b']]);
+    expect(cellsOf('a\tb\r\n\t\r\n')).toEqual([['a', 'b']]);
+    expect(cellsOf('a\tb\n\t\nc\td\n')).toEqual([['a', 'b'], ['', ''], ['c', 'd']]);
+  });
+
   it('a quote doubled in a quoted cell is one quote; a quote inside a cell is kept', () => {
     expect(cellsOf('"say ""hi"""\t5 " high\n')).toEqual([['say "hi"', '5 " high']]);
   });
@@ -188,6 +194,30 @@ describe('cells pasted', () => {
   it('with the cursor inside a rule, after its line, at its indent', () => {
     expect(pasted('\\begin{tabular}{ll}\n  \\mid‸rule\n  a & b \\\\\n\\end{tabular}', [['1', '2']])).toBe(
       '\\begin{tabular}{ll}\n  \\midrule\n  1 & 2 \\\\‸\n  a & b \\\\\n\\end{tabular}',
+    );
+  });
+
+  it('on the \\end line, under the last rule, or in a long table\'s caption: still among the rows', () => {
+    expect(pasted('\\begin{tabular}{ll}\n  a & b \\\\\n  c & d \\\\\n‸\\end{tabular}', [['1', '2']])).toBe(
+      '\\begin{tabular}{ll}\n  a & b \\\\\n  c & d \\\\\n  1 & 2 \\\\‸\n\\end{tabular}',
+    );
+    expect(pasted('\\begin{tabular}{ll}\n  a & b \\\\\n  \\bottom‸rule\n\\end{tabular}', [['1', '2']])).toBe(
+      '\\begin{tabular}{ll}\n  a & b \\\\\n  1 & 2 \\\\‸\n  \\bottomrule\n\\end{tabular}',
+    );
+    const long = '\\begin{longtable}{ll}\n  \\caption{C‸}\n  \\label{tab:a} \\\\\n  \\toprule\n  A & B \\\\\n  \\bottomrule\n\\end{longtable}';
+    expect(pasted(long, [['1', '2']])).toBe(
+      '\\begin{longtable}{ll}\n  \\caption{C}\n  \\label{tab:a} \\\\\n  \\toprule\n  1 & 2 \\\\‸\n  A & B \\\\\n  \\bottomrule\n\\end{longtable}',
+    );
+  });
+
+  it('in a table with no rows yet, or whose rows share the \\begin line: inside it', () => {
+    expect(pasted('\\begin{longtable}{ll}\n\\caption{C‸}\n\\label{x} \\\\\n\\toprule A & B \\\\\n\\end{longtable}', [['1', '2']])).toBe(
+      '\\begin{longtable}{ll}\n\\caption{C}\n\\label{x} \\\\\n\\toprule 1 & 2 \\\\‸\nA & B \\\\\n\\end{longtable}',
+    );
+    expect(pasted('\\begin{tabular}{ll}\n‸\\end{tabular}', [['1', '2']])).toBe('\\begin{tabular}{ll}\n1 & 2 \\\\‸\n\\end{tabular}');
+    expect(pasted('\\begin{tabular}{ll}‸\\end{tabular}', [['1', '2']])).toBe('\\begin{tabular}{ll}\n1 & 2 \\\\‸\n\\end{tabular}');
+    expect(pasted('\\begin{longtable}{ll}\\caption{C‸} \\\\ a & b \\\\\n\\end{longtable}', [['1', '2']])).toBe(
+      '\\begin{longtable}{ll}\\caption{C} \\\\ a & b \\\\\n1 & 2 \\\\‸\n\\end{longtable}',
     );
   });
 

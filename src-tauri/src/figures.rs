@@ -64,15 +64,24 @@ impl From<Placed> for PlacedPicture {
     }
 }
 
-/// The folder new pictures go in, and how their names are written: the first folder the document names
-/// in `\graphicspath`, with names written bare, as graphicx then finds them; or else `figures/`.
+/// The folder new pictures go in, and how their names are written: see [`folder_for`].
 fn destination(root_dir: &Path, root_file: &Path) -> (String, String) {
-    let settings = abstract_tex_includes::read_settings(root_dir, root_file);
-    match settings
-        .graphics_paths
-        .into_iter()
-        .find(|folder| !folder.is_empty())
-    {
+    folder_for(abstract_tex_includes::read_settings(root_dir, root_file).graphics_paths)
+}
+
+/// The first `\graphicspath` folder that is inside the document and ends in `/` (graphicx puts the name right
+/// after it), with names written bare, as graphicx then finds them; or else `figures/`.
+fn folder_for(graphics_paths: Vec<String>) -> (String, String) {
+    let usable = |folder: &String| {
+        folder.ends_with('/')
+            && Path::new(folder).components().all(|part| {
+                matches!(
+                    part,
+                    std::path::Component::Normal(_) | std::path::Component::CurDir
+                )
+            })
+    };
+    match graphics_paths.into_iter().find(usable) {
         Some(folder) => (folder, String::new()),
         None => ("figures".to_string(), "figures/".to_string()),
     }
@@ -326,6 +335,20 @@ mod tests {
             .join(outside.path().file_name().unwrap())
             .join("b.png");
         assert_eq!(inside(document.path(), escape.to_str().unwrap()), None);
+    }
+
+    #[test]
+    fn new_pictures_go_to_a_graphicspath_folder_only_when_the_engine_finds_them_there() {
+        let to = |paths: &[&str]| folder_for(paths.iter().map(|p| p.to_string()).collect());
+        assert_eq!(to(&[]), ("figures".into(), "figures/".into()));
+        assert_eq!(to(&["images/"]), ("images/".into(), String::new()));
+        assert_eq!(to(&["./plots/", "images/"]), ("./plots/".into(), String::new()));
+        // Out of the document: the picture could not be written there. No `/` at its end: graphicx would
+        // look for `imagesa.png`.
+        assert_eq!(to(&["../shared/"]), ("figures".into(), "figures/".into()));
+        assert_eq!(to(&["/home/a/pictures/"]), ("figures".into(), "figures/".into()));
+        assert_eq!(to(&["images", "plots/"]), ("plots/".into(), String::new()));
+        assert_eq!(to(&[""]), ("figures".into(), "figures/".into()));
     }
 
     #[test]

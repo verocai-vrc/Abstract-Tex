@@ -147,8 +147,10 @@ describe('a picture size', () => {
       expect(whyGrey(id, inTable(null))).toBe('noTable');
       expect(whyGrey(id, inTable({ columns: 2, row: 0 }))).toBeNull();
       expect(whyGrey(id, inTable(undefined))).toBeNull();
+      expect(whyGrey(id, inTable({ columns: 2, row: -1 })), 'on a rule').toBe('noTable');
     }
     expect(whyGrey('table:size', inTable(null))).toBeNull();
+    expect(whyGrey('table:size', inTable({ columns: 2, row: -1 }))).toBeNull();
   });
 
   it('is not grey on a picture, nor while it is not known where the cursor is', () => {

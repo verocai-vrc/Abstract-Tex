@@ -104,6 +104,7 @@ describe('a picture near the cursor', () => {
     ['full', '\\includegraphics[scale=0.3, trim=1 2 3 4, clip]{a}‸', '\\includegraphics[width=1\\linewidth, trim=1 2 3 4, clip]{a}‸'],
     ['small', '\\includegraphics[angle=90]{a}‸', '\\includegraphics[width=0.5\\linewidth,angle=90]{a}‸'],
     ['medium', '\\includegraphics[height=3cm,width=2cm]{a}‸', '\\includegraphics[width=0.8\\linewidth]{a}‸'],
+    ['small', '\\includegraphics[]{a}‸', '\\includegraphics[width=0.5\\linewidth]{a}‸'],
   ] as const)('is made %s', (size, marked, expected) => {
     expect(sized(marked, size)).toBe(expected);
   });
@@ -134,6 +135,7 @@ describe('a picture near the cursor', () => {
   });
 
   it('is declined with no picture near: noPicture', () => {
+    expect(sized('Words‸ % \\includegraphics{a}', 'small')).toBe('noPicture');
     expect(sized('Words‸ here.\n\\includegraphics{a}', 'small')).toBe('noPicture');
     const { text, from, to } = read('Wo‸rds');
     expect(replacePicture(text, from, to, 'a.png')).toEqual({ declined: 'noPicture' });
