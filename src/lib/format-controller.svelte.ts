@@ -3,6 +3,7 @@
 // The edits themselves are pure functions in `editor/format/`; this is where they meet the live view,
 // the undo history and the notice. It imports `controller`, never the reverse.
 
+import { tick } from 'svelte';
 import type { EditorView } from '@codemirror/view';
 import { registerCommand } from './commands';
 import { jumpToLine, openBehind, openDocument, openFile, saveOpenFiles, showPane, startComment, tell } from './controller.svelte';
@@ -17,6 +18,7 @@ import { insertSign, type Sign } from './editor/format/signs';
 import { bibliographyRefusal, insertCite, whereTheyGo } from './editor/format/cite-insert';
 import { insertReference, labelFor, labelled, labelsIn, referenceTo, scanTargets, type Target } from './editor/format/targets';
 import { picturesAmong } from './editor/picture-paste';
+import { insertTable, tableLabel } from './editor/format/table';
 import { insertFigure, PICTURE_SIZE_CHOICES, pictureLabel, replacePicture, setPictureSize, type PictureSize } from './editor/format/picture';
 import { live } from './live.svelte';
 import { bibliography } from './bibliography.svelte';
@@ -60,7 +62,8 @@ export type FormatId =
   | 'page'
   | 'picture:file'
   | `picture:${PictureSize}`
-  | 'picture:replace';
+  | 'picture:replace'
+  | 'table:size';
 
 export type FormulaKind = 'line' | 'own' | 'numbered';
 export const FORMULA_KINDS: readonly FormulaKind[] = ['line', 'own', 'numbered'];
@@ -72,13 +75,13 @@ export const ALIGN_CHOICES: readonly AlignChoice[] = ['left', 'centre', 'right',
 
 /** What the bar has, in groups: `style` is the menu of headings, and `formula` the menu of formulas. What does
  * not fit goes into More, from the right. */
-export type Slot = FormatId | 'style' | 'formula' | 'picture';
+export type Slot = FormatId | 'style' | 'formula' | 'picture' | 'table';
 export const BAR_GROUPS: readonly (readonly Slot[])[] = [
   ['undo', 'redo'],
   ['style'],
   ['bold', 'italic', 'underline'],
   ['bullets', 'numbers'],
-  ['picture', 'formula', 'cite', 'footnote', 'link', 'reference'],
+  ['picture', 'table', 'formula', 'cite', 'footnote', 'link', 'reference'],
   ['comment', 'find', 'page'],
 ];
 
@@ -114,7 +117,7 @@ const aligned =
   (text, from, to) =>
     setAlign(text, from, to, align === 'rest' ? null : align);
 
-const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite' | 'reference' | 'comment' | 'find' | 'page' | 'picture:file' | 'picture:replace'>, Press> = {
+const PRESSES: Record<Exclude<FormatId, 'undo' | 'redo' | 'link' | 'signs' | 'cite' | 'reference' | 'comment' | 'find' | 'page' | 'picture:file' | 'picture:replace' | 'table:size'>, Press> = {
   ...(Object.fromEntries(PICTURE_SIZE_CHOICES.map((size) => [`picture:${size}`, (text: string, from: number, to: number) => setPictureSize(text, from, to, size)])) as Record<`picture:${PictureSize}`, Press>),
   'formula:line': (text, from, to) => insertFormula(text, from, to, 'line'),
   'formula:own': (text, from, to) => insertFormula(text, from, to, 'own'),
@@ -199,6 +202,7 @@ export function format(id: FormatId): void {
   else if (id === 'page') return void askForPage();
   else if (id === 'picture:file') return void pictureFromFile();
   else if (id === 'picture:replace') return void pictureReplaced();
+  else if (id === 'table:size') return void (tableAsk.open = true);
   else pressNeeding(NEEDS[id] ?? [], PRESSES[id]);
   view.focus();
 }
@@ -217,6 +221,7 @@ const TRIED: Partial<Record<FormatId, Press>> = {
   cite: (text, from, to) => insertCite(text, from, to, 'x'),
   reference: (text, from, to) => insertReference(text, from, to, 'x'),
   'picture:replace': (text, from, to) => replacePicture(text, from, to, 'x'),
+  'table:size': (text, from, to) => insertTable(text, from, to, 2, 2, family(), 'x'),
 };
 
 function whyNotHere(id: FormatId, state: EditorState): Reason | null {
@@ -679,6 +684,39 @@ export async function placeAndInsert(place: () => Promise<PlacedPicture | null>,
   return closes ? caret + closes.index! + closes[0].length : caret;
 }
 
+// ---------------------------------------------------------------------------
+// Tables (S19.9)
+// ---------------------------------------------------------------------------
+
+const BOOKTABS: Need = { package: 'booktabs', line: '\\usepackage{booktabs}', command: '\\toprule' };
+const TABULARX: Need = { package: 'tabularx', line: '\\usepackage{tabularx}', command: '\\begin{tabularx}' };
+/** Loads `tabularx` and `longtable` itself: a table that breaks across pages. */
+const XLTABULAR: Need = { package: 'xltabular', line: '\\usepackage{xltabular}', command: '\\begin{xltabular}' };
+
+/** *Table ▸ Other size…*: open or not. */
+class TableAsk {
+  open = $state(false);
+}
+
+export const tableAsk = new TableAsk();
+
+/** A new table of `rows` × `columns` after the paragraph, with the lines it needs; from the grid or the window. */
+export function insertTableOf(rows: number, columns: number): void {
+  tableAsk.open = false;
+  const view = activeEditor.view;
+  if (!view) return;
+  const label = tableLabel(new Set(labelsIn(view.state.doc.toString())));
+  pressNeeding([BOOKTABS, TABULARX, XLTABULAR], (text, from, to) => insertTable(text, from, to, rows, columns, family(), label));
+  view.focus();
+  // The window, as it goes, gives the focus back to what opened it (More, say): the caption is where it goes.
+  void tick().then(() => view.focus());
+}
+
+export function cancelTable(): void {
+  tableAsk.open = false;
+  activeEditor.view?.focus();
+}
+
 /**
  * A pasted picture (S19.4): its bytes are read and placed, and its figure goes after the paragraph the paste
  * was in, followed while they travel. `others`: more pictures the clipboard held, which are not taken.
@@ -821,7 +859,7 @@ registerCommand({
   run: toggleToolbar,
 });
 
-for (const id of ['undo', 'redo', 'link', 'signs', 'cite', 'reference', 'comment', 'find', 'page', 'picture:file', 'picture:replace', ...Object.keys(PRESSES)] as FormatId[]) {
+for (const id of ['undo', 'redo', 'link', 'signs', 'cite', 'reference', 'comment', 'find', 'page', 'picture:file', 'picture:replace', 'table:size', ...Object.keys(PRESSES)] as FormatId[]) {
   const shortcut = FORMAT_KEYS[id];
   registerCommand({
     id: `format:${id}`,

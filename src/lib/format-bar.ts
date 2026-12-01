@@ -38,14 +38,16 @@ const isBlock = (id: FormatId): boolean =>
   ['headingNumber', 'bullets', 'numbers', 'quotation', 'pageBreak', 'contents'].includes(id) ||
   id.startsWith('heading:') ||
   id.startsWith('align:') ||
-  id.startsWith('picture:');
+  id.startsWith('picture:') ||
+  id.startsWith('table:');
 
 /** What puts something among the words, and cannot go in a formula. */
 const isAmongWords = (id: FormatId): boolean =>
   ['footnote', 'link', 'cite', 'reference'].includes(id) ||
   id.startsWith('size:') ||
   id.startsWith('formula:') ||
-  id.startsWith('picture:');
+  id.startsWith('picture:') ||
+  id.startsWith('table:');
 
 /** Why a button does nothing here, or `null` when it does something. */
 export function whyGrey(id: FormatId, { path, facts, hasView, family, inSettings }: Where): Reason | null {

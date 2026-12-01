@@ -82,6 +82,7 @@ const { documentSettings, forgetSettings, readSettings, settingsMayHaveChanged }
 const { format, goToToolbar, closeSigns, linkAsk, makeLink, nameOf, pressNeeding, putSign, signsAsk, toggleToolbar } = await import('./format-controller.svelte');
 const { SIGNS } = await import('./editor/format/signs');
 const { citeAsk, citeKey, citeTyped } = await import('./format-controller.svelte');
+const { cancelTable, insertTableOf, tableAsk } = await import('./format-controller.svelte');
 const { bibliography } = await import('./bibliography.svelte');
 const { referenceAsk, referTo, closeReference } = await import('./format-controller.svelte');
 const { pageAsk, closePage, usePage } = await import('./format-controller.svelte');
@@ -561,6 +562,38 @@ describe('what S18.11 adds', () => {
     makeLink('www.a.org', 'the words');
     expect(linkAsk.open).toBe(false);
     expect(doc.text()).toBe(MAIN.replace('{amsmath}', '{amsmath}\n\\usepackage{hyperref}').replace('words', '\\href{https://www.a.org}{the words}'));
+  });
+
+  it('a table brings booktabs and tabularx, labelled with the next tab:table-N free (S19.9)', async () => {
+    const text = MAIN.replace('some words\n', 'some words\n\\label{tab:table-1}\n');
+    const { doc } = inFront('main.tex', text, 'words');
+    await known(said());
+    insertTableOf(2, 2);
+    const now = doc.text();
+    expect(now).toContain('\\usepackage{amsmath}\n\\usepackage{booktabs}\n\\usepackage{tabularx}\n\\begin{document}');
+    expect(now).not.toContain('{xltabular}');
+    expect(now).toContain('\\label{tab:table-2}\n  \\begin{tabularx}{\\linewidth}{XX}');
+    expect(activeEditor.view!.state.sliceDoc(activeEditor.view!.state.selection.main.head - 9, activeEditor.view!.state.selection.main.head + 1)).toBe('\\caption{}');
+  });
+
+  it('a long table brings xltabular instead of tabularx (S19.9)', async () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    await known(said());
+    insertTableOf(41, 2);
+    expect(doc.text()).toContain('\\usepackage{booktabs}\n\\usepackage{xltabular}\n\\begin{document}');
+    expect(doc.text()).not.toContain('{tabularx}');
+  });
+
+  it('Table… opens its window where a table can go, and says why not where none can (S19.9)', () => {
+    const { doc } = inFront('main.tex', MAIN, 'words');
+    format('table:size');
+    expect(tableAsk.open).toBe(true);
+    cancelTable();
+    expect([tableAsk.open, doc.text()]).toEqual([false, MAIN]);
+    inFront('main.tex', MAIN.replace('words', '$x$'), 'x');
+    format('table:size');
+    expect(tableAsk.open).toBe(false);
+    expect(app.notice).toBe(words.format.reasons.formula);
   });
 
   it('a link with no address writes nothing, and one in a formula is not asked for', () => {

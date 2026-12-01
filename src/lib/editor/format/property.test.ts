@@ -8,6 +8,7 @@ import { toggleInline, type Declined, type Edit } from './inline';
 import { enterInList, toggleList, toggleQuotation } from './list';
 import { insertContents, insertFootnote, insertFormula, insertLink, insertPageBreak, setAlign, setSize } from './insert';
 import { INLINE, tokens, type Inline } from './reader';
+import { insertTable, tableAt } from './table';
 import { insertFigure, pictureAt, PICTURE_SIZE_CHOICES, PICTURE_SIZES, setPictureSize } from './picture';
 
 const PLACES = 40;
@@ -251,6 +252,33 @@ describe("a picture's size", () => {
         expect(after.slice(0, is.from) + after.slice(is.to), name).toBe(now.slice(0, was.from) + now.slice(was.to));
         expect(after.slice(is.from, is.to)).toBe(`\\includegraphics[width=${PICTURE_SIZES[size]}\\linewidth]{figures/a.png}`);
         [now, caret] = [after, edit.anchor];
+      }
+    }
+  });
+});
+
+describe('a table', () => {
+  it.each(bodies.map((body) => [body.name, body] as const))('%s', (name, { text, start }) => {
+    const next = random(name.length * 4421 + text.length);
+    const before = balance(text);
+    for (let n = 0; n < PLACES; n++) {
+      const at = start + next(Math.max(1, text.length - start));
+      const [rows, columns] = [1 + next(45), 1 + next(8)];
+      const where = JSON.stringify(`${text.slice(Math.max(0, at - 60), at)}‸${text.slice(at, at + 60)}`);
+      const edit = insertTable(text, at, at, rows, columns, 'article', 'tab:table-1');
+      if ('declined' in edit) continue;
+      const after = apply(text, edit);
+      expect(balance(after), where).toBe(before);
+      // Only the table is new, the cursor is in its caption, and it reads back as rows × columns.
+      const table = /\\begin\{(table|xltabular)\}[\s\S]*?\\end\{\1\}/.exec(after.slice(edit.changes[0]!.from))!;
+      const out = after.slice(0, edit.changes[0]!.from) + after.slice(edit.changes[0]!.from).replace(table[0], '');
+      expect(out.replace(/\s+/g, ' '), where).toBe(text.replace(/\s+/g, ' '));
+      expect(after.slice(edit.anchor - '\\caption{'.length, edit.anchor + 1), where).toBe('\\caption{}');
+      const inside = after.indexOf(' & ', edit.anchor) + 1;
+      const shape = columns > 1 ? tableAt(after, inside, inside) : null;
+      if (shape) {
+        expect(shape.columns, where).toHaveLength(columns);
+        expect(shape.rows.map((row) => row.cells.length), where).toEqual(Array(rows).fill(columns));
       }
     }
   });

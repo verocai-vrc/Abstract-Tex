@@ -16,6 +16,7 @@ import { INLINE, type Inline } from './reader';
 import { insertSign, SIGNS } from './signs';
 import { insertCite, whereTheyGo } from './cite-insert';
 import { insertFigure, pictureLabel } from './picture';
+import { insertTable } from './table';
 
 const TECTONIC = resolve('src-tauri/binaries/tectonic-x86_64-unknown-linux-gnu');
 const TEMPLATES = ['blank', 'essay', 'paper', 'report', 'thesis', 'slides', 'letter', 'cv'];
@@ -229,6 +230,43 @@ describe.runIf(import.meta.env.MODE === 'builds')('every press, built', () => {
       expect(made.status, made.said).toBe(0);
       expect(readFileSync(join(folder, 'out', 'main.log'), 'utf8')).not.toMatch(/Unable to load picture|File `[^']*' not found/);
       // pdfLaTeX, for a template that it builds as it is.
+      if (pdfLatexBefore?.status === 0) {
+        const again = buildWithPdfLatex(folder)!;
+        expect(again.status, again.said).toBe(0);
+      }
+    } finally {
+      if (!process.env.KEEP_BUILDS) rmSync(folder, { recursive: true, force: true });
+    }
+  }, 1_200_000);
+
+  // S19.9: a 3 × 2 table and a 41-row one, put in as *Table* puts them, with the lines they need, in every template.
+  it.each(TEMPLATES)('tables in %s', (template) => {
+    const folder = mkdtempSync(join(tmpdir(), `abstract-tex-builds-table-${template}-`));
+    try {
+      cpSync(join('templates', template), folder, { recursive: true });
+      const pdfLatexBefore = buildWithPdfLatex(folder);
+      const main = readFileSync(join(folder, 'main.tex'), 'utf8');
+      const className = /\\documentclass(?:\[[^\]]*\])?\{([^}]+)\}/.exec(main)![1]!;
+      const family = headingFamily(className, className === 'report' || className === 'book');
+      const file = wordsFile(folder);
+      let text = readFileSync(join(folder, file), 'utf8');
+      const end = file === 'main.tex' ? bodyEnd(text, family) : text.length;
+      const words = 'Tables zqx go here.';
+      text = `${text.slice(0, end)}${family === 'beamer' ? `\\begin{frame}{T}\n${words}\n\\end{frame}\n\n` : `${words}\n\n`}${text.slice(end)}`;
+      let at = text.indexOf('zqx');
+      for (const [rows, columns, label] of [[3, 2, 'tab:table-1'], [41, 3, 'tab:table-2']] as const) {
+        const edit = insertTable(text, at, at, rows, columns, family, label);
+        if ('declined' in edit) throw new Error(`${rows} × ${columns} was declined (${edit.declined})`);
+        text = applied(text, edit.changes);
+        // On after the table just put in: the first block that closes after where it went.
+        const closes = [...text.matchAll(/\\end\{(?:table|xltabular|center)\}/g)].filter((m) => m.index! > at);
+        at = text.indexOf('\n', closes[0]!.index!);
+      }
+      writeFileSync(join(folder, file), text);
+      const lines = ['\\usepackage{booktabs}', '\\usepackage{tabularx}', '\\usepackage{xltabular}'];
+      writeFileSync(join(folder, 'main.tex'), readFileSync(join(folder, 'main.tex'), 'utf8').replace('\\begin{document}', `${lines.join('\n')}\n\\begin{document}`));
+      const made = build(folder);
+      expect(made.status, made.said).toBe(0);
       if (pdfLatexBefore?.status === 0) {
         const again = buildWithPdfLatex(folder)!;
         expect(again.status, again.said).toBe(0);

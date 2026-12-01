@@ -8,6 +8,7 @@
 import type { EditorView } from '@codemirror/view';
 import { isCitingSource } from '../paths';
 import { pictureAt } from './format/picture';
+import { columnCount, tableAt } from './format/table';
 import { factsAt, NO_FACTS, WINDOW_CHARS, windowAround, type Facts } from './format/reader';
 
 class ActiveEditor {
@@ -68,5 +69,10 @@ function readFacts(view: EditorView): void {
   }
   const { text, base } = windowAround(view.state.doc, from, to);
   const picture = pictureAt(text, from - base, to - base);
-  activeEditor.facts = { ...factsAt(text, from - base, to - base), picture: picture && { size: picture.size } };
+  const table = tableAt(text, from - base, to - base);
+  activeEditor.facts = {
+    ...factsAt(text, from - base, to - base),
+    picture: picture && { size: picture.size },
+    table: table && { columns: columnCount(table), row: table.row },
+  };
 }

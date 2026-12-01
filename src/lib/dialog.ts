@@ -22,7 +22,7 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]):not([tabindex="
 
 /** Focus `node` now — or, if it holds a text field, that, so someone can start typing — keep Tab inside it, and give focus back to what had it when it is removed. */
 /** The fields a dialog's first answer can go in. */
-export const FIRST_ANSWER = 'input[type="text"], input[type="search"], input:not([type]), textarea';
+export const FIRST_ANSWER = 'input[type="text"], input[type="search"], input:not([type]), textarea, input[data-first-answer]';
 
 export function modalFocus(node: HTMLElement) {
   const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;

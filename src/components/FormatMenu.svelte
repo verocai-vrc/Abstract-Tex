@@ -15,8 +15,11 @@
     grey?: string | null;
     onfocus?: () => void;
     button: Snippet;
+    /** What stands above the lines, such as *Table*'s grid; given what closes the menu. Its `[data-first]`
+     * takes the focus when the menu opens. */
+    top?: Snippet<[(giveBack: boolean) => void]>;
   }
-  let { label, groups, tabindex, stop, title, grey = null, onfocus, button }: Props = $props();
+  let { label, groups, tabindex, stop, title, grey = null, onfocus, button, top }: Props = $props();
 
   let open = $state(false);
   let expanded = $state<string | null>(null);
@@ -49,7 +52,7 @@
       height: window.innerHeight - top - 4,
     };
     const all = lines();
-    (all.find((line) => line.getAttribute('aria-checked') === 'true') ?? all[0])?.focus();
+    (menu.querySelector<HTMLElement>('[data-first]') ?? all.find((line) => line.getAttribute('aria-checked') === 'true') ?? all[0])?.focus();
   }
 
   function close(giveBack: boolean): void {
@@ -165,6 +168,7 @@
     }}
     {onkeydown}
   >
+    {#if top}{@render top(close)}<div class="rule" role="separator"></div>{/if}
     {#each groups as group, index (index)}
       {#if index > 0}<div class="rule" role="separator"></div>{/if}
       {#each group as item (item.label)}

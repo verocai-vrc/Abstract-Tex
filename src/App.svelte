@@ -39,6 +39,7 @@
   import ShareWindow from './components/ShareWindow.svelte';
   import JoinWindow from './components/JoinWindow.svelte';
   import LinkWindow from './components/LinkWindow.svelte';
+  import TableSizeWindow from './components/TableSizeWindow.svelte';
   import SignsWindow from './components/SignsWindow.svelte';
   import CiteWindow from './components/CiteWindow.svelte';
   import ReferenceWindow from './components/ReferenceWindow.svelte';
@@ -193,6 +194,7 @@
 <ShareWindow />
 <JoinWindow />
 <LinkWindow />
+<TableSizeWindow />
 <SignsWindow />
 <CiteWindow />
 <ReferenceWindow />

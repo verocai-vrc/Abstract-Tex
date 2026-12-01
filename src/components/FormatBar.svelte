@@ -7,6 +7,7 @@
   // The toolbar (S18.5): one row over the panes, with what Word has in the same order. What does not fit
   // goes into More, from the right. A press says nothing about LaTeX; the edits are in `lib/editor/format`.
   import FormatMenu from './FormatMenu.svelte';
+  import TableMenu from './TableMenu.svelte';
   import { activeEditor } from '../lib/editor/active-view.svelte';
   import { headingChoices, type Heading } from '../lib/editor/format/heading';
   import { INLINE, type Inline } from '../lib/editor/format/reader';
@@ -85,7 +86,9 @@
         ? { label: words.format.formula, entries: formulas }
         : id === 'picture'
           ? { label: words.format.picture, entries: pictures.flat() }
-          : entry(id);
+          : id === 'table'
+            ? { label: words.format.table, entries: [entry('table:size')] }
+            : entry(id);
 
   const formulas = $derived<Entry[]>(FORMULA_KINDS.map((kind) => entry(`formula:${kind}`)));
   const formulaGrey = $derived(greyOf('formula:line'));
@@ -96,6 +99,9 @@
       : [[entry('picture:file')]],
   );
   const pictureGrey = $derived(greyOf('picture:file'));
+  // Under the grid: a table of any size, in a window.
+  const tables = $derived<Entry[][]>([[{ ...entry('table:size'), label: words.format.tableOther }]]);
+  const tableGrey = $derived(greyOf('table:size'));
 
   // The line's heading; what the document's own menu has no line for (a \part) is named all the same.
   const heading = $derived((here.facts.heading ?? 'none') as Heading | 'none');
@@ -209,6 +215,14 @@
           >
             {#snippet button()}{words.format.picture}{/snippet}
           </FormatMenu>
+        {:else if id === 'table'}
+          <TableMenu
+            groups={tables}
+            tabindex={current === 'table' ? 0 : -1}
+            title={tableGrey === null ? undefined : words.format.greyTooltip(words.format.table, tableGrey)}
+            grey={tableGrey}
+            onfocus={() => (last = 'table')}
+          />
         {:else if id === 'formula'}
           <FormatMenu
             label={words.format.formula}

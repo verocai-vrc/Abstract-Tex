@@ -52,8 +52,8 @@ export function pictureLabel(written: string, taken: ReadonlySet<string>): strin
   for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
 }
 
-/** Why no figure can go where the selection is. */
-function whyNoFigureHere(text: string, from: number, to: number): Reason | null {
+/** Why no figure, or table, can go where the selection is. */
+export function whyNoFigureHere(text: string, from: number, to: number): Reason | null {
   const nodes = tree(text);
   const around = enclosing(nodes, from, to);
   if (around.some((n) => n.type === 'env' && FLOATS.has(n.name!))) return 'inFloat';
@@ -84,13 +84,21 @@ export function insertFigure(text: string, from: number, to: number, written: st
   const block = floats
     ? `\\begin{figure}[htbp]\n  \\centering\n  ${include}\n  \\caption{}\n  \\label{${label}}\n\\end{figure}`
     : `\\begin{center}\n  ${include}\n\\end{center}`;
+  return afterParagraph(text, from, to, block, floats ? '\\caption{' : null);
+}
+
+/**
+ * `block` put after the paragraph the selection ends in, apart from what is around it. The cursor lands after
+ * the first `caretAfter` in it, or, with none, at what follows the block.
+ */
+export function afterParagraph(text: string, from: number, to: number, block: string, caretAfter: string | null): Edit {
   const at = outside(text, from, to, paragraphEnd(text, to));
   const { lead, trail } = apart(text, at, at);
   const insert = `${lead.insert}${block}${trail.insert}`;
   const changes = [{ from: lead.from, to: trail.to, insert }];
   let caret: number;
-  if (floats) {
-    caret = lead.from + lead.insert.length + block.indexOf('\\caption{') + '\\caption{'.length;
+  if (caretAfter !== null) {
+    caret = lead.from + lead.insert.length + block.indexOf(caretAfter) + caretAfter.length;
   } else {
     const after = applied(text, changes);
     caret = lead.from + insert.length;

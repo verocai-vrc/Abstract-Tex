@@ -78,7 +78,7 @@ export const VERBATIM = setOf('verbatim Verbatim lstlisting minted comment alltt
 export const DISPLAY = setOf('equation align gather multline displaymath math eqnarray flalign alignat');
 
 /** Environments whose `\begin` takes `{…}` that are names and lengths, not words. */
-const WITH_ARGUMENTS = setOf(`tabular tabularx longtable array minipage frame block alertblock exampleblock column columns
+const WITH_ARGUMENTS = setOf(`tabular tabularx longtable xltabular array minipage frame block alertblock exampleblock column columns
   letter multicols thebibliography wrapfigure subfigure alignedat`);
 
 const FENCE = /^(?:left|right|middle|[bB]igg?[lrm]?)$/;
@@ -910,6 +910,9 @@ export interface Facts {
   size: Size | null;
   /** The picture at the cursor and its size (S19.6); `null` with none, absent while it is not known. */
   picture?: { size: PictureSize | null } | null;
+  /** The table at the cursor (S19.9): how many columns it has, and the cursor's row (-1 between rows); `null`
+   * outside one, absent while it is not known. */
+  table?: { columns: number; row: number } | null;
 }
 
 const KINDS = Object.keys(INLINE) as Inline[];
