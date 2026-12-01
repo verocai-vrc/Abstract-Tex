@@ -382,6 +382,21 @@ export const words = {
   panesLabel: 'What to show',
   panes: { files: 'Files', write: 'Write', pdf: 'PDF' },
 
+  /** The bar under the PDF's pages (S20.3). */
+  pdfBar: {
+    page: 'Page',
+    of: (pages: number) => `of ${pages}`,
+    pageLabel: 'Page number',
+    zoom: 'Zoom',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    zoomInTitle: 'Zoom in (Ctrl +)',
+    zoomOutTitle: 'Zoom out (Ctrl −)',
+    fitWidth: 'Fit width',
+    wholePage: 'Whole page',
+    percent: (percent: number) => `${percent}%`,
+  },
+
   /** Over an open document: the way back to it. */
   backTo: (title: string) => `Back to ${title}`,
   /** Of the open document, whose own question is out of sight. */

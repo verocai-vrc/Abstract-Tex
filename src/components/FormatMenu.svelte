@@ -20,8 +20,10 @@
     top?: Snippet<[(giveBack: boolean) => void]>;
     /** Lines above `top`, such as the row and column buttons above *Table*'s grid. */
     lead?: MenuGroup[];
+    /** Open upwards, for a button at the bottom of the window (the PDF's zoom, S20.3). */
+    above?: boolean;
   }
-  let { label, groups, tabindex, stop, title, grey = null, onfocus, button, top, lead = [] }: Props = $props();
+  let { label, groups, tabindex, stop, title, grey = null, onfocus, button, top, lead = [], above = false }: Props = $props();
 
   let open = $state(false);
   let expanded = $state<string | null>(null);
@@ -47,12 +49,15 @@
     await tick();
     if (!trigger || !menu) return;
     const at = trigger.getBoundingClientRect();
-    const top = at.bottom + 2;
-    place = {
-      left: Math.max(4, Math.min(at.left, window.innerWidth - menu.offsetWidth - 4)),
-      top,
-      height: window.innerHeight - top - 4,
-    };
+    const left = Math.max(4, Math.min(at.left, window.innerWidth - menu.offsetWidth - 4));
+    if (above) {
+      // Measured by what it holds, not by its box: its height is still the cap of the last time it opened.
+      const height = Math.min(menu.scrollHeight + 2, at.top - 6);
+      place = { left, top: Math.max(4, at.top - height - 2), height };
+    } else {
+      const top = at.bottom + 2;
+      place = { left, top, height: window.innerHeight - top - 4 };
+    }
     const all = lines();
     (menu.querySelector<HTMLElement>('[data-first]') ?? all.find((line) => line.getAttribute('aria-checked') === 'true') ?? all[0])?.focus();
   }

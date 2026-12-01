@@ -1,6 +1,8 @@
 <script lang="ts">
   import { words } from '../lib/words';
   import FirstPdf from './FirstPdf.svelte';
+  import PdfBar from './PdfBar.svelte';
+  import { scrollKey, zoomKey } from '../lib/pdf/zoom';
   import { folded } from '../lib/layout';
   import { app } from '../lib/state.svelte';
   import { handledByInputMethod } from '../lib/keys';
@@ -16,7 +18,7 @@
   } from '../lib/controller.svelte';
   import { describeFind, searchSeed, type FindStatus } from '../lib/pdf/find';
   import { look, pixelRatio } from '../lib/look.svelte';
-  import { drawAtPixelRatio, PdfViewer } from '../lib/pdf/viewer';
+  import { drawAtPixelRatio, PdfViewer, type PdfView } from '../lib/pdf/viewer';
   import { tick, untrack } from 'svelte';
 
   let container: HTMLElement | undefined = $state();
@@ -31,6 +33,8 @@
   let findStatus = $state<FindStatus>({ kind: 'idle' });
   let findInput: HTMLInputElement | undefined = $state();
   let column: HTMLElement | undefined = $state();
+  /** What the bar under the pages shows (S20.3). */
+  let view = $state<PdfView>({ page: 1, pages: 0, scale: 1, zoom: { kind: 'fit-width' } });
 
   $effect(() => {
     if (!container) return;
@@ -41,6 +45,10 @@
       if (!compare.mode) void syncTexInverse(page, x, y);
     });
     created.onFindStatus((status) => (findStatus = status));
+    created.onView((shown) => {
+      view = shown;
+      app.pdfPages = shown.pages;
+    });
     viewer = created;
     drawsFirstPage((url, width) => created.firstPagePng(url, width));
     return () => {
@@ -85,6 +93,7 @@
       // the pages of whatever was here before must not stay on screen under the placeholder.
       // Nor may what went wrong with it: this is no file of its, and `FirstPdf` may have more to say.
       loadError = null;
+      app.pdfPages = null;
       void viewer.clear();
       return;
     }
@@ -94,6 +103,15 @@
       // Not if it is of what was shown before.
       if (url === shownUrl) loadError = String(error);
     });
+  });
+
+  // Another document starts at Fit width; a rebuild of this one keeps the zoom (design §5). Through a
+  // `$derived`, which tells only when the folder itself changes: `app.project` is replaced by an equal
+  // one when a file of the document changes on disk, and that must not reset the zoom.
+  const documentFolder = $derived(app.project?.rootDir ?? null);
+  $effect(() => {
+    void documentFolder;
+    untrack(() => viewer?.setZoom({ kind: 'fit-width' }));
   });
 
   // The shortcut and the palette ask through `app.pdfFindRequest`; a request already there when the pane
@@ -167,6 +185,23 @@
   /** Ctrl F with focus anywhere in the PDF pane opens the bar; Escape closes it. (Ctrl F elsewhere is
    * the editor's own search.) */
   function onColumnKeydown(event: KeyboardEvent) {
+    // The zoom and scroll keys belong to the PDF pane while it has the keyboard, as Ctrl F does; in a box
+    // (the page number, the search) they edit the box.
+    const inBox = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+    if (!inBox && viewer && shownUrl && !handledByInputMethod(event)) {
+      const zoom = zoomKey(event);
+      const scroll = zoom ? null : scrollKey(event);
+      if (zoom || scroll) {
+        event.preventDefault();
+        if (zoom === 'in') viewer.zoomStep(1);
+        else if (zoom === 'out') viewer.zoomStep(-1);
+        else if (zoom === 'fit-width') viewer.setZoom({ kind: 'fit-width' });
+        else if (scroll === 'screen-down') viewer.scrollByScreen(1);
+        else if (scroll === 'screen-up') viewer.scrollByScreen(-1);
+        else if (scroll) viewer.scrollToEdge(scroll);
+        return;
+      }
+    }
     const modifier = event.ctrlKey || event.metaKey;
     if (modifier && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
       event.preventDefault();
@@ -230,6 +265,14 @@
     <div><FirstPdf active={!loadError && !shownUrl && !compare.mode} otherwise={placeholderText} /></div>
   </div>
 </section>
+  {#if shownUrl && !loadError}
+    <PdfBar
+      {view}
+      onPage={(page) => viewer?.goToPage(page)}
+      onZoom={(choice) => viewer?.setZoom(choice)}
+      onStep={(direction) => viewer?.zoomStep(direction)}
+    />
+  {/if}
   {#if findOpen}
     <!-- Over the top corner of the pane, not above it: opening it must not shift the pages. -->
     <div class="find-bar" role="search">
@@ -279,6 +322,8 @@
     min-width: 0;
     min-height: 0;
     outline: none;
+    /* The bar under the pages drops words as this gets narrow (PdfBar's container queries). */
+    container: pdf-column / inline-size;
   }
   .find-bar {
     position: absolute;
