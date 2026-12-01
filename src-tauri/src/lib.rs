@@ -52,6 +52,7 @@ pub mod start;
 pub mod synctex;
 pub mod templates;
 pub mod watcher;
+pub mod word_count;
 
 use std::sync::{Arc, Mutex};
 
@@ -212,6 +213,8 @@ pub fn run() {
             figures::picture_pdf,
             commands::bibliography_index,
             commands::bibliography_health,
+            commands::document_word_count,
+            commands::count_words,
             commands::identify_paste,
             commands::paste_cite,
             commands::detect_zotero,

@@ -740,6 +740,29 @@ export interface RecentDocument {
   picture: string | null;
 }
 
+/** Words and characters of prose (S20.5c). A run of spaces between words is one space. */
+export interface TextCount {
+  words: number;
+  charactersWithSpaces: number;
+  charactersWithoutSpaces: number;
+}
+
+/** One line of the word count's list: a chapter, or a part or section, whichever is the document's
+ * highest level. `title` is `null` for the words before the first heading. */
+export interface ChapterCount {
+  title: string | null;
+  words: number;
+}
+
+export interface DocumentCount {
+  total: TextCount;
+  chapters: ChapterCount[];
+  /** Files an `\input` or `\include` names that could not be read. */
+  notRead: string[];
+  /** `false` when there is no main file and only the open file was counted. */
+  wholeDocument: boolean;
+}
+
 export const ipc = {
   /** What the window is called, in its title bar and in the list of windows (S17.5). */
   setWindowTitle: (title: string) => getCurrentWindow().setTitle(title),
@@ -832,6 +855,12 @@ export const ipc = {
    * root file. A second read of the same files `bibliographyIndex` reads, not derived from its
    * result — call after a `bibliography:changed` event, not instead of listening for one. */
   bibliographyHealth: () => invoke<Finding[]>('bibliography_health'),
+
+  /** The document's words and characters, and its words under each chapter, from the files on disk
+   * (S20.5c). With no main file, `openFile` (project-relative) is counted alone. */
+  documentWordCount: (openFile: string | null) => invoke<DocumentCount>('document_word_count', { openFile }),
+  /** A selection's words and characters, counted as the document's are. */
+  countWords: (text: string) => invoke<TextCount>('count_words', { text }),
 
   /** Which of `doi` / `arxiv` / `isbn` a pasted string looks like, or `null` for plain text —
    * S7.6's paste-to-cite, checked before offering "Cite" so a normal paste is never delayed by a
