@@ -58,6 +58,17 @@ describe('the cells of what was copied', () => {
     expect(cellsOf('"say ""hi"""\t5 " high\n')).toEqual([['say "hi"', '5 " high']]);
   });
 
+  it('a cell that only begins with a quote keeps its quote and does not take in the rows after it (S19 review)', () => {
+    expect(cellsOf('"Best" seller\t5\nOther\t6\n')).toEqual([
+      ['"Best" seller', '5'],
+      ['Other', '6'],
+    ]);
+    expect(cellsOf('"open\t1\nb\t2\n')).toEqual([
+      ['"open', '1'],
+      ['b', '2'],
+    ]);
+  });
+
   it('one cell, or text with no tab, is not a table', () => {
     expect(cellsOf('42')).toBeNull();
     expect(cellsOf('42\n')).toBeNull();

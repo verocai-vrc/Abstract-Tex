@@ -67,6 +67,8 @@ describe('a figure', () => {
   it.each([
     ['inside a figure', '\\begin{figure}\nA‸\n\\end{figure}', 'inFloat'],
     ['inside a table', '\\begin{table}\nA‸\n\\end{table}', 'inFloat'],
+    ['inside a minipage', '\\begin{minipage}{0.5\\linewidth}\nSome te‸xt.\n\\end{minipage}', 'inBox'],
+    ['in a table\'s cell', '\\begin{center}\n\\begin{tabular}{ll}\na‸ & b \\\\\n\\end{tabular}\n\\end{center}', 'inBox'],
     ['in a formula', '$a‸$', 'formula'],
     ['in a footnote', 'a\\footnote{b‸}', 'notHere'],
     ['in a caption', '\\caption{b‸}', 'notHere'],
@@ -112,6 +114,11 @@ describe('a picture near the cursor', () => {
   it('from the caption of a figure, its picture is the one changed', () => {
     const figure = '\\begin{figure}\n  \\includegraphics{a}\n  \\includegraphics{b}\n  \\caption{Ri‸ver}\n\\end{figure}';
     expect(sized(figure, 'small')).toBe(figure.replace('\\includegraphics{a}', '\\includegraphics[width=0.5\\linewidth]{a}'));
+  });
+
+  it('from the caption, a picture put out of use with % is passed over (S19 review)', () => {
+    const figure = '\\begin{figure}\n  % \\includegraphics{old.png}\n  \\includegraphics[width=3cm]{new.png}\n  \\caption{Ri‸ver}\n\\end{figure}';
+    expect(sized(figure, 'small')).toBe(figure.replace('[width=3cm]', '[width=0.5\\linewidth]'));
   });
 
   it('on its own line, the cursor anywhere on that line', () => {

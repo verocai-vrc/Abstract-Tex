@@ -13,7 +13,16 @@ export type TableEnv = 'tabular' | 'tabular*' | 'tabularx' | 'longtable' | 'xlta
 const TABLES: ReadonlySet<string> = new Set<TableEnv>(['tabular', 'tabular*', 'tabularx', 'longtable', 'xltabular']);
 
 /** Lines across a table, which belong to no row. */
-const RULES: ReadonlySet<string> = new Set(['toprule', 'midrule', 'bottomrule', 'hline', 'cline', 'cmidrule', 'addlinespace', 'endhead', 'endfirsthead', 'endfoot', 'endlastfoot']);
+const RULES: ReadonlySet<string> = new Set([
+  'toprule', 'midrule', 'bottomrule', 'hline', 'cline', 'cmidrule', 'specialrule', 'morecmidrules', 'addlinespace',
+  'arrayrulecolor', 'hhline', 'noalign', 'endhead', 'endfirsthead', 'endfoot', 'endlastfoot',
+]);
+
+/** What must stand first in a row, before its first cell. */
+const ROW_PREFIX: ReadonlySet<string> = new Set(['rowcolor']);
+
+/** What ends a row as `\\` does. */
+const isBreak = (n: Node): boolean => n.type === 'break' || (n.type === 'command' && n.name === 'tabularnewline');
 
 export interface TableCell {
   from: number;
@@ -116,7 +125,10 @@ const CAPTION: ReadonlySet<string> = new Set(['caption', 'label']);
 
 function rowsOf(text: string, nodes: readonly Node[]): TableRow[] {
   const rows: TableRow[] = [];
+  // `cellFrom` is -1 after a row's prefix (`\\rowcolor`), until its first cell begins.
   let row: { from: number; cells: TableCell[]; cellFrom: number; lastEnd: number; caption: boolean } | null = null;
+  // After a rule, its arguments: `\\cmidrule(lr){2-3}`'s `(lr)` and `{2-3}` are no row.
+  let ruleArguments = false;
   const cell = (from: number, to: number): TableCell => {
     const span = MULTICOLUMN.exec(text.slice(from, to));
     return { from, to, span: span ? Number(span[1]) : 1 };
@@ -128,13 +140,24 @@ function rowsOf(text: string, nodes: readonly Node[]): TableRow[] {
   for (const n of nodes) {
     const quiet = n.type === 'space' || n.type === 'blank' || n.type === 'comment';
     if (!row) {
-      if (quiet || (n.type === 'command' && RULES.has(n.name ?? ''))) continue;
+      if (quiet) continue;
+      if (n.type === 'command' && RULES.has(n.name ?? '')) {
+        ruleArguments = true;
+        continue;
+      }
+      if (ruleArguments && (n.type === 'group' || (n.type === 'text' && /^\([^()]*\)$/.test(text.slice(n.from, n.to))))) continue;
+      ruleArguments = false;
+      if (n.type === 'command' && ROW_PREFIX.has(n.name ?? '')) {
+        row = { from: n.from, cells: [], cellFrom: -1, lastEnd: n.to, caption: false };
+        continue;
+      }
       row = { from: n.from, cells: [], cellFrom: n.from, lastEnd: n.from, caption: true };
     }
+    if (row.cellFrom < 0 && !quiet) row.cellFrom = n.from;
     if (n.type === 'amp') {
       row.cells.push(cell(row.cellFrom, n.from));
       row.cellFrom = n.to;
-    } else if (n.type === 'break') {
+    } else if (isBreak(n)) {
       row.cells.push(cell(row.cellFrom, n.from));
       end(rowEnd(text, n.to));
       continue;
@@ -146,6 +169,7 @@ function rowsOf(text: string, nodes: readonly Node[]): TableRow[] {
   }
   const last = row as { cells: TableCell[]; cellFrom: number; lastEnd: number } | null;
   if (last) {
+    if (last.cellFrom < 0) last.cellFrom = last.lastEnd;
     last.cells.push(cell(last.cellFrom, Math.max(last.cellFrom, last.lastEnd)));
     end(last.lastEnd);
   }
@@ -210,7 +234,7 @@ const emptyRows = (indent: string, rows: number, columns: number): string[] => A
 /** A table around `rows` (their lines, written at `indent` for where they go): what *Table* writes and what a
  * pasted range becomes. `list` is the column list; with no `X` in it, a `tabular` (or a `longtable`), since
  * `tabularx` needs one. */
-function tableAround(list: string, rows: (indent: string) => string[], family: Family, label: string, text: string, from: number, to: number): Edit {
+function tableAround(list: string, rows: (indent: string) => string[], family: Family, label: string, text: string, from: number, to: number, twoColumns = false): Edit {
   const wide = list.includes('X');
   const inner = wide ? `tabularx}{\\linewidth}{${list}` : `tabular}{${list}`;
   const innerEnd = wide ? 'tabularx' : 'tabular';
@@ -219,7 +243,8 @@ function tableAround(list: string, rows: (indent: string) => string[], family: F
     return afterParagraph(text, from, to, block.join('\n'), null);
   }
   const lines = rows('  ');
-  if (lines.length > LONG_TABLE && family !== 'beamer') {
+  // longtable and xltabular stop the build in two columns ("not in 1-column mode").
+  if (lines.length > LONG_TABLE && family !== 'beamer' && !twoColumns) {
     const [open, end] = wide ? [`xltabular}{\\linewidth}{${list}`, 'xltabular'] : [`longtable}{${list}`, 'longtable'];
     const block = [`\\begin{${open}}`, '  \\caption{}', `  \\label{${label}} \\\\`, ...body('  ', lines, true), `\\end{${end}}`];
     return afterParagraph(text, from, to, block.join('\n'), '\\caption{');
@@ -242,10 +267,10 @@ function tableAround(list: string, rows: (indent: string) => string[], family: F
  * ends in. The cursor lands in its caption. Over [`LONG_TABLE`] rows, an `xltabular` that breaks across pages;
  * in a letter or a CV, the `tabularx` alone, centred.
  */
-export function insertTable(text: string, from: number, to: number, rows: number, columns: number, family: Family, label: string): Edit | Declined {
+export function insertTable(text: string, from: number, to: number, rows: number, columns: number, family: Family, label: string, twoColumns = false): Edit | Declined {
   const refused = whyNoFigureHere(text, from, to);
   if (refused) return { declined: refused };
-  return tableAround('X'.repeat(columns), (indent) => emptyRows(indent, rows, columns), family, label, text, from, to);
+  return tableAround('X'.repeat(columns), (indent) => emptyRows(indent, rows, columns), family, label, text, from, to, twoColumns);
 }
 
 /** Rows of cells as a table writes them, at `indent`; the signs written as LaTeX needs them. */
@@ -272,7 +297,7 @@ export function tableFromCells(cells: readonly (readonly string[])[], family: Fa
  * the cursor's row (or the line the cursor is on, between rows), when they have as many cells as it has
  * columns. The cursor goes in the caption, or after the rows.
  */
-export function pasteCells(text: string, from: number, to: number, cells: readonly (readonly string[])[], family: Family, label: string): Edit | Declined {
+export function pasteCells(text: string, from: number, to: number, cells: readonly (readonly string[])[], family: Family, label: string, twoColumns = false): Edit | Declined {
   const shape = tableAt(text, from, to);
   if (shape) {
     if (cells[0]!.length !== columnCount(shape)) return { declined: 'columnsDiffer' };
@@ -316,7 +341,7 @@ export function pasteCells(text: string, from: number, to: number, cells: readon
   }
   const refused = whyNoFigureHere(text, from, to);
   if (refused) return { declined: refused };
-  return tableAround(columnList(cells), (indent) => cells.map((row) => rowsFromCells([row], indent)), family, label, text, from, to);
+  return tableAround(columnList(cells), (indent) => cells.map((row) => rowsFromCells([row], indent)), family, label, text, from, to, twoColumns);
 }
 
 /** The grid of *Table*: rows 1 to 10, columns 1 to 8. */
@@ -372,7 +397,7 @@ function rowIndent(text: string, row: TableRow): string | null {
 
 const endsInBreak = (text: string, row: TableRow): boolean => {
   const last = row.cells[row.cells.length - 1];
-  return last !== undefined && text.startsWith('\\\\', last.to);
+  return last !== undefined && (text.startsWith('\\\\', last.to) || text.startsWith('\\tabularnewline', last.to));
 };
 
 /** An empty row of `cells` cells, the cursor's place in it at its start. */

@@ -599,6 +599,7 @@ export type Reason =
   | 'onlyTex'
   | 'conflict'
   | 'inFloat'
+  | 'inBox'
   | 'noPicture'
   | 'noTable'
   | 'mergedCells'

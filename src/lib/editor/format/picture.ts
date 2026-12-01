@@ -17,6 +17,9 @@ export const WIDTH = '0.8\\linewidth';
 /** Environments a figure or a table cannot stand in: floats do not nest. */
 const FLOATS: ReadonlySet<string> = new Set(['figure', 'figure*', 'table', 'table*', 'wrapfigure', 'wraptable']);
 
+/** Boxes, and a table's cells: a float in one does not build ("Not in outer par mode"). */
+const BOXES: ReadonlySet<string> = new Set(['minipage', 'tabular', 'tabular*', 'tabularx', 'longtable', 'xltabular', 'array']);
+
 /** What begins a line that is no longer the paragraph before it. */
 const NOT_PROSE = /^[ \t]*(?:\\(?:begin|end)\{|\\item\b|\\\[|\\(?:part|chapter|section|subsection|subsubsection|paragraph|subparagraph)\b|$)/;
 
@@ -57,6 +60,7 @@ export function whyNoFigureHere(text: string, from: number, to: number): Reason 
   const nodes = tree(text);
   const around = enclosing(nodes, from, to);
   if (around.some((n) => n.type === 'env' && FLOATS.has(n.name!))) return 'inFloat';
+  if (around.some((n) => n.type === 'env' && BOXES.has(`${n.name}${n.star ? '*' : ''}`))) return 'inBox';
   return whyNoBlockHere(text, nodes, from, to);
 }
 
@@ -80,11 +84,15 @@ export function insertFigure(text: string, from: number, to: number, written: st
   const refused = whyNoFigureHere(text, from, to);
   if (refused) return declined(refused);
   const include = `\\includegraphics[width=${WIDTH}]{${written}}`;
-  const floats = family !== 'letter' && family !== 'moderncv';
-  const block = floats
+  const block = floats(family)
     ? `\\begin{figure}[htbp]\n  \\centering\n  ${include}\n  \\caption{}\n  \\label{${label}}\n\\end{figure}`
     : `\\begin{center}\n  ${include}\n\\end{center}`;
-  return afterParagraph(text, from, to, block, floats ? '\\caption{' : null);
+  return afterParagraph(text, from, to, block, floats(family) ? '\\caption{' : null);
+}
+
+/** Whether a picture of this kind of document is a figure; a letter's and a CV's are only centred. */
+export function floats(family: Family): boolean {
+  return family !== 'letter' && family !== 'moderncv';
 }
 
 /**
@@ -136,6 +144,8 @@ function includesIn(text: string, from: number, to: number): Include[] {
   const found: Include[] = [];
   for (const match of text.slice(from, to).matchAll(INCLUDE)) {
     const start = from + match.index;
+    const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+    if (commentStart(text.slice(lineStart, start)) < start - lineStart) continue; // put out of use with %
     const end = start + match[0].length;
     const bracket = match[0].indexOf('[');
     const brace = match[0].lastIndexOf('{');
@@ -170,7 +180,7 @@ function includeAt(text: string, from: number, to: number): Include | null {
   const start = text.lastIndexOf('\n', to - 1) + 1;
   let end = text.indexOf('\n', to);
   if (end < 0) end = text.length;
-  const [onLine] = includesIn(text, start, start + commentStart(text.slice(start, end)));
+  const [onLine] = includesIn(text, start, end);
   if (onLine) return onLine;
   const figure = enclosing(tree(text), from, to).find((n) => n.type === 'env' && FLOATS.has(n.name!));
   return figure ? (includesIn(text, figure.from, figure.to)[0] ?? null) : null;

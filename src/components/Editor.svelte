@@ -19,7 +19,7 @@
   import { look } from '../lib/look.svelte';
   import { startScreen } from '../lib/start.svelte';
   import { factsMayHaveChanged, setActiveView } from '../lib/editor/active-view.svelte';
-  import { dropPictures, format, pastePicture, pasteSheet, pictureFromClipboard, sheetTooBig } from '../lib/format-controller.svelte';
+  import { dropPictures, format, pastePicture, pasteSheet, pictureFromClipboard, readDocumentLabels, sheetTooBig } from '../lib/format-controller.svelte';
   import { ipc } from '../lib/ipc';
   import { dropPlace, picturesChanged, showDropAt } from '../lib/editor/pictures';
   import { picturesAmong } from '../lib/editor/picture-paste';
@@ -173,6 +173,11 @@
       if (picturesAmong([event.path]).pictures.length > 0) current.dispatch({ effects: picturesChanged.of(null) });
     });
     return () => void unlisten.then((stop) => stop());
+  });
+  // A new table's label must be free in the document's other files too: theirs are read when a file comes
+  // to the front, as a table cannot wait for the disk.
+  $effect(() => {
+    if (app.activePath) void readDocumentLabels();
   });
   $effect(() => {
     const path = app.activePath;

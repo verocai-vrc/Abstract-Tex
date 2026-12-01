@@ -82,7 +82,7 @@ const { documentSettings, forgetSettings, readSettings, settingsMayHaveChanged }
 const { format, goToToolbar, closeSigns, linkAsk, makeLink, nameOf, pressNeeding, putSign, signsAsk, toggleToolbar } = await import('./format-controller.svelte');
 const { SIGNS } = await import('./editor/format/signs');
 const { citeAsk, citeKey, citeTyped } = await import('./format-controller.svelte');
-const { cancelTable, insertTableOf, pasteSheet, tableAsk } = await import('./format-controller.svelte');
+const { cancelTable, insertTableOf, pasteSheet, readDocumentLabels, tableAsk } = await import('./format-controller.svelte');
 const { bibliography } = await import('./bibliography.svelte');
 const { referenceAsk, referTo, closeReference } = await import('./format-controller.svelte');
 const { pageAsk, closePage, usePage } = await import('./format-controller.svelte');
@@ -574,6 +574,36 @@ describe('what S18.11 adds', () => {
     expect(now).not.toContain('{xltabular}');
     expect(now).toContain('\\label{tab:table-2}\n  \\begin{tabularx}{\\linewidth}{XX}');
     expect(activeEditor.view!.state.sliceDoc(activeEditor.view!.state.selection.main.head - 9, activeEditor.view!.state.selection.main.head + 1)).toBe('\\caption{}');
+  });
+
+  it('a new label is free across the document: its open files and those on the disk (S19 review)', async () => {
+    disk.clear();
+    disk.set('ch1.tex', 'A table.\n\\label{tab:table-1}\n');
+    tabs.set('ch2.tex', document('ch2.tex', 'Another.\n\\label{tab:table-2}\n'));
+    app.project = { rootDir: '/a', rootFile: 'main.tex', documentFiles: ['main.tex', 'ch1.tex', 'ch2.tex'] } as unknown as ProjectInfo;
+    try {
+      const { doc } = inFront('main.tex', MAIN, 'words');
+      await known(said());
+      await readDocumentLabels();
+      insertTableOf(2, 2);
+      expect(doc.text()).toContain('\\label{tab:table-3}');
+    } finally {
+      tabs.delete('ch2.tex');
+      app.project = null;
+    }
+  });
+
+  it('a long table in two columns is a table that does not break: longtable cannot be in two columns (S19 review)', async () => {
+    for (const over of [
+      { class: { name: 'article', options: ['twocolumn'], place: { file: 'main.tex', line: 1, text: '' } } },
+      { class: { name: 'IEEEtran', options: ['conference'], place: { file: 'main.tex', line: 1, text: '' } } },
+    ]) {
+      const { doc } = inFront('main.tex', MAIN, 'words');
+      await known(said(over));
+      insertTableOf(41, 2);
+      expect(doc.text(), over.class.name).not.toContain('xltabular');
+      expect(doc.text(), over.class.name).toContain('\\begin{table}[htbp]');
+    }
   });
 
   it('a long table brings xltabular instead of tabularx (S19.9)', async () => {
@@ -1084,6 +1114,22 @@ describe('Picture ▸ From a file…', () => {
     await settle();
     expect(doc.text().indexOf('figures/a.png')).toBeLessThan(doc.text().indexOf('figures/b.png'));
     expect(doc.text()).toContain('\\label{fig:b}');
+  });
+
+  it('in a letter, several chosen stay together where the cursor was, not after the next paragraph (S19 review)', async () => {
+    picked.paths = ['/x/a.png', '/x/b.png'];
+    const letter = BODY.replace('{article}', '{letter}');
+    const { doc } = inFront('main.tex', letter, 'words');
+    await known(said({ loaded: ['graphicx'], class: { name: 'letter', options: [], place: { file: 'main.tex', line: 1, text: '' } } }));
+    format('picture:file');
+    await settle();
+    placing.shift()!.resolve(placed('figures/a.png'));
+    await settle();
+    placing.shift()!.resolve(placed('figures/b.png'));
+    await settle();
+    const text = doc.text();
+    expect(text.indexOf('figures/a.png')).toBeLessThan(text.indexOf('figures/b.png'));
+    expect(text.indexOf('figures/b.png')).toBeLessThan(text.indexOf('more'));
   });
 
   it('a kind no engine reads is said, and nothing is written', async () => {

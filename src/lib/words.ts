@@ -276,6 +276,7 @@ export const words = {
       noteInHeading: 'A heading cannot hold a footnote.',
       notHere: 'This cannot go inside a list, a table, a quotation or the like. Put the cursor outside it.',
       inFloat: 'A picture or a table cannot go inside another. Put the cursor outside this one.',
+      inBox: 'A picture or a table cannot go inside a box or a table. Put the cursor after it.',
       noPicture: 'Put the cursor on a picture first: on its line, or in its caption.',
       noTable: 'Put the cursor in a row of a table first.',
       mergedCells: 'This column has merged cells. Change it by hand.',

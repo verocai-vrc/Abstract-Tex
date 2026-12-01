@@ -19,7 +19,7 @@ import { bibliographyRefusal, insertCite, whereTheyGo } from './editor/format/ci
 import { insertReference, labelFor, labelled, labelsIn, referenceTo, scanTargets, type Target } from './editor/format/targets';
 import { picturesAmong } from './editor/picture-paste';
 import { addColumn, addRow, deleteColumn, deleteRow, insertTable, pasteCells, tableLabel } from './editor/format/table';
-import { insertFigure, PICTURE_SIZE_CHOICES, pictureLabel, replacePicture, setPictureSize, type PictureSize } from './editor/format/picture';
+import { floats, insertFigure, PICTURE_SIZE_CHOICES, pictureLabel, replacePicture, setPictureSize, type PictureSize } from './editor/format/picture';
 import { live } from './live.svelte';
 import { bibliography } from './bibliography.svelte';
 import { ipc } from './ipc';
@@ -674,13 +674,14 @@ export async function placeAndInsert(place: () => Promise<PlacedPicture | null>,
     return null;
   }
   if (placed === null) return null; // there was no picture, and nothing to say
+  await readDocumentLabels();
   if (!view || activeEditor.view !== view || app.activePath !== path) {
     tell(words.pictures.elsewhere(placed.written));
     return null;
   }
   const at = typeof after === 'function' ? after() : after;
   if (at !== undefined && at <= view.state.doc.length) view.dispatch({ selection: { anchor: at } });
-  const label = pictureLabel(placed.written, labelsIn(view.state.doc.toString()));
+  const label = pictureLabel(placed.written, documentLabels(view));
   const before = app.notice;
   const reason = pressNeeding([GRAPHICX], (text, from, to) => insertFigure(text, from, to, placed.written, label, family()));
   if (reason) return null;
@@ -691,6 +692,10 @@ export async function placeAndInsert(place: () => Promise<PlacedPicture | null>,
   app.notice = said.join(' ');
   const text = view.state.doc.toString();
   const caret = view.state.selection.main.head;
+  // In a figure the cursor is in its caption, and the figure closes after it. In a letter's `center` it is
+  // already past the block, at the next paragraph: the block closed before it.
+  const centred = text.lastIndexOf('\\end{center}', caret);
+  if (!floats(family()) && centred >= 0) return centred + '\\end{center}'.length;
   const closes = text.slice(caret).match(/\\end\{(?:figure|center)\}/);
   return closes ? caret + closes.index! + closes[0].length : caret;
 }
@@ -698,6 +703,48 @@ export async function placeAndInsert(place: () => Promise<PlacedPicture | null>,
 // ---------------------------------------------------------------------------
 // Tables (S19.9)
 // ---------------------------------------------------------------------------
+
+/** The labels of the document's files that are not open, as last read from the disk. */
+const labelsOnDisk = new Map<string, ReadonlySet<string>>();
+
+/** Reads again the labels of the document's files that are not open: a new label is free among them too.
+ * Done when a document comes to the front and before a picture goes in; a paste cannot wait for it. */
+export async function readDocumentLabels(): Promise<void> {
+  const files = app.project?.documentFiles ?? [];
+  await Promise.all(
+    files
+      .filter((file) => !openDocument(file))
+      .map(async (file) => {
+        try {
+          labelsOnDisk.set(file, labelsIn(await ipc.readFile(file)));
+        } catch {
+          labelsOnDisk.delete(file); // unread: its labels are not known
+        }
+      }),
+  );
+}
+
+/** Every label of the document: the text in front, its other open files, and the rest as last read. */
+function documentLabels(view: EditorView): Set<string> {
+  const taken = labelsIn(view.state.doc.toString());
+  for (const file of app.project?.documentFiles ?? []) {
+    if (file === app.activePath) continue;
+    const open = openDocument(file);
+    for (const label of open ? labelsIn(open.text()) : (labelsOnDisk.get(file) ?? [])) taken.add(label);
+  }
+  return taken;
+}
+
+/** Whether the document is set in two columns: its class's option, or a class that is by default. */
+function inTwoColumns(): boolean {
+  const named = documentSettings.current?.class;
+  if (!named) return false;
+  const options = new Set(named.options.map((option) => option.trim()));
+  if (options.has('twocolumn')) return true;
+  if (options.has('onecolumn')) return false;
+  if (named.name === 'IEEEtran') return !options.has('draftcls') && !options.has('draftclsnofoot');
+  return named.name === 'acmart' && ['sigconf', 'sigplan'].some((format) => options.has(format));
+}
 
 const BOOKTABS: Need = { package: 'booktabs', line: '\\usepackage{booktabs}', command: '\\toprule' };
 const TABULARX: Need = { package: 'tabularx', line: '\\usepackage{tabularx}', command: '\\begin{tabularx}' };
@@ -717,8 +764,8 @@ export function insertTableOf(rows: number, columns: number): void {
   tableAsk.open = false;
   const view = activeEditor.view;
   if (!view) return;
-  const label = tableLabel(new Set(labelsIn(view.state.doc.toString())));
-  pressNeeding([BOOKTABS, TABULARX, XLTABULAR], (text, from, to) => insertTable(text, from, to, rows, columns, family(), label));
+  const label = tableLabel(documentLabels(view));
+  pressNeeding([BOOKTABS, TABULARX, XLTABULAR], (text, from, to) => insertTable(text, from, to, rows, columns, family(), label, inTwoColumns()));
   view.focus();
   // The window, as it goes, gives the focus back to what opened it (More, say): the caption is where it goes.
   void tick().then(() => view.focus());
@@ -730,8 +777,8 @@ export function insertTableOf(rows: number, columns: number): void {
  * said, and nothing is pasted.
  */
 export function pasteSheet(cells: string[][], view: EditorView): boolean {
-  const label = tableLabel(new Set(labelsIn(view.state.doc.toString())));
-  const press: Press = (text, from, to) => pasteCells(text, from, to, cells, family(), label);
+  const label = tableLabel(documentLabels(view));
+  const press: Press = (text, from, to) => pasteCells(text, from, to, cells, family(), label, inTwoColumns());
   const tried = pressOn(view.state, press);
   if ('declined' in tried) {
     if (tried.declined !== 'columnsDiffer') return false;

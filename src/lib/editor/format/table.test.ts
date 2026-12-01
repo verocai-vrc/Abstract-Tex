@@ -154,6 +154,15 @@ describe('the columns a table has', () => {
   });
 });
 
+describe('a long table in two columns', () => {
+  it('is a table that does not break, as longtable cannot be in two columns', () => {
+    const made = insertTable('Words.', 6, 6, 41, 2, 'article', 'tab:table-1', true);
+    const text = 'declined' in made ? made.declined : made.changes[0]!.insert;
+    expect(text).toContain('\\begin{table}[htbp]');
+    expect(text).not.toContain('xltabular');
+  });
+});
+
 describe('a long table', () => {
   it('has no row in its caption line', () => {
     const text = '\\begin{xltabular}{\\linewidth}{XX}\n  \\caption{Rain.}\n  \\label{tab:a} \\\\\n  \\toprule\n  a & b \\\\\n  \\midrule\n  \\endhead\n  c & d \\\\\n\\end{xltabular}';
@@ -280,6 +289,21 @@ describe('rows and columns by button', () => {
     expect(pressed(PRESS.rowBelow!, once)).toBe('{lll}\n    &  &  \\\\\n    &  &  \\\\\n   ‸ &  &  \\\\');
     expect(pressed(PRESS.rowAbove!, '{ll}\n    &  \\\\\n    a‸ & b \\\\')).toBe('{ll}\n    &  \\\\\n    ‸ &  \\\\\n    a & b \\\\');
     expect(pressed(PRESS.rowAbove!, '{ll}\n     ‸&  \\\\')).toBe('{ll}\n    ‸ &  \\\\\n     &  \\\\');
+  });
+
+  it('a rule with arguments, \\specialrule, \\rowcolor and \\tabularnewline are understood (S19 review)', () => {
+    const ruled = '{lll}\na & b & c \\\\\n\\cmidrule(lr){2-3}\nd‸ & e & f \\\\';
+    expect(pressed(PRESS.columnLeft!, ruled)).toBe('{llll}\n& a & b & c \\\\\n\\cmidrule(lr){2-3}\n& d‸ & e & f \\\\');
+    expect(pressed(PRESS.rowAbove!, ruled)).toBe('{lll}\na & b & c \\\\\n\\cmidrule(lr){2-3}\n‸ &  &  \\\\\nd & e & f \\\\');
+    expect(pressed(PRESS.deleteRow!, ruled)).toBe('{lll}\n‸a & b & c \\\\\n\\cmidrule(lr){2-3}');
+    expect(pressed(PRESS.columnRight!, '{ll}\na‸ & b \\\\\n\\specialrule{1pt}{2pt}{2pt}\nc & d \\\\')).toBe(
+      '{lll}\na‸ &  & b \\\\\n\\specialrule{1pt}{2pt}{2pt}\nc &  & d \\\\',
+    );
+    expect(pressed(PRESS.columnLeft!, '{ll}\n\\rowcolor{gray} a‸ & b \\\\')).toBe('{lll}\n\\rowcolor{gray} & a‸ & b \\\\');
+    expect(pressed(PRESS.deleteColumn!, '{ll}\n\\rowcolor{gray} a‸ & b \\\\')).toBe('{l}\n\\rowcolor{gray} ‸b \\\\');
+    const lyx = '{ll}\na‸ & b \\tabularnewline\nc & d \\tabularnewline';
+    expect(pressed(PRESS.columnRight!, lyx)).toBe('{lll}\na‸ &  & b \\tabularnewline\nc &  & d \\tabularnewline');
+    expect(pressed(PRESS.rowBelow!, lyx)).toBe('{ll}\na & b \\tabularnewline\n‸ &  \\\\\nc & d \\tabularnewline');
   });
 
   it('the only row or column is not deleted: lastOne', () => {
