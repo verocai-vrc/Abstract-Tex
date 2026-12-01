@@ -61,6 +61,12 @@ it('finds the four palettes', () => {
   expect(Object.keys(palettes)).toEqual(['light', 'dark', 'contrast-light', 'contrast-dark']);
 });
 
+it("draws the PDF scroll bar's thumb at 3:1 against its track in every look", () => {
+  for (const [look, palette] of Object.entries(palettes)) {
+    expect(contrast(rgb(palette['scrollbar-thumb']!), rgb(palette['scrollbar-track']!)), look).toBeGreaterThanOrEqual(3);
+  }
+});
+
 describe.each(Object.entries(palettes))('%s', (name, palette) => {
   const isHighContrast = name.startsWith('contrast');
   const enough = isHighContrast ? 7 : 4.5;
