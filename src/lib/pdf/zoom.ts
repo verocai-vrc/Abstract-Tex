@@ -40,10 +40,17 @@ export function nextStep(percent: number, direction: 1 | -1): number {
   return below.length > 0 ? below[below.length - 1]! : ZOOM_MIN_PERCENT;
 }
 
-/** One notch of `Ctrl` + wheel: ×1.1 towards the reader (a negative `deltaY`), ×0.9 away. */
+/** `Ctrl` + wheel: a notch (`deltaY` of 100 or more either way) is ×1.1 towards the reader (a negative
+ * `deltaY`) or ×0.9 away. A trackpad pinch sends many small events, so a smaller `deltaY` is that fraction of
+ * a notch, and always at least one percent, or a slow pinch would not move at all. A wheel that did not turn
+ * (`deltaY` 0) changes nothing. */
 export function wheelPercent(percent: number, deltaY: number): number {
-  const factor = deltaY < 0 ? 1.1 : 0.9;
-  return clampPercent(Math.round(percent * factor));
+  if (deltaY === 0) return percent;
+  const direction = deltaY < 0 ? 1 : -1;
+  const share = Math.min(1, Math.abs(deltaY) / 100);
+  let next = clampPercent(Math.round(percent * (1 + direction * 0.1 * share)));
+  if (next === percent && clampPercent(percent + direction) !== percent) next = percent + direction;
+  return next;
 }
 
 /** The pdf.js scale for a choice. `presets` are pdf.js's own `page-width` and `page-fit` scales for the

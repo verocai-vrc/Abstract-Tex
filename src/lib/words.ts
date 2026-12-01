@@ -427,8 +427,10 @@ export const words = {
   /** The bar under the PDF's pages (S20.3). */
   pdfBar: {
     page: 'Page',
-    of: (pages: number) => `of ${pages}`,
+    /** `pages` is already grouped for reading (`1,234`); before the first PDF is drawn there are none to say. */
+    of: (pages: string) => `of ${pages}`,
     pageLabel: 'Page number',
+    group: 'Pages and zoom',
     zoom: 'Zoom',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',

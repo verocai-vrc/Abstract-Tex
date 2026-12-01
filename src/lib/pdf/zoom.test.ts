@@ -29,6 +29,15 @@ describe('zoom', () => {
     expect(wheelPercent(100, 120)).toBe(90);
     expect(wheelPercent(390, -120)).toBe(400);
   });
+  it('does not move for a wheel that did not turn, and a pinch moves by what it sent', () => {
+    expect(wheelPercent(100, 0)).toBe(100);
+    // A trackpad pinch sends many small events: each is a fraction of a notch, never a whole one.
+    expect(wheelPercent(100, -5)).toBe(101);
+    expect(wheelPercent(100, 5)).toBe(99);
+    expect(wheelPercent(100, -1)).toBe(101); // it still moves, so a slow pinch is not stuck
+    expect(wheelPercent(100, 1)).toBe(99);
+    expect(wheelPercent(100, -240)).toBe(110); // a fast wheel is one notch, not two
+  });
   it('reads the percentage of a pdf.js scale', () => {
     expect(percentOf(0.8712)).toBe(87);
     expect(percentOf(1)).toBe(100);

@@ -6,6 +6,7 @@
   import type { MenuGroup } from '../lib/format-bar';
   import { handledByInputMethod } from '../lib/keys';
   import type { PdfView } from '../lib/pdf/viewer';
+  import { formatCount } from '../lib/word-count';
   import { pageFromInput, percentOf, ZOOM_LIST, type ZoomChoice } from '../lib/pdf/zoom';
   import { words } from '../lib/words';
 
@@ -38,12 +39,15 @@
     if (event.key === 'Enter') {
       event.preventDefault();
       const page = pageFromInput(box.value, view.pages);
+      // Done typing: the box follows the scroll again, though it keeps the focus.
+      editing = false;
       if (page === null) putBack(box);
       else onPage(page);
       box.select();
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
+      editing = false;
       putBack(box);
     }
   }
@@ -66,7 +70,9 @@
   });
 </script>
 
-<div class="pdf-bar" role="toolbar" aria-label={words.pdfBar.zoom}>
+<!-- A group, not a toolbar: the toolbar pattern promises one Tab stop and arrow keys, and each control here is
+     its own Tab stop (S20.10). -->
+<div class="pdf-bar" role="group" aria-label={words.pdfBar.group}>
   <label class="page">
     <span class="page-word">{words.pdfBar.page}</span>
     <!-- No aria-live: a page change is not read out on every scroll (design §7). -->
@@ -76,8 +82,8 @@
       size="3"
       aria-label={words.pdfBar.pageLabel}
       bind:value={typed}
+      oninput={() => (editing = true)}
       onfocus={(event) => {
-        editing = true;
         justFocused = true;
         event.currentTarget.select();
       }}
@@ -92,7 +98,7 @@
       }}
       onkeydown={onPageKeydown}
     />
-    <span class="of">{words.pdfBar.of(view.pages)}</span>
+    <span class="of">{view.pages > 0 ? words.pdfBar.of(formatCount(view.pages)) : ''}</span>
   </label>
   <span class="spacer"></span>
   <button class="ghost icon" aria-label={words.pdfBar.zoomOut} title={words.pdfBar.zoomOutTitle} onclick={() => onStep(-1)}>

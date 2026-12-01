@@ -34,3 +34,22 @@ describe('the writing area, for the word count', () => {
     expect(source).toMatch(/!isCitingSource\(path\)/);
   });
 });
+
+describe('the bar under the PDF', () => {
+  const source = read('PdfBar.svelte');
+
+  it('is a group, since each control is its own Tab stop, and says what it holds', () => {
+    expect(source).not.toMatch(/role="toolbar"/);
+    expect(source).toContain('aria-label={words.pdfBar.group}');
+  });
+
+  it('follows the scroll again once Enter or Escape is pressed, though the box keeps the focus', () => {
+    const keydown = source.slice(source.indexOf('function onPageKeydown'), source.indexOf('const zoomGroups'));
+    expect(keydown.match(/editing = false/g)?.length).toBe(2);
+    expect(source).toMatch(/oninput=\{\(\) => \(editing = true\)\}/);
+  });
+
+  it('groups the digits of the page count and says nothing before a PDF is drawn', () => {
+    expect(source).toContain('view.pages > 0 ? words.pdfBar.of(formatCount(view.pages)) :');
+  });
+});
