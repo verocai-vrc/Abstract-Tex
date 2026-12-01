@@ -118,6 +118,12 @@ describe('every item of the bar, of More and of its menus', async () => {
     expect(commands.find((command) => command.id === 'toolbar:toggle')?.title).toBe(words.format.hide);
   });
 
+  it('says why, in a sentence, for every reason a picture or table button gives (S19.12)', () => {
+    for (const reason of ['inFloat', 'noPicture', 'noTable', 'mergedCells', 'tableByHand', 'lastOne', 'columnsDiffer'] as const) {
+      expect(words.format.reasons[reason], reason).toMatch(/^[A-Z].*\.$/);
+    }
+  });
+
   it('has a name no other has, and words for its tooltip', () => {
     const names = items.map(nameOf);
     expect(names.filter((name, i) => !name || names.indexOf(name) !== i)).toEqual([]);

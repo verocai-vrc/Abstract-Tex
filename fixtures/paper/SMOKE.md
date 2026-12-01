@@ -55,6 +55,22 @@ On a copy of the essay template, at 1366 × 768.
    window and scrolls. Both high-contrast looks.
 8. A selected heading, then the bulleted list: "Put the cursor in a paragraph, or on an empty line."
 
+## §0c Pictures and tables (S19)
+
+The exit demo, on a copy of the essay template, at 1366 × 768, by someone who has only used Word.
+
+1. In the first paragraph, *Picture* → *From a file…*, a photo from the phone's folder: a `figure` after
+   the paragraph, the cursor in its caption, a small picture under the `\includegraphics` line, the file
+   in `figures/`. Type a caption.
+2. *Picture* on its line → *Small picture*: `width=0.5\linewidth`, and the PDF agrees.
+3. Copy a 4 × 3 range with a header in LibreOffice Calc (or Excel), paste it after the next paragraph:
+   a table with three rules, the number columns on the right, the cursor in its caption. Type one.
+4. In its second row, *Table* → *Row below*, *Column right*, then *Delete column*: the table as before
+   plus one empty row.
+5. *Cross-reference* to the picture and to the table: *Figure 1* and *Table 1* in the PDF.
+6. *Save PDF…*. Both high-contrast looks and 200%: the small picture, the grid and its lines readable.
+7. Rename the photo in the folder: the small picture says the file is not there; rename it back.
+
 ## §1 First run and the write loop (S1.10, v0.1 exit)
 
 1. The tree shows `main.tex` with a `root` badge; the editor shows it highlighted; the status

@@ -327,6 +327,16 @@ export const words = {
         'Select the words and press B on the toolbar above your text, or Ctrl B (⌘ B on a Mac); I and U beside it make italics and underline. For a heading, put the cursor in the line and choose Heading 1, 2 or 3 in the list that says “Normal text”, near the left of the toolbar. More, at its right end, has the rest: strikethrough, symbols, a page break, the table of contents. If the toolbar is hidden, press Ctrl K (⌘ K on a Mac), type “show the toolbar” and press Enter.',
     },
     {
+      question: 'How do I put in a picture?',
+      answer:
+        'Put the cursor in the paragraph it should follow, press “Picture” on the toolbar and choose “From a file…”. You can also paste a picture you copied, or drag picture files onto your text. A copy goes in the document’s folder, the picture appears under its paragraph with a caption to fill in, and a small picture shows it in your text. To make it smaller or larger, or to change it for another, put the cursor on its line and press “Picture” again.',
+    },
+    {
+      question: 'How do I make a table?',
+      answer:
+        'Put the cursor in the paragraph it should follow, press “Table” on the toolbar and choose a size on the grid, or “Other size…”. Type the caption, then fill in the cells between the & signs; each row ends with \\\\. To add or delete a row or a column, put the cursor in the table and press “Table” again. A range copied in Excel, LibreOffice Calc or Google Sheets becomes a table when you paste it.',
+    },
+    {
       question: 'How do I change the letters, the size or the margins?',
       answer:
         'Press Page, at the right end of the toolbar. It shows the letters, the size, the spacing, the paper and the margins of the whole document as they are now. Change what you want and press “Use these”; the PDF is made again with them. Some kinds of document, such as slides or a CV, set some of these their own way, and Page says where.',

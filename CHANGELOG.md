@@ -5,6 +5,24 @@ with one exception, v0.9.0, explained in its entry.
 
 ## Unreleased
 
+### Pictures and tables
+
+- **A picture** goes in by *Picture* → *From a file…*, by pasting a screenshot or a browser's *Copy
+  image*, or by dropping files on the text. A copy goes in the document's folder (`figures/`, under a
+  safe name; GIF, WebP, BMP and TIFF become PNG), in a `figure` after the paragraph, with a caption to
+  fill in and a label. *Picture* on its line makes it small, medium or full width, or replaces it.
+- **Small pictures in the text**, under each `\includegraphics` line; a missing file says so. They can be
+  turned off in *Text and colours*.
+- **A table** by *Table*: a grid of up to 10 × 8, or *Other size…* up to 200 rows and 20 columns, with
+  three rules (`booktabs`), text that wraps (`tabularx`) and the cursor in its caption. Over 40 rows it
+  breaks across pages. In a table, *Table* adds a row above or below, a column left or right, and deletes
+  a row or a column; a column with merged cells is left to you, with a sentence.
+- **A range pasted from a spreadsheet** (LibreOffice Calc, Excel, Google Sheets) becomes a table, its
+  number columns right-aligned; inside a table, its rows join it.
+- The lines these need (`graphicx`, `booktabs`, `tabularx`, `xltabular`, `longtable`) are added once, among
+  the settings. Every template builds with pictures of each kind and tables, on Tectonic and pdfLaTeX.
+- Help says how to put in a picture and how to make a table.
+
 ### A toolbar, as in Word
 
 Written for someone who has only used Word: what the buttons write is ordinary LaTeX, in sight.

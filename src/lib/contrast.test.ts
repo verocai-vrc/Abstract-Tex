@@ -185,3 +185,18 @@ it('the start screen draws no faint text and no faint box', () => {
     );
   expect(faded).toEqual([":global(.start [aria-disabled='true'])"]);
 });
+
+// S19.12: what is drawn among the text for pictures: the box of one that is not there or cannot be shown, and
+// the line where dropped pictures will go. In colours checked above, and at their full strength.
+it('the box of a missing picture and the drop marker are drawn in checked colours (S19.12)', () => {
+  const source = readFileSync(path.resolve('src/lib/editor/pictures.ts'), 'utf8');
+  const rule = (selector: string) => new RegExp(`'\\${selector}': \\{([^}]*)\\}`).exec(source)?.[1] ?? '';
+  const box = rule('.cm-picture-box');
+  expect(box).toMatch(/color: 'var\(--fg-muted\)'/);
+  expect(box).not.toMatch(/opacity/);
+  expect(rule('.cm-picture-drop')).toMatch(/solid var\(--accent\b/);
+  for (const palette of Object.values(palettes)) {
+    expect(contrast(rgb(palette['fg-muted']!), rgb(palette['bg-editor']!))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(rgb(palette.accent!), rgb(palette['bg-editor']!))).toBeGreaterThanOrEqual(3);
+  }
+});

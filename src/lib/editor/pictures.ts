@@ -340,7 +340,7 @@ export const picturesTheme = EditorView.baseTheme({
     padding: '0 8px',
     fontFamily: 'var(--ui-font, system-ui), sans-serif',
     fontSize: '0.85em',
-    opacity: '0.8',
+    color: 'var(--fg-muted)', // checked in every look, and drawn at full strength
   },
 });
 

@@ -59,6 +59,15 @@ converting anything.
 - `F10` (or `Alt F10`) goes to the toolbar; the arrow keys move along it. *More* hides it, and the
   command palette or *Text and colours* brings it back.
 
+### Pictures and tables
+
+- *Picture* puts a picture in from a file, and a pasted screenshot or dropped files go in too: copied into
+  the document's folder, in a figure after the paragraph, with a caption and a label. A small picture of
+  it shows under its line in the text.
+- *Table* inserts a table from a grid or by number of rows and columns, with three rules and text that
+  wraps; in a table it adds and deletes rows and columns. A range pasted from a spreadsheet becomes a
+  table, or rows of the table it is pasted into.
+
 ### Editing and navigation
 
 - A CodeMirror 6 editor with LaTeX highlighting and tabs for open files.
@@ -312,6 +321,8 @@ the bundled engine instead.
   real machines.
 - Signing in to GitHub from a source build needs a GitHub OAuth app's client ID in the
   `ABSTRACT_TEX_GITHUB_CLIENT_ID` environment variable; without one, the app says so.
+- Pasting from Excel and Google Sheets has been tried with their clipboards as documented, not yet with
+  the programs themselves; dropping pictures from Finder or Explorer has not been tried.
 - Screen-reader support has been checked by reading the markup, and on the start screen by reading
   the accessible tree on Linux; not yet with a screen reader.
 - The start screen, text size and colours have been tried on Linux; Windows and macOS not yet. A `.zip`

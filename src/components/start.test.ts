@@ -163,8 +163,8 @@ it('the window says document, never project', () => {
 
 // ---- Help (S17.16) ------------------------------------------------------------------------------
 
-it('Help has ten questions, each with an answer', () => {
-  expect(words.help).toHaveLength(10);
+it('Help has twelve questions, each with an answer', () => {
+  expect(words.help).toHaveLength(12);
   const screen = read('src/components/StartScreen.svelte');
   expect(screen).toContain("goToPage('help', 'heading')");
   expect(screen).toContain('<StartHelp />');
@@ -181,6 +181,10 @@ it('Help says how to format and how to set the page, and still that Word files d
   expect(answer('How do I make text bold, or a heading?')).toContain(words.format.normalText);
   expect(answer('How do I change the letters, the size or the margins?')).toContain('Page');
   expect(answer('Can I open a Word file?')).toMatch(/^No\./);
+  // S19.12: pictures and tables, by the buttons that make them.
+  expect(answer('How do I put in a picture?')).toContain(`“${words.format.picture}”`);
+  expect(answer('How do I make a table?')).toContain(`“${words.format.table}”`);
+  expect(answer('How do I make a table?')).toContain(`“${words.format.tableOther}”`);
 });
 
 // ---- The accessible tree (S17.17) ---------------------------------------------------------------

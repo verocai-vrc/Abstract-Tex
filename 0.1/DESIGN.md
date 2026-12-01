@@ -881,7 +881,8 @@ Re-planned 25 November 2026: what someone who has only used Word looks for and d
 - **17** The start screen, built before the stranger test, so the stranger meets the real front door
 - **18** The toolbar, the styled writing area, the *Page* window, and comments on any document (§6)
 - **19** Pictures and tables: choose, paste or drag a picture in; insert a table by rows and columns;
-  paste a spreadsheet range
+  paste a spreadsheet range (done 30 November 2026; Excel's and Google Sheets' clipboards recorded in
+  Sprint 23)
 - **20** Word count; zoom buttons, percentage, page number and a visible scroll bar for the PDF; a
   problem shown for every letter that is lost from the PDF
 - **21** Paste from Word keeps bold, italics, headings, lists and footnotes
