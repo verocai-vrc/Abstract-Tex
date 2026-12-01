@@ -687,6 +687,11 @@ pub async fn document_word_count(
     open_file: Option<String>,
 ) -> CommandResult<crate::word_count::DocumentCount> {
     let (project_dir, root_file) = with_project(&state, |project| {
+        // Like every path from the frontend, the open file goes through `resolve`, which refuses one
+        // that leaves the project folder. The counting then reads it by its relative name.
+        if let Some(open_file) = &open_file {
+            project.resolve(open_file)?;
+        }
         Ok((project.root_dir.clone(), project.root_file()))
     })?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -698,8 +703,11 @@ pub async fn document_word_count(
 
 /// A selection's words and characters, counted as the document's are.
 #[tauri::command]
-pub async fn count_words(text: String) -> crate::word_count::TextCount {
-    crate::word_count::count_text(&text)
+pub async fn count_words(text: String) -> CommandResult<crate::word_count::TextCount> {
+    // A whole file selected with Ctrl+A is counted on a blocking thread, as the document is.
+    tauri::async_runtime::spawn_blocking(move || crate::word_count::count_text(&text))
+        .await
+        .map_err(to_message)
 }
 
 /// What `identify` recognised a paste as, so the frontend can offer "Cite" without repeating

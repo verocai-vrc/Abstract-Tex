@@ -410,6 +410,10 @@ export const words = {
     notCounted: 'Maths, citations, comments and the reference list are not counted.',
     notRead: (files: string[]) =>
       files.length === 1 ? `${files[0]} could not be read, so its words are not counted.` : `${files.join(', ')} could not be read, so their words are not counted.`,
+    notFollowed: (lines: string[]) =>
+      lines.length === 1
+        ? `The file brought in by ${lines[0]} is not counted: the count cannot follow it.`
+        : `The files brought in by ${lines.join(', ')} are not counted: the count cannot follow them.`,
     close: 'Close',
     palette: 'Word count',
   },

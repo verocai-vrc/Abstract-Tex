@@ -52,6 +52,8 @@ pub struct DocumentCount {
     pub chapters: Vec<ChapterCount>,
     /// Files an `\input` or `\include` names that could not be read, project-relative.
     pub not_read: Vec<String>,
+    /// Lines that bring in a file the count could not follow (`\import{…}{…}`), as written.
+    pub not_followed: Vec<String>,
     /// `false` when there is no main file and only the open file was counted.
     pub whole_document: bool,
 }
@@ -87,11 +89,13 @@ pub fn count_document(
         }
         let mut counted = from_spans(&spans);
         counted.not_read = order.not_read;
+        counted.not_followed = order.not_followed;
         counted.whole_document = true;
         return counted;
     }
     match open_file {
-        Some(open_file) => {
+        // A `.bib` or `.sty` open on its own is not writing: it has no words to count.
+        Some(open_file) if is_writing(open_file) => {
             let text = fs::read_to_string(project_dir.join(open_file)).unwrap_or_default();
             let pieces = [(open_file.to_string(), text)];
             let mut spans = Vec::new();
@@ -100,8 +104,14 @@ pub fn count_document(
             }
             from_spans(&spans)
         }
-        None => DocumentCount::default(),
+        _ => DocumentCount::default(),
     }
+}
+
+/// Whether `path` is a file of writing (`.tex`, `.ltx`), as the frontend's `isCitingSource` says.
+fn is_writing(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    lower.ends_with(".tex") || lower.ends_with(".ltx")
 }
 
 /// The document's text in reading order, from just after its `\begin{document}` to its `\end{document}`:
@@ -214,6 +224,7 @@ fn from_spans(spans: &[Span]) -> DocumentCount {
         total: total.into(),
         chapters,
         not_read: Vec::new(),
+        not_followed: Vec::new(),
         whole_document: false,
     }
 }
@@ -393,6 +404,20 @@ mod tests {
         ]);
         let counted = count_document(dir.path(), Some(Path::new("main.tex")), None);
         assert_eq!(rows(&counted), vec![(Some("One"), 1 + 2), (Some("Two"), 1 + 3)]);
+    }
+
+    #[test]
+    fn with_no_main_file_a_file_that_is_not_writing_is_not_counted() {
+        let dir = folder(&[("refs.bib", "@article{a, title = {Seven words of a long title}}\n")]);
+        let counted = count_document(dir.path(), None, Some("refs.bib"));
+        assert_eq!(counted.total.words, 0);
+    }
+
+    #[test]
+    fn names_the_lines_whose_files_were_not_counted() {
+        let dir = folder(&[("main.tex", "one\n\\import{ch/}{a}\n")]);
+        let counted = count_document(dir.path(), Some(Path::new("main.tex")), None);
+        assert_eq!(counted.not_followed, vec!["\\import{ch/}{a}".to_string()]);
     }
 
     #[test]

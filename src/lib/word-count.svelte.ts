@@ -21,13 +21,16 @@ export const wordCount = new WordCountState();
 
 /** Bumped when the document changes: an answer to an older question is about another document. */
 let generation = 0;
+/** The number of the newest question: a slow drive can answer an older one last, and it must not win. */
+let documentAsked = 0;
 
 async function countDocument(): Promise<void> {
   const asked = generation;
+  const question = ++documentAsked;
   const openFile = app.project?.rootFile ? null : app.activePath;
   try {
     const answer = await ipc.documentWordCount(openFile);
-    if (asked === generation) wordCount.document = answer;
+    if (asked === generation && question === documentAsked) wordCount.document = answer;
   } catch {
     // No document open, or the files could not be read: the count is left as it was.
   }

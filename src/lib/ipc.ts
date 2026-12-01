@@ -762,6 +762,8 @@ export interface DocumentCount {
   chapters: ChapterCount[];
   /** Files an `\input` or `\include` names that could not be read. */
   notRead: string[];
+  /** Lines that bring in a file the count could not follow (`\import{…}{…}`), as written. */
+  notFollowed: string[];
   /** `false` when there is no main file and only the open file was counted. */
   wholeDocument: boolean;
 }

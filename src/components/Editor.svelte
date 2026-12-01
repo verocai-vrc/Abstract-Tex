@@ -46,8 +46,9 @@
   /** Whether the word count was last told of a selection. The cursor moves on every key, and with
    * nothing selected the count must hear nothing then: nothing new runs on a keystroke (S20.6). */
   let toldOfSelection = false;
-  function reportSelectionToWordCount(from: number, to: number): void {
-    if (from === to) {
+  function reportSelectionToWordCount(path: string, from: number, to: number): void {
+    // A `.bib` or `.sty` is not writing: its selection is not compared with the document's words.
+    if (from === to || !isCitingSource(path)) {
       if (toldOfSelection) selectionChanged('');
       toldOfSelection = false;
       return;
@@ -110,7 +111,7 @@
       (line) => (placeholders.cursorLine = line),
       (from, to) => {
         reportSelection(path, from, to);
-        reportSelectionToWordCount(from, to);
+        reportSelectionToWordCount(path, from, to);
       },
       awareness,
       isCitingSource(path) ? toldOfWordPaste : undefined,
@@ -130,6 +131,9 @@
       // A new view reports its selection only when the cursor moves, so what the last view reported
       // would otherwise stand for the next tab (R7.1; the controller also files it under its path).
       assistant.selection = null;
+      // The same goes for the word count's: it must not say "120 of 2,345 words" about the next tab.
+      selectionChanged('');
+      toldOfSelection = false;
     };
   });
 

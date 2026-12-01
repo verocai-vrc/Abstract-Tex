@@ -31,6 +31,9 @@ pub struct ReadingOrder {
     pub pieces: Vec<Piece>,
     /// Files an `\input` or `\include` names that are missing or cannot be read as text.
     pub not_read: Vec<String>,
+    /// Lines that bring in a file this walk cannot follow, as written: `\import{dir/}{file}`, or an
+    /// `\input` whose argument holds a macro or climbs out of the project. Their files are not read.
+    pub not_followed: Vec<String>,
 }
 
 /// The pieces of the document that starts at `root_relative`, in reading order. Each file is read
@@ -69,11 +72,20 @@ impl Walk<'_> {
         let line_count = text.lines().count();
         let mut next_line = 1;
         for directive in scan_includes(&text) {
-            // An argument with a macro in it cannot be followed; its file is not read.
-            let Directive::Include { argument, line, .. } = directive else {
-                continue;
+            // An argument with a macro in it cannot be followed; its file is not read, and the line is named.
+            let (argument, line, command) = match directive {
+                Directive::Include {
+                    argument,
+                    line,
+                    command,
+                } => (argument, line, command),
+                Directive::Unparsed { raw, .. } => {
+                    order.not_followed.push(raw);
+                    continue;
+                }
             };
             let Some(included) = resolve_include_argument(self.project_dir, self.base_dir, &argument) else {
+                order.not_followed.push(format!("\\{command}{{{argument}}}"));
                 continue;
             };
             let line = line as usize;
@@ -150,6 +162,25 @@ mod tests {
             order.pieces,
             vec![piece("main.tex", 1, 2), piece("main.tex", 3, 3)]
         );
+    }
+
+    #[test]
+    fn names_the_lines_it_cannot_follow() {
+        // `\import` takes a folder and a file, and `\input{\dir/x}` a macro: neither is followed, so the
+        // word count must say which lines its total leaves out rather than keep quiet.
+        let dir = folder(&[(
+            "main.tex",
+            "a\n\\import{sections/}{intro}\nb\n\\input{\\chapdir/two}\n% \\subimport{x/}{y}\n",
+        )]);
+        let order = reading_order(dir.path(), Path::new("main.tex"));
+        assert_eq!(
+            order.not_followed,
+            vec![
+                "\\import{sections/}{intro}".to_string(),
+                "\\input{\\chapdir/two}".to_string()
+            ]
+        );
+        assert!(order.not_read.is_empty());
     }
 
     #[test]

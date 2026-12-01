@@ -4,6 +4,7 @@
   import { modalFocus } from '../lib/dialog';
   import { handledByInputMethod } from '../lib/keys';
   import { app } from '../lib/state.svelte';
+  import { compare } from '../lib/compare.svelte';
   import { closeWordCount, wordCount } from '../lib/word-count.svelte';
   import { formatCount } from '../lib/word-count';
   import { words } from '../lib/words';
@@ -11,6 +12,9 @@
   const said = words.wordCount;
   const counted = $derived(wordCount.document);
   const selected = $derived(wordCount.selection);
+  // The pages of the PDF on show: the document's own only when it is the whole document's latest, not an
+  // older version being compared, nor a one-chapter draft.
+  const pagesOfDocument = $derived(app.pdfPages !== null && !compare.mode && app.pdfDraftOf === null);
 
   function onKeydown(event: KeyboardEvent): void {
     if (handledByInputMethod(event)) return;
@@ -55,7 +59,7 @@
             </tr>
             <tr>
               <th scope="row">{said.pages}</th>
-              <td>{app.pdfPages === null ? said.noPages : formatCount(app.pdfPages)}</td>
+              <td>{pagesOfDocument && app.pdfPages !== null ? formatCount(app.pdfPages) : said.noPages}</td>
               {#if selected}<td></td>{/if}
             </tr>
           </tbody>
@@ -74,6 +78,9 @@
         {/if}
         {#if counted && counted.notRead.length > 0}
           <p class="note">{said.notRead(counted.notRead)}</p>
+        {/if}
+        {#if counted && counted.notFollowed.length > 0}
+          <p class="note">{said.notFollowed(counted.notFollowed)}</p>
         {/if}
         <p class="note">{said.notCounted}</p>
       </div>

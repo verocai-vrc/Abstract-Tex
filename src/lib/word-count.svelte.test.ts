@@ -22,6 +22,7 @@ const counted = (words: number): DocumentCount => ({
   total: { words, charactersWithSpaces: words * 6, charactersWithoutSpaces: words * 5 },
   chapters: [],
   notRead: [],
+  notFollowed: [],
   wholeDocument: true,
 });
 
@@ -77,6 +78,23 @@ describe('word count state', () => {
     answer(counted(10));
     await vi.advanceTimersByTimeAsync(0);
     expect(wordCount.document).toBeNull();
+  });
+
+  it('keeps the newest answer when an older question is answered last', async () => {
+    const waiting: Array<(value: DocumentCount) => void> = [];
+    answers.documentWordCount = () => new Promise<DocumentCount>((resolve) => waiting.push(resolve));
+    scheduleDocumentCount();
+    await vi.advanceTimersByTimeAsync(1000);
+    scheduleDocumentCount();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(waiting.length).toBeGreaterThanOrEqual(2);
+    const older = waiting[waiting.length - 2]!;
+    const newer = waiting[waiting.length - 1]!;
+    newer(counted(20));
+    await vi.advanceTimersByTimeAsync(0);
+    older(counted(10));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(wordCount.document?.total.words).toBe(20);
   });
 
   it('keeps an answer that is still about this document', async () => {
