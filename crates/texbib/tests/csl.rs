@@ -211,3 +211,32 @@ fn every_kept_bib_file_maps_with_an_id_and_a_type() {
         }
     }
 }
+
+/// The formatter's tests (`src/lib/references/*.test.ts`) read these examples as JSON made by
+/// `cargo run -p texbib --example csl_json`; this keeps that JSON what the mapping makes today. Skipped
+/// where the application's sources are not beside the crate (the crate as published).
+#[test]
+fn the_formatters_test_items_are_what_the_mapping_makes() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/lib/references/test-items");
+    if !folder.is_dir() {
+        return;
+    }
+    for set in ["abnt", "apa", "ieee"] {
+        let kept: Value =
+            serde_json::from_str(&fs::read_to_string(folder.join(format!("{set}.json"))).unwrap()).unwrap();
+        let source = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/csl-examples/{set}.bib")),
+        )
+        .unwrap();
+        let bibliography = texbib::parse(&source);
+        let made: Vec<_> = bibliography
+            .entries()
+            .map(|entry| texbib::csl::to_csl(entry, None, &bibliography))
+            .collect();
+        assert_eq!(
+            kept,
+            serde_json::to_value(made).unwrap(),
+            "{set}.json is out of date: cargo run -p texbib --example csl_json -- tests/csl-examples/{set}.bib"
+        );
+    }
+}

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" initialize="false" demote-non-dropping-particle="never" default-locale="pt-BR">
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" demote-non-dropping-particle="never" default-locale="pt-BR">
   <info>
     <title>Universidade Federal do Rio Grande do Sul - ABNT (autoria completa) (Português - Brasil)</title>
     <title-short>UFRGS-ABNT-completa</title-short>
@@ -60,6 +60,9 @@
     <updated>2025-09-25T02:00:08+00:00</updated>
     <rights license="http://creativecommons.org/licenses/by-sa/3.0/">This work is licensed under a Creative Commons Attribution-ShareAlike 3.0 License</rights>
   </info>
+  <!-- Abstract (S21.5, 3 December 2026): this file is the UFRGS style corrected to NBR 6023:2025 and NBR 10520:2023.
+       Every change is marked "Abstract:". The subtitle printed in plain type after a bold title is done by the
+       formatter (src/lib/references/format.ts), which hands the subtitle in a <span class="nodecor">. -->
   <locale xml:lang="pt-BR">
     <terms>
       <term name="accessed">acesso</term>
@@ -70,6 +73,10 @@
       <term name="director">direção</term>
       <term name="translator">tradução</term>
       <term name="in">in</term>
+      <!-- Abstract: NBR 6023 writes a page range with a hyphen, "p. 16-29". -->
+      <term name="page-range-delimiter">-</term>
+      <!-- Abstract: an approximate date is "[ca. 1900]" in 6023, not the locale's "c." -->
+      <term name="circa" form="short">ca.</term>
       <term name="elocation" form="short">local.</term>
       <term name="no-place" form="short">s. l.</term>
       <term name="no date" form="short">s. d.</term>
@@ -236,6 +243,9 @@
       </else-if>
       <else>
         <names variable="author">
+          <!-- Abstract: the style said initialize="false" for every name, which kept citeproc from telling two first
+               authors with one surname apart by initials, "(Silva, C., 2016)". It is gone: the list's names were never
+               initialized, as they have no initialize-with. -->
           <name form="short" delimiter="; " delimiter-precedes-last="never" initialize-with=". " name-as-sort-order="all">
             <name-part name="family"/>
             <name-part name="given"/>
@@ -272,6 +282,10 @@
         <text macro="access-expression"/>
       </else>
     </choose>
+  </macro>
+  <macro name="doi">
+    <!-- Abstract: the DOI, when there is one, before "Disponível em" (6023:2025, 7.7.6). -->
+    <text variable="DOI" prefix="DOI: https://doi.org/" suffix=". "/>
   </macro>
   <macro name="access-expression">
     <!-- formato de acesso utiliza a macro accessed -->
@@ -361,7 +375,11 @@
       <if type="paper-conference" match="any">
         <choose>
           <if match="any" variable="container-title">
-            <text variable="container-title" font-weight="bold" suffix=". "/>
+            <!-- Abstract: the title of an event's proceedings is followed by "[...]", as the standard's examples are. -->
+            <group suffix=". ">
+              <text variable="container-title" font-weight="bold"/>
+              <text value=" [...]"/>
+            </group>
           </if>
           <else>
             <text value="Anais [...]" font-weight="bold" suffix=". "/>
@@ -413,7 +431,8 @@
       <choose>
         <if is-uncertain-date="issued">
           <group delimiter=" " prefix="[" suffix="]">
-            <text term="circa" form="short"/>
+            <!-- Abstract: ca. is Latin, and every Latin expression is italic. -->
+            <text term="circa" form="short" font-style="italic"/>
             <date variable="issued">
               <date-part name="year"/>
             </date>
@@ -538,6 +557,8 @@
             <text term="issue" form="short" suffix=" "/>
             <text variable="issue"/>
           </group>
+          <!-- Abstract: an article number is printed as such, "v. 52, e03304", never as a page (6023:2025, 7.7.6). -->
+          <text variable="number"/>
           <text variable="collection-title"/>
           <text macro="pages"/>
         </group>
@@ -636,7 +657,10 @@
       <text variable="number"/>
     </group>
   </macro>
-  <citation et-al-min="4" et-al-use-first="1" disambiguate-add-year-suffix="true" disambiguate-add-givenname="true" givenname-disambiguation-rule="by-cite" collapse="year" delimiter-precedes-et-al="never">
+  <!-- Abstract: two first authors with one surname are told apart wherever they are cited, "(Silva, C., 2016)" and
+       "(Silva, H., 2015)", by initials and else by names (10520:2023 as UFSCar's guide gives it): "primary-name",
+       not "by-cite", which only acts when two citations would read the same. -->
+  <citation et-al-min="4" et-al-use-first="1" disambiguate-add-year-suffix="true" disambiguate-add-givenname="true" givenname-disambiguation-rule="primary-name" collapse="year" delimiter-precedes-et-al="never">
     <!-- CITAÇÃO: uso de sufixo para desambiguação de anos e de prenome ativos -->
     <sort>
       <key macro="author"/>
@@ -679,15 +703,14 @@
       </choose>
     </layout>
   </citation>
-  <bibliography et-al-min="4" et-al-use-first="1" line-spacing="1" entry-spacing="1">
+  <!-- Abstract: every author is listed, as 6023 recommends ("convém indicar todos") and its 2025 example does;
+       the list is sorted by the whole entry, "SILVA, João da" before "SILVA, Maria", then by date and title. -->
+  <bibliography et-al-min="999" et-al-use-first="999" line-spacing="1" entry-spacing="1">
     <!-- REFERÊNCIAS: a partir de 4 autores utiliza et al., alinhamento a esquerda, espaçamento simples e uma linha entre referências -->
     <sort>
-      <key macro="author-short"/>
-      <key variable="year-suffix"/>
-      <key macro="title"/>
-      <!-- ordena primeiro pela macro autor -->
+      <key macro="author"/>
       <key variable="issued"/>
-      <!-- em seguida pela data -->
+      <key macro="title"/>
     </sort>
     <layout>
       <choose>
@@ -715,6 +738,7 @@
             <text macro="edition" suffix=", "/>
             <text macro="locators" suffix=", "/>
             <text macro="issued"/>
+            <text macro="doi"/>
             <text macro="access"/>
           </group>
         </else-if>
@@ -767,8 +791,8 @@
             </else>
           </choose>
         </else-if>
-        <else-if type="book">
-          <!-- Livro -->
+        <else-if type="book report">
+          <!-- Livro. Abstract: a report is a monograph in 6023 and printed as a book is. -->
           <group>
             <text macro="author" suffix=". "/>
             <text variable="authority" suffix=". "/>
@@ -787,6 +811,7 @@
                 <text variable="title-short" suffix=". "/>
               </if>
             </choose>
+            <text macro="doi"/>
             <text macro="access"/>
           </group>
         </else-if>
@@ -892,6 +917,7 @@
             <text macro="publisher"/>
             <text macro="collection-title" prefix="(" suffix="). "/>
             <text macro="locators" suffix=". "/>
+            <text macro="doi"/>
             <text macro="access"/>
           </group>
         </else-if>
@@ -1062,6 +1088,7 @@
           <text macro="locators"/>
           <text macro="publisher"/>
           <text macro="pages" suffix="."/>
+          <text macro="doi"/>
           <text macro="access"/>
         </else-if>
         <else-if type="patent">
@@ -1095,9 +1122,18 @@
             <text macro="author" suffix=". "/>
             <text variable="authority" suffix=". "/>
             <text macro="title" suffix=" "/>
-            <text macro="place"/>
-            <text macro="issued"/>
+            <!-- Abstract: a page with a publisher names it, "Rio de Janeiro: IBGE, 2023". -->
+            <choose>
+              <if variable="publisher">
+                <text macro="publisher"/>
+              </if>
+              <else>
+                <text macro="place"/>
+                <text macro="issued"/>
+              </else>
+            </choose>
             <text variable="genre" suffix=". "/>
+            <text macro="doi"/>
             <text macro="access" suffix=". "/>
           </group>
         </else-if>
@@ -1130,6 +1166,7 @@
             <text macro="publisher" prefix=". "/>
             <!--incluido genre para funcionar manuscript no Mendeley-->
             <text variable="genre" prefix=" " suffix="."/>
+            <text macro="doi"/>
             <text macro="access" suffix="."/>
           </group>
         </else-if>
@@ -1161,9 +1198,11 @@
             <text macro="issued-year" suffix=". "/>
             <text variable="number-of-pages" suffix=" f. "/>
             <text variable="genre"/>
-            <text variable="publisher" prefix=" - " suffix=", "/>
+            <!-- Abstract: a thesis's kind and its institution are joined by an en dash. -->
+            <text variable="publisher" prefix=" – " suffix=", "/>
             <text macro="place"/>
             <text macro="issued"/>
+            <text macro="doi"/>
             <text macro="access"/>
           </group>
         </else-if>
@@ -1180,6 +1219,7 @@
           <text variable="publisher-place"/>
           <text variable="publisher" suffix=", "/>
           <text macro="issued" prefix=", "/>
+          <text macro="doi"/>
           <text macro="access"/>
           <text variable="medium"/>
           <text variable="genre"/>

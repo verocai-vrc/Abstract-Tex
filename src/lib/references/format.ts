@@ -55,6 +55,8 @@ interface Style {
   degree: { doctoral: string; masters: string };
   /** APA's rule (7th ed., 9.29): a publisher that is also the author is not printed twice. */
   publisherNotAuthor?: boolean;
+  /** ABNT prints a title bold and its subtitle plain after it: "**Metodologia científica**: a construção…". */
+  plainSubtitle?: boolean;
 }
 
 export const STYLES: Record<StyleId, Style> = {
@@ -66,7 +68,13 @@ export const STYLES: Record<StyleId, Style> = {
     publisherNotAuthor: true,
   },
   ieee: { csl: ieeeStyle, lang: 'en-US', and: 'and', degree: { doctoral: 'Ph.D. dissertation', masters: "M.S. thesis" } },
-  abnt: { csl: abntStyle, lang: 'pt-BR', and: 'e', degree: { doctoral: 'Tese (Doutorado)', masters: 'Dissertação (Mestrado)' } },
+  abnt: {
+    csl: abntStyle,
+    lang: 'pt-BR',
+    and: 'e',
+    degree: { doctoral: 'Tese (Doutorado)', masters: 'Dissertação (Mestrado)' },
+    plainSubtitle: true,
+  },
 };
 
 const LOCALES: Record<string, string> = { 'en-US': localeEnUs, 'pt-BR': localePtBr };
@@ -113,8 +121,10 @@ function prepare(items: readonly CslItem[], style: Style): Map<string, CslItem> 
   for (const item of items) {
     if (byId.has(item.id)) continue; // a key defined twice: the first wins, as BibTeX's does
     const ready: CslItem = { ...item };
-    joinSubtitle(ready, 'title', 'subtitle');
-    joinSubtitle(ready, 'container-title', 'container-subtitle');
+    joinSubtitle(ready, 'title', 'subtitle', style.plainSubtitle);
+    joinSubtitle(ready, 'container-title', 'container-subtitle', style.plainSubtitle);
+    // CSL 1.0.2 calls a conference `event-title`; a style written for 1.0.1, like ABNT's, reads `event`.
+    if (typeof ready['event-title'] === 'string' && ready.event === undefined) ready.event = ready['event-title'];
     if (ready.type === 'thesis' && !ready.genre && (ready.degree === 'doctoral' || ready.degree === 'masters')) {
       ready.genre = style.degree[ready.degree];
     }
@@ -130,11 +140,14 @@ function isAnAuthor(item: CslItem, name: unknown): boolean {
   return (item.author as Array<{ literal?: string }>).some((author) => author.literal === name);
 }
 
-function joinSubtitle(item: CslItem, title: string, subtitle: string): void {
+/** The subtitle after the title and a colon; `plain`, inside citeproc's "no decoration" span, so that a
+ * bold or italic title leaves it in plain type. */
+function joinSubtitle(item: CslItem, title: string, subtitle: string, plain = false): void {
   const main = item[title];
   const sub = item[subtitle];
   if (typeof sub === 'string' && sub !== '') {
-    item[title] = typeof main === 'string' && main !== '' ? `${main}: ${sub}` : sub;
+    const after = plain ? `<span class="nodecor">: ${sub}</span>` : `: ${sub}`;
+    item[title] = typeof main === 'string' && main !== '' ? `${main}${after}` : sub;
   }
   delete item[subtitle];
 }
@@ -278,17 +291,25 @@ function formatWritten(engine: Engine, style: Style, items: Map<string, CslItem>
     const { items: cited, prefix, suffix } = citationItems(written.keys, written);
     return putBack(engine.makeCitationCluster(cited), prefix, suffix, output);
   }
-  // Name in the sentence: each reference on its own, "Silva (2019) and Souza (2020)".
-  const parts = written.keys.map((key, index) => {
+  // Name in the sentence: the names, then the rest in parentheses. Consecutive works by the same authors share
+  // one name, "Passos (2010, 2014, 2017)"; others are joined, "Silva (2019) and Souza (2020)".
+  const groups: Array<{ author: string; keys: string[] }> = [];
+  for (const key of written.keys) {
+    const author = authorPart(engine, style, items.get(key)!, output);
+    const last = groups[groups.length - 1];
+    if (last && last.author === author) last.keys.push(key);
+    else groups.push({ author, keys: [key] });
+  }
+  const parts = groups.map((group, index) => {
     const own: Written = {
       form: 'name',
-      keys: [key],
+      keys: group.keys,
       prefix: index === 0 ? written.prefix : null,
-      suffix: index === written.keys.length - 1 ? written.suffix : null,
+      suffix: index === groups.length - 1 ? written.suffix : null,
     };
-    const { items: cited, prefix, suffix } = citationItems([key], own);
-    const rest = putBack(engine.makeCitationCluster([{ ...cited[0]!, 'suppress-author': true }]), prefix, suffix, output);
-    return `${escapeFor(authorPart(engine, style, items.get(key)!, output), output)} ${rest}`;
+    const { items: cited, prefix, suffix } = citationItems(group.keys, own);
+    const rest = engine.makeCitationCluster(cited.map((item) => ({ ...item, 'suppress-author': true })));
+    return `${escapeFor(group.author, output)} ${putBack(rest, prefix, suffix, output)}`;
   });
   return joinWithAnd(parts, style.and);
 }
@@ -367,7 +388,7 @@ export function formatDocument(
   }
   let list = session.lists.get(output);
   if (!list) {
-    list = bibliography(engine);
+    list = bibliography(engine, output);
     session.lists.set(output, list);
   }
   return { citations, list, missing };
@@ -379,7 +400,7 @@ export function formatReferences(styleId: StyleId, items: readonly CslItem[], ou
   const session = ready(sessionFor(styleId, 'all'), STYLES[styleId], items, (prepared) => [...prepared.keys()]);
   let list = session.lists.get(output);
   if (!list) {
-    list = bibliography(writing(session, output));
+    list = bibliography(writing(session, output), output);
     session.lists.set(output, list);
   }
   return list;
@@ -394,9 +415,18 @@ export function formatOne(styleId: StyleId, items: readonly CslItem[], written: 
   return formatWritten(writing(session, output), style, session.items, written, output);
 }
 
-function bibliography(engine: Engine): Array<{ id: string; text: string }> {
+function bibliography(engine: Engine, output: Output): Array<{ id: string; text: string }> {
   const made = engine.makeBibliography();
   if (!made) return [];
   const [meta, entries] = made;
-  return entries.map((text, index) => ({ id: meta.entry_ids[index]![0]!, text: text.trim() }));
+  return entries.map((text, index) => ({ id: meta.entry_ids[index]![0]!, text: tidy(text.trim(), output) }));
+}
+
+/** A plain subtitle comes out of the formatter inside its bold or italic title, `\textbf{Title\textmd{: sub}}`,
+ * which prints right but reads badly in the generated file: written as `\textbf{Title}: sub`. */
+function tidy(text: string, output: Output): string {
+  if (output !== 'latex') return text;
+  return text
+    .replace(/\\textbf\{([^{}]*)\\textmd\{([^{}]*)\}\}/g, '\\textbf{$1}$2')
+    .replace(/\\emph\{([^{}]*)\\textup\{([^{}]*)\}\}/g, '\\emph{$1}$2');
 }
