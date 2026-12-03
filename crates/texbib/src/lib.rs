@@ -16,6 +16,7 @@
 //!   append it after a file's last item without touching any other byte;
 //! - [`unique_key`] makes an `authorYEARword` citation key that does not collide with a list of
 //!   existing ones;
+//! - [`tex_to_text`] reads a field's LaTeX as plain text (`{\"o}` → `ö`);
 //! - [`health::check`] finds missing required fields and page ranges written with a hyphen
 //!   instead of an en-dash.
 //!
@@ -40,6 +41,7 @@ pub mod acquire;
 pub mod health;
 pub mod keys;
 pub mod parse;
+mod plain_text;
 pub mod render;
 mod tex_text;
 pub mod value;
@@ -60,5 +62,6 @@ pub fn is_citation_command(name: &str) -> bool {
     name.to_ascii_lowercase().contains("cite")
 }
 pub use parse::{parse, Bibliography, Comment, Entry, Field, Item, ParseError, Preamble, Span, StringDef};
+pub use plain_text::tex_to_text;
 pub use render::{append_entry, render_entry};
 pub use value::{Value, ValuePart};
