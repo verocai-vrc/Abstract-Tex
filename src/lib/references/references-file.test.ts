@@ -99,3 +99,27 @@ describe('referencesFile', () => {
     }
   });
 });
+
+describe('the formatter stays in its Worker', () => {
+  it('is loaded by no module of the window but the Worker', async () => {
+    const { readdirSync, readFileSync, statSync } = await import('node:fs');
+    const { dirname, join, resolve } = await import('node:path');
+    const format = resolve('src/lib/references/format.ts');
+    const loading: string[] = [];
+    const walk = (folder: string): void => {
+      for (const name of readdirSync(folder)) {
+        const path = join(folder, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (/\.(ts|svelte)$/.test(name) && !/\.test\.ts$/.test(name) && !name.endsWith('worker.ts')) {
+          // A value import, not `import type`: one would put citeproc-js and the styles in the window's bundle.
+          for (const found of readFileSync(path, 'utf8').matchAll(/^import (?!type )[^;]*?from '([^']+)'/gm)) {
+            const target = resolve(dirname(path), found[1]!);
+            if (target === format || `${target}.ts` === format) loading.push(path);
+          }
+        }
+      }
+    };
+    walk(resolve('src'));
+    expect(loading).toEqual([]);
+  });
+});

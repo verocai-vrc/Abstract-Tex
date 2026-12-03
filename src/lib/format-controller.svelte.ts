@@ -22,6 +22,7 @@ import { addColumn, addRow, deleteColumn, deleteRow, insertTable, pasteCells, ta
 import { floats, insertFigure, PICTURE_SIZE_CHOICES, pictureLabel, replacePicture, setPictureSize, type PictureSize } from './editor/format/picture';
 import { live } from './live.svelte';
 import { bibliography } from './bibliography.svelte';
+import { references, withStyle } from './references-controller.svelte';
 import { ipc } from './ipc';
 import { trackPaste } from './editor/paste';
 import { pressIn, pressOn, writtenBy, type Press } from './editor/format/run';
@@ -285,9 +286,12 @@ export const citeAsk = new CiteAsk();
 const hasBibliography = (): boolean => (bibliography.index?.files ?? []).some((file) => file.exists);
 
 function askForCite(): void {
-  const refused = hasBibliography() ? null : bibliographyRefusal(documentSettings.current, rootTexts());
-  if (refused) app.notice = words.format.reasons[refused];
-  else citeAsk.open = true;
+  // The first time in a document with no style, the style is asked for first (S21.7).
+  withStyle(() => {
+    const refused = hasBibliography() ? null : bibliographyRefusal(documentSettings.current, rootTexts());
+    if (refused) app.notice = words.format.reasons[refused];
+    else citeAsk.open = true;
+  }, rootTexts());
 }
 
 /** The root's text as the editor has it, or the text in front when the root is not open. */
@@ -348,7 +352,8 @@ export async function citeTyped(typed: string, first: string | null): Promise<vo
 async function addTheList(bibMade: string): Promise<void> {
   const root = app.project?.rootFile;
   const doc = root ? await openBehind(root) : null;
-  const edit = root && doc ? whereTheyGo(root, doc.text(), family()) : null;
+  const withStyleLine = references.style === null || references.style === undefined || references.style === 'own';
+  const edit = root && doc ? whereTheyGo(root, doc.text(), family(), withStyleLine) : null;
   if (!edit || !doc?.applyLine(edit, doc === app.activeDoc)) return tell(words.cite.madeOnly(bibMade));
   const first = edit.text.split('\n')[0]!;
   tell(words.cite.made(bibMade), {

@@ -890,6 +890,10 @@ export const ipc = {
   /** Write the generated references file (S21.6), `abstract-references.tex` beside the main file, when `text`
    * is not what it already holds. True when it wrote, which is when a build should follow. */
   writeReferencesFile: (text: string) => invoke<boolean>('write_references_file', { text }),
+  /** The document's reference style from `abstract-tex.toml` (S21.7); `null` when the author has not been asked. */
+  referencesStyle: () => invoke<'abnt' | 'apa' | 'ieee' | 'own' | null>('references_style'),
+  /** Keep the document's reference style in `abstract-tex.toml` (S21.7). */
+  setReferencesStyle: (style: 'abnt' | 'apa' | 'ieee' | 'own') => invoke<void>('set_references_style', { style }),
 
   /** The document's words and characters, and its words under each chapter, from the files on disk
    * (S20.5c). With no main file, `openFile` (project-relative) is counted alone. */

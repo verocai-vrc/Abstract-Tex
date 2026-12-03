@@ -65,6 +65,22 @@ export const words = {
     made: (file: string) => `The first reference is in ${file}, a new file, and the list of references now ends the document.`,
     madeOnly: (file: string) => `The first reference is in ${file}, a new file. Name it in the document with \\bibliography{references}.`,
   },
+  /** The document's reference style (S21.7). */
+  references: {
+    styleTitle: 'Which style does your university or journal ask for?',
+    styles: {
+      abnt: { name: 'ABNT', example: 'Brazil: (Silva, 2019)' },
+      apa: { name: 'APA 7', example: '(Silva, 2019)' },
+      ieee: { name: 'IEEE', example: 'numbered: [1]' },
+    },
+    keepOwn: "Keep the document's own",
+    later: 'You can change it later in References.',
+    continue: 'Continue',
+    cancel: 'Cancel',
+    styleSet: (name: string) => `The document now uses the ${name} style. Its settings were changed to print it.`,
+    notChanged:
+      "The style is kept, but the document's settings could not be changed to print it. Save the document, then choose Cite again.",
+  },
   /** Pictures coming into a document (S19.3). */
   pictures: {
     chooseTitle: 'Choose a picture',

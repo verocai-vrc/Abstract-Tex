@@ -675,6 +675,19 @@ pub fn bibliography_health(state: State<'_, AppState>) -> CommandResult<Vec<Find
     })
 }
 
+/// The document's reference style (S21.7): `"abnt"`, `"apa"`, `"ieee"`, `"own"`, or `None` when the
+/// author has not been asked yet.
+#[tauri::command]
+pub fn references_style(state: State<'_, AppState>) -> CommandResult<Option<String>> {
+    with_project(&state, |project| Ok(project.config.references.style.clone()))
+}
+
+/// Keep the document's reference style in `abstract-tex.toml` (S21.7).
+#[tauri::command]
+pub fn set_references_style(state: State<'_, AppState>, style: String) -> CommandResult<()> {
+    with_project(&state, |project| project.set_references_style(&style))
+}
+
 /// Write the generated references file (S21.6) beside the main file when `text` is not what it
 /// already holds; true when it wrote, which is when the window starts a build. The window makes the
 /// text; this only puts it on disk. False, and nothing written, when there is no main file.

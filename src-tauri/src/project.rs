@@ -65,6 +65,30 @@ const JUNK_EXTENSIONS: &[&str] = &[
 #[serde(default)]
 pub struct ProjectConfig {
     pub project: ProjectSection,
+    /// Left out of the file while it says nothing, so a document that never chose a style keeps
+    /// a `abstract-tex.toml` without an empty `[references]` table in it.
+    #[serde(skip_serializing_if = "ReferencesSection::is_empty")]
+    pub references: ReferencesSection,
+}
+
+/// `[references]` (S21.7): how the document's citations and list of references look.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ReferencesSection {
+    /// One of [`REFERENCE_STYLES`]: a style the app formats in (`"abnt"`, `"apa"`, `"ieee"`), or
+    /// `"own"` for a document whose settings set its references up themselves, kept so the
+    /// question is not asked again. `None` until the author is asked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+}
+
+/// The values `[references] style` may hold.
+pub const REFERENCE_STYLES: [&str; 4] = ["abnt", "apa", "ieee", "own"];
+
+impl ReferencesSection {
+    fn is_empty(&self) -> bool {
+        self.style.is_none()
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -309,6 +333,16 @@ impl Project {
         if self.config.project.extra_bib_files.len() == before {
             return Ok(());
         }
+        self.save_config()
+    }
+
+    /// The document's reference style (S21.7), one of [`REFERENCE_STYLES`], and save. A value the
+    /// app does not know is refused rather than written, since the window would not know it either.
+    pub fn set_references_style(&mut self, style: &str) -> Result<()> {
+        if !REFERENCE_STYLES.contains(&style) {
+            anyhow::bail!("{style} is not a reference style Abstract knows");
+        }
+        self.config.references.style = Some(style.to_string());
         self.save_config()
     }
 
@@ -1380,6 +1414,28 @@ mod tests {
             .project
             .extra_bib_files
             .is_empty());
+    }
+
+    #[test]
+    fn a_reference_style_is_kept_in_the_config_file_and_read_back() {
+        let dir = scaffold(&[("main.tex", "")]);
+        let mut project = Project::open(dir.path()).unwrap();
+        assert_eq!(project.config.references.style, None);
+        project.set_references_style("abnt").unwrap();
+        let text = fs::read_to_string(dir.path().join(CONFIG_FILE)).unwrap();
+        assert!(text.contains("[references]\nstyle = \"abnt\""), "{text}");
+        let again = Project::open(dir.path()).unwrap();
+        assert_eq!(again.config.references.style.as_deref(), Some("abnt"));
+    }
+
+    #[test]
+    fn an_unknown_reference_style_is_refused_and_no_style_writes_no_table() {
+        let dir = scaffold(&[("main.tex", "")]);
+        let mut project = Project::open(dir.path()).unwrap();
+        assert!(project.set_references_style("chicago").is_err());
+        project.add_extra_bib_file("zotero/my.bib").unwrap();
+        let text = fs::read_to_string(dir.path().join(CONFIG_FILE)).unwrap();
+        assert!(!text.contains("[references]"), "{text}");
     }
 
     #[test]

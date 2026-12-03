@@ -7,7 +7,7 @@
 // only the newest is ever written to disk.
 
 import type { CslItem } from '../ipc';
-import type { Formatted, Output, StyleId, Written } from './format';
+import type { Formatted, Output, StyleId, Written } from './written';
 
 export type Request = { id: number } & (
   | { kind: 'document'; input: { style: StyleId; items: CslItem[]; cited: Written[]; all?: boolean }; output: Output }

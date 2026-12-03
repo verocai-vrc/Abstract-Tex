@@ -6,7 +6,7 @@
 // Pure, no DOM: the controller hands the text to Rust (`writeReferencesFile`), the tests hand it to Tectonic.
 
 import type { CitationUse } from '../ipc';
-import { writtenId, type Formatted, type StyleId, type Written } from './format';
+import { writtenId, type Formatted, type StyleId, type Written } from './written';
 
 /** The name the document reads the file by, and the file's name beside the main file. */
 export const REFERENCES_FILE = 'abstract-references.tex';

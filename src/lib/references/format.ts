@@ -22,29 +22,11 @@ import localePtBr from './styles/locales-pt-BR.xml?raw';
 import type { CslItem } from '../ipc';
 import { breakableAddress, escapeLatex } from './latex';
 
-export type StyleId = 'abnt' | 'apa' | 'ieee';
-/** In parentheses, "(Silva, 2019)", or with the name in the sentence, "Silva (2019)". */
-export type Form = 'parens' | 'name';
-export type Output = 'latex' | 'html' | 'text';
-
-/** A citation as written in the text: its form, its keys, and natbib's optional texts. */
-export interface Written {
-  form: Form;
-  keys: string[];
-  prefix?: string | null;
-  suffix?: string | null;
-}
-
-/** What `formatDocument` makes. */
-export interface Formatted {
-  /** The text of each citation as written, keyed by `writtenId`. A citation with a key that has no
-   * reference is not here: the generated file prints its keys in bold with a question mark. */
-  citations: Map<string, string>;
-  /** The list of references, in the style's order: each cited reference once. */
-  list: Array<{ id: string; text: string }>;
-  /** Cited keys that have no reference, in the order first cited. */
-  missing: string[];
-}
+// What the window may import without loading the formatter: `written.ts`.
+export type { StyleId, Form, Output, Written, Formatted } from './written';
+export { writtenId } from './written';
+import type { StyleId, Output, Written, Formatted } from './written';
+import { writtenId } from './written';
 
 interface Style {
   csl: string;
@@ -79,10 +61,6 @@ export const STYLES: Record<StyleId, Style> = {
 
 const LOCALES: Record<string, string> = { 'en-US': localeEnUs, 'pt-BR': localePtBr };
 
-/** The key a citation as written is found by in `Formatted.citations` and in the generated file. */
-export function writtenId(written: Written): string {
-  return [written.form, written.prefix ?? '', written.suffix ?? '', written.keys.join(',')].join('|');
-}
 
 // --- The LaTeX output format -----------------------------------------------------------------------
 

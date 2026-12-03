@@ -70,14 +70,15 @@ export function searchEntries(entries: readonly BibEntrySummary[], typed: string
     .map((row) => row.entry);
 }
 
-/** What prints the list of references, for a document that has none: in slides, on slides of its own. */
-export function bibliographyLines(family: Family): string {
-  const lines = '\\bibliographystyle{plain}\n\\bibliography{references}';
+/** What prints the list of references, for a document that has none: in slides, on slides of its own. A
+ * document in one of the app's styles (S21.7) gets no `\\bibliographystyle`: its generated file sets the look. */
+export function bibliographyLines(family: Family, withStyle = true): string {
+  const lines = withStyle ? '\\bibliographystyle{plain}\n\\bibliography{references}' : '\\bibliography{references}';
   return family === 'beamer' ? `\\begin{frame}[allowframebreaks]{References}\n${lines}\n\\end{frame}` : lines;
 }
 
 /** Each line without what a `%` makes a comment of. */
-const uncommented = (text: string): string => text.replace(/(^|[^\\])%.*$/gm, '$1');
+export const uncommented = (text: string): string => text.replace(/(^|[^\\])%.*$/gm, '$1');
 
 /** Why a document's first reference cannot be added here, or `null`. `texts` are its files' texts. */
 export function bibliographyRefusal(settings: Settings | null, texts: readonly string[]): Reason | null {
@@ -90,11 +91,11 @@ export function bibliographyRefusal(settings: Settings | null, texts: readonly s
 }
 
 /** The lines before the root's `\end{document}`, unless it prints a list of references already. */
-export function whereTheyGo(file: string, rootText: string, family: Family): LineEdit | null {
+export function whereTheyGo(file: string, rootText: string, family: Family, withStyle = true): LineEdit | null {
   const plain = uncommented(rootText);
   if (/\\bibliography\{|\\printbibliography/.test(plain)) return null;
   const lines = plain.split('\n');
   const at = lines.findIndex((line) => /^\s*\\end\{document\}/.test(line));
   if (at < 0) return null;
-  return { file, line: at + 1, expected: rootText.split('\n')[at]!, text: bibliographyLines(family), how: 'before' };
+  return { file, line: at + 1, expected: rootText.split('\n')[at]!, text: bibliographyLines(family, withStyle), how: 'before' };
 }

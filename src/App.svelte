@@ -43,6 +43,7 @@
   import WordCountWindow from './components/WordCountWindow.svelte';
   import SignsWindow from './components/SignsWindow.svelte';
   import CiteWindow from './components/CiteWindow.svelte';
+  import StyleQuestion from './components/StyleQuestion.svelte';
   import ReferenceWindow from './components/ReferenceWindow.svelte';
   import PageWindow from './components/PageWindow.svelte';
   import DiffView from './components/DiffView.svelte';
@@ -199,6 +200,7 @@
 <WordCountWindow />
 <SignsWindow />
 <CiteWindow />
+<StyleQuestion />
 <ReferenceWindow />
 <PageWindow />
 <DiffView />

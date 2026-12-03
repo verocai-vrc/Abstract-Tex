@@ -49,6 +49,7 @@ import { PagePictures } from './page-picture';
 import { mergeOutline, scanOutline, type OutlineItem } from './outline';
 import { shouldCompileFor, toRelative } from './paths';
 import { forgetSettings, readSettings, settingsMayHaveChanged } from './settings.svelte';
+import { readReferencesStyle, referencesIndexChanged } from './references-controller.svelte';
 import { startScreen } from './start.svelte';
 import { newProject } from './templates.svelte';
 import { words } from './words';
@@ -2076,6 +2077,7 @@ export async function start(): Promise<void> {
   // it is its own backend read, over the same files, kept in step by asking again right after.
   await ipc.onBibliographyChanged((index) => {
     bibliography.index = index;
+    referencesIndexChanged();
     void refreshBibliographyHealth();
   });
   // S10.3a: Rust says when the answer may have moved — a file written by anyone, or Git's own
@@ -2304,6 +2306,8 @@ async function openFolderNow(
     // command below; later ones arrive as events.
     bibliography.index = null;
     void refreshBibliography();
+    // The previous project's reference style is not this one's either (S21.7).
+    void readReferencesStyle();
     forgetSettings();
     void readSettings();
     // The previous project's changes are not this one's, and the new project may not be in Git
@@ -2417,6 +2421,7 @@ function forgetWhatTheOldProjectLeftOpen(): void {
 async function refreshBibliography(): Promise<void> {
   try {
     bibliography.index = await ipc.bibliographyIndex();
+    referencesIndexChanged();
   } catch {
     /* no project open any more, or it has no root file yet */
   }
@@ -3613,7 +3618,9 @@ function askWhichToKeep(conflict: Conflict): void {
   if (startScreen.visible) tell(words.changedElsewhere(conflict.path));
 }
 
-function scheduleTreeRefresh() {
+/** Read the file tree again in a moment. Also for a file the app wrote itself, which the watcher does not report:
+ * the generated references file (S21.7). */
+export function scheduleTreeRefresh() {
   if (treeRefreshTimer) clearTimeout(treeRefreshTimer);
   treeRefreshTimer = setTimeout(async () => {
     treeRefreshTimer = null;

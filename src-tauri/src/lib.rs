@@ -214,6 +214,8 @@ pub fn run() {
             figures::picture_pdf,
             commands::bibliography_index,
             commands::write_references_file,
+            commands::references_style,
+            commands::set_references_style,
             commands::bibliography_health,
             commands::document_word_count,
             commands::count_words,
