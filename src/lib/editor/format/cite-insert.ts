@@ -11,9 +11,30 @@ import { citeContextAt, citeLabel } from '../cite';
 import type { Family } from './heading';
 import type { Declined, Edit } from './inline';
 import { placeIn, tree, type Reason } from './reader';
+import { escapeLatex } from '../../references/latex';
 
-/** `\cite{key}` after the selection or at the cursor, tied to a word it follows; inside a `\cite{…}`, the key added to its list. */
-export function insertCite(text: string, from: number, to: number, key: string): Edit | Declined {
+/** How *Cite* writes a citation (S21.8): `\citep` in parentheses, `\citet` with the name in the sentence, or plain
+ * `\cite` for a document that keeps its own style without natbib; and a page, as typed. */
+export interface CiteHow {
+  command: 'cite' | 'citep' | 'citet';
+  page: string;
+}
+
+const PLAIN: CiteHow = { command: 'cite', page: '' };
+
+const PAGE = /^(?:pp?\.\s*)?([0-9]+|[ivxlcdm]+)(?:\s*(?:-{1,3}|–|—)\s*([0-9]+|[ivxlcdm]+))?$/i;
+
+/** A page as typed, written as the optional text of a citation: `12` → `p.~12`, `12-15` → `pp.~12--15`, a page in
+ * Roman numerals too; anything else (`chap. 2`) as typed, with TeX's special characters made to print as themselves. */
+export function pageText(typed: string): string {
+  const page = PAGE.exec(typed.trim());
+  if (!page) return escapeLatex(typed.trim());
+  return page[2] === undefined ? `p.~${page[1]}` : `pp.~${page[1]}--${page[2]}`;
+}
+
+/** `\cite{key}` after the selection or at the cursor, tied to a word it follows; inside a `\cite{…}`, the key added to its
+ * list. `how` gives the command and the page (S21.8). */
+export function insertCite(text: string, from: number, to: number, key: string, how: CiteHow = PLAIN): Edit | Declined {
   const inCite = citeContextAt(text.slice(0, to), to);
   if (inCite) {
     if (keysAround(text, to).includes(key)) return { declined: 'citedHere' };
@@ -26,7 +47,8 @@ export function insertCite(text: string, from: number, to: number, key: string):
   if (keysJustBefore(text, to).includes(key)) return { declined: 'citedHere' };
   // Tied to the word it follows, as a cross-reference is, so that "too[1]" is never printed.
   const glued = to > 0 && /[\p{L}\p{N}.,;:!?'’)\]}]/u.test(text[to - 1]!);
-  const insert = `${glued ? '~' : ''}\\cite{${key}}`;
+  const page = pageText(how.page);
+  const insert = `${glued ? '~' : ''}\\${how.command}${page === '' ? '' : `[${page}]`}{${key}}`;
   return { changes: [{ from: to, to, insert }], anchor: to + insert.length, head: to + insert.length };
 }
 

@@ -15,7 +15,7 @@ import { toggleList, toggleQuotation } from './editor/format/list';
 import { NO_FACTS, type Align, type Inline, type Reason, type Size } from './editor/format/reader';
 import { insertContents, insertFootnote, insertFormula, insertLink, insertPageBreak, setAlign, setSize } from './editor/format/insert';
 import { insertSign, type Sign } from './editor/format/signs';
-import { bibliographyRefusal, insertCite, whereTheyGo } from './editor/format/cite-insert';
+import { bibliographyRefusal, insertCite, whereTheyGo, type CiteHow } from './editor/format/cite-insert';
 import { insertReference, labelFor, labelled, labelsIn, referenceTo, scanTargets, type Target } from './editor/format/targets';
 import { picturesAmong } from './editor/picture-paste';
 import { addColumn, addRow, deleteColumn, deleteRow, insertTable, pasteCells, tableLabel } from './editor/format/table';
@@ -278,6 +278,10 @@ export function closeSigns(): void {
 /** The Cite window: open or not. */
 class CiteAsk {
   open = $state(false);
+  /** In parentheses or with the name in the sentence (S21.8): kept from one citation to the next. */
+  form = $state<'parens' | 'name'>('parens');
+  /** The page, as typed; emptied each time the window opens. */
+  page = $state('');
 }
 
 export const citeAsk = new CiteAsk();
@@ -290,7 +294,10 @@ function askForCite(): void {
   withStyle(() => {
     const refused = hasBibliography() ? null : bibliographyRefusal(documentSettings.current, rootTexts());
     if (refused) app.notice = words.format.reasons[refused];
-    else citeAsk.open = true;
+    else {
+      citeAsk.page = '';
+      citeAsk.open = true;
+    }
   }, rootTexts());
 }
 
@@ -306,13 +313,27 @@ export function closeCite(): void {
   activeEditor.view?.focus();
 }
 
+/** Whether *Cite* offers its two forms (S21.8): in one of the app's styles, or where the document loads natbib.
+ * Elsewhere `\cite` is all a document has. */
+export function citeFormsOffered(): boolean {
+  const style = references.style;
+  return style === 'abnt' || style === 'apa' || style === 'ieee' || (documentSettings.current?.loaded.includes('natbib') ?? false);
+}
+
+/** The command and page *Cite* writes, from what its window says. */
+function citeHow(): CiteHow {
+  if (!citeFormsOffered()) return { command: 'cite', page: citeAsk.page };
+  return { command: citeAsk.form === 'name' ? 'citet' : 'citep', page: citeAsk.page };
+}
+
 /** A reference from the list, cited where the cursor is. */
 export function citeKey(key: string): void {
+  const how = citeHow();
   closeCite();
   const { view } = activeEditor;
   const doc = app.activeDoc;
   if (!view || !doc) return;
-  const reason = pressIn(view, doc.undo, (text, from, to) => insertCite(text, from, to, key));
+  const reason = pressIn(view, doc.undo, (text, from, to) => insertCite(text, from, to, key, how));
   if (reason) app.notice = words.format.reasons[reason];
 }
 
@@ -327,6 +348,7 @@ export async function citeTyped(typed: string, first: string | null): Promise<vo
     if (first !== null) citeKey(first);
     return;
   }
+  const how = citeHow();
   closeCite();
   const { view } = activeEditor;
   if (!view) return;
@@ -336,7 +358,7 @@ export async function citeTyped(typed: string, first: string | null): Promise<vo
   try {
     const { key, bibMade } = await ipc.pasteCite(typed.trim(), !hasBibliography());
     const where = place.range();
-    const edit = insertCite(view.state.doc.toString(), where.to, where.to, key);
+    const edit = insertCite(view.state.doc.toString(), where.to, where.to, key, how);
     if ('declined' in edit) app.notice = words.format.reasons[edit.declined];
     else view.dispatch({ changes: edit.changes, selection: { anchor: edit.anchor } });
     if (app.notice === words.cite.lookingUp) app.notice = null;

@@ -8,6 +8,7 @@ import { ipc, type BibliographyIndex } from './ipc';
 import { openBehind, saveOpenFiles, scheduleTreeRefresh, tell, triggerCompile } from './controller.svelte';
 import { documentSettings, readSettings } from './settings.svelte';
 import { detectOwnStyle, planStyleEdits, type DocumentStyle } from './editor/format/references-style';
+import { pageText } from './editor/format/cite-insert';
 import type { Family } from './editor/format/heading';
 import type { StyleId } from './references/written';
 import { referencesFile, writtenFrom } from './references/references-file';
@@ -147,4 +148,19 @@ async function giveStyle(family: Family): Promise<boolean> {
     await ipc.createFile(beside).catch(() => undefined); // already there: nothing to make
   }
   return true;
+}
+
+// --- Cite's examples (S21.8) --------------------------------------------------------------------------
+
+/** The marked reference in each of *Cite*'s forms, as the document's style prints it, with the page if one is
+ * typed: `null` for each where the document has no app style or the reference cannot be formatted. */
+export async function citeExamples(key: string, page: string): Promise<{ parens: string | null; name: string | null }> {
+  const style = references.style;
+  const items = bibliography.index?.csl ?? [];
+  if (!isAppStyle(style)) return { parens: null, name: null };
+  const suffix = pageText(page) || null;
+  const one = (form: 'parens' | 'name') =>
+    formatter.one({ style, items, written: { form, keys: [key], prefix: null, suffix }, output: 'text' }).catch(() => null);
+  const [parens, name] = await Promise.all([one('parens'), one('name')]);
+  return { parens, name };
 }

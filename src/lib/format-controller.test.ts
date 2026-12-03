@@ -724,6 +724,36 @@ describe('what S18.11 adds', () => {
     expect(doc.text()).toBe(MAIN.replace('words', 'w~\\cite{silva2019}ords'));
   });
 
+  it('Cite writes the form and the page chosen, in an app style; \\cite and the page where there are no forms', async () => {
+    const { references } = await import('./references-controller.svelte');
+    bibliography.index = { files: [{ path: 'r.bib', exists: true }], entries: [], citations: [], hasNociteStar: false } as never;
+    references.style = 'apa';
+    let { doc } = inFront('main.tex', MAIN, 'words');
+    format('cite');
+    expect(citeAsk.page).toBe('');
+    citeAsk.form = 'name';
+    citeAsk.page = '12-15';
+    citeKey('silva2019');
+    expect(doc.text()).toBe(MAIN.replace('words', 'w~\\citet[pp.~12--15]{silva2019}ords'));
+
+    format('cite');
+    expect(citeAsk.page).toBe(''); // the page is the citation's; the form is kept for the next one
+    expect(citeAsk.form).toBe('name');
+    citeAsk.form = 'parens';
+    ({ doc } = inFront('main.tex', MAIN, 'words'));
+    citeKey('silva2019');
+    expect(doc.text()).toBe(MAIN.replace('words', 'w~\\citep{silva2019}ords'));
+
+    references.style = 'own';
+    ({ doc } = inFront('main.tex', MAIN, 'words'));
+    format('cite');
+    citeAsk.page = '3';
+    citeKey('silva2019');
+    expect(doc.text()).toBe(MAIN.replace('words', 'w~\\cite[p.~3]{silva2019}ords'));
+    references.style = undefined;
+    citeAsk.page = '';
+  });
+
   it('a letter with no bibliography is not given one', async () => {
     bibliography.index = { files: [], entries: [], citations: [], hasNociteStar: false } as never;
     inFront('main.tex', MAIN, 'words');

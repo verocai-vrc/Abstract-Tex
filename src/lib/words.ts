@@ -179,6 +179,11 @@ export const words = {
       none: 'No reference matches. A DOI, an arXiv number or an ISBN is looked up when you press Enter.',
       empty: 'The document has no references yet. Type a DOI, an arXiv number or an ISBN and press Enter.',
       close: 'Close',
+      how: 'How',
+      parens: 'In parentheses',
+      name: 'Name in the sentence',
+      page: 'Page',
+      pageHint: 'optional',
     },
     referenceWindow: {
       title: 'Cross-reference',

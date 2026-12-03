@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { BibEntrySummary, Settings } from '../../ipc';
-import { bibliographyLines, bibliographyRefusal, insertCite, searchEntries, whereTheyGo } from './cite-insert';
+import { bibliographyLines, bibliographyRefusal, insertCite, pageText, searchEntries, whereTheyGo, type CiteHow } from './cite-insert';
 import { applied } from './inline';
 import { mark, read } from './marks';
 
-const draw = (marked: string): string => {
+const draw = (marked: string, how?: CiteHow): string => {
   const { text, from, to } = read(marked);
-  const edit = insertCite(text, from, to, 'k');
+  const edit = insertCite(text, from, to, 'k', how);
   if ('declined' in edit) return edit.declined;
   return mark({ text: applied(text, edit.changes), from: edit.anchor, to: edit.head });
 };
@@ -41,6 +41,33 @@ describe('a citation', () => {
     expect(draw('\\cite{k} and so ‸')).toBe('\\cite{k} and so \\cite{k}‸');
     expect(draw('\\cite{k}\n\n‸')).toBe('\\cite{k}\n\n\\cite{k}‸');
   });
+});
+
+describe('a citation in one of the forms (S21.8)', () => {
+  it('is written \\citep or \\citet, with the page in its optional text', () => {
+    expect(draw('as said ‸', { command: 'citep', page: '' })).toBe('as said \\citep{k}‸');
+    expect(draw('as ‸ says', { command: 'citet', page: '' })).toBe('as \\citet{k}‸ says');
+    expect(draw('as said ‸', { command: 'citep', page: '12' })).toBe('as said \\citep[p.~12]{k}‸');
+    expect(draw('as ‸ says', { command: 'citet', page: '12' })).toBe('as \\citet[p.~12]{k}‸ says');
+    expect(draw('as said ‸', { command: 'cite', page: '12' })).toBe('as said \\cite[p.~12]{k}‸');
+  });
+
+  it('adds the key to the citation the cursor is in, whatever the form', () => {
+    expect(draw('\\citep{a‸}', { command: 'citet', page: '12' })).toBe('\\citep{a,k‸}');
+  });
+
+  it.each([
+    ['12', 'p.~12'],
+    [' 12 ', 'p.~12'],
+    ['p. 12', 'p.~12'],
+    ['12-15', 'pp.~12--15'],
+    ['12–15', 'pp.~12--15'],
+    ['pp. 12 - 15', 'pp.~12--15'],
+    ['xiv', 'p.~xiv'],
+    ['chap. 2', 'chap. 2'],
+    ['50% & more', '50\\% \\& more'],
+    ['', ''],
+  ])('a page typed %j is written %j', (typed, written) => expect(pageText(typed)).toBe(written));
 });
 
 const entry = (key: string, author: string, year: string, title: string): BibEntrySummary =>

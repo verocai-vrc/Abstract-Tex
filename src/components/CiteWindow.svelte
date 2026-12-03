@@ -5,7 +5,8 @@
   import { modalFocus } from '../lib/dialog';
   import { citeLabel } from '../lib/editor/cite';
   import { searchEntries } from '../lib/editor/format/cite-insert';
-  import { citeAsk, citeKey, citeTyped, closeCite } from '../lib/format-controller.svelte';
+  import { citeAsk, citeFormsOffered, citeKey, citeTyped, closeCite } from '../lib/format-controller.svelte';
+  import { citeExamples } from '../lib/references-controller.svelte';
   import { handledByInputMethod } from '../lib/keys';
   import { words } from '../lib/words';
 
@@ -23,11 +24,33 @@
     marked = 0;
   });
 
+  // S21.8: the two forms and a page, where the document has them; beside each form, the marked reference as the
+  // document's style prints it.
+  const offered = $derived(citeAsk.open && citeFormsOffered());
+  let examples = $state<{ parens: string | null; name: string | null }>({ parens: null, name: null });
+  $effect(() => {
+    const key = found[marked]?.key;
+    const page = citeAsk.page;
+    if (!offered || key === undefined) {
+      examples = { parens: null, name: null };
+      return;
+    }
+    let current = true;
+    void citeExamples(key, page).then((made) => {
+      if (current) examples = made;
+    });
+    return () => {
+      current = false;
+    };
+  });
+
   function onKeydown(event: KeyboardEvent): void {
     if (handledByInputMethod(event)) return;
+    // The arrows move through the list from the search field; on the forms they choose a form, as a radio's do.
+    const inList = event.target instanceof HTMLInputElement && event.target.type !== 'radio';
     if (event.key === 'Escape') closeCite();
-    else if (event.key === 'ArrowDown') marked = Math.min(found.length - 1, marked + 1);
-    else if (event.key === 'ArrowUp') marked = Math.max(0, marked - 1);
+    else if (event.key === 'ArrowDown' && inList) marked = Math.min(found.length - 1, marked + 1);
+    else if (event.key === 'ArrowUp' && inList) marked = Math.max(0, marked - 1);
     else if (event.key === 'Enter' && event.target instanceof HTMLInputElement) void citeTyped(typed, found[marked]?.key ?? null);
     else return;
     event.preventDefault();
@@ -64,6 +87,29 @@
           <li class="none">{all.length === 0 ? said.empty : said.none}</li>
         {/each}
       </ul>
+      <div class="how">
+        {#if offered}
+          <div class="forms" role="radiogroup" aria-labelledby="cite-how">
+            <span class="label" id="cite-how">{said.how}</span>
+            <div class="choices">
+            <label>
+              <input type="radio" name="cite-form" value="parens" bind:group={citeAsk.form} />
+              {said.parens}
+              {#if examples.parens}<span class="example">{examples.parens}</span>{/if}
+            </label>
+            <label>
+              <input type="radio" name="cite-form" value="name" bind:group={citeAsk.form} />
+              {said.name}
+              {#if examples.name}<span class="example">{examples.name}</span>{/if}
+            </label>
+            </div>
+          </div>
+        {/if}
+        <label class="page">
+          <span class="label">{said.page}</span>
+          <input type="text" bind:value={citeAsk.page} placeholder={said.pageHint} spellcheck="false" autocomplete="off" />
+        </label>
+      </div>
     </div>
   </div>
 {/if}
@@ -133,6 +179,39 @@
   }
   .who {
     font-weight: 600;
+  }
+  .how {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 14px 12px;
+    border-top: 1px solid var(--border);
+  }
+  .forms {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .choices {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .forms label,
+  .page {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .label {
+    min-width: 3.5em;
+    color: var(--fg-muted);
+  }
+  .example {
+    color: var(--fg-muted);
+  }
+  .page input {
+    width: 8em;
   }
   .title {
     color: var(--fg-muted);
