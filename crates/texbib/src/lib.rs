@@ -17,6 +17,7 @@
 //! - [`unique_key`] makes an `authorYEARword` citation key that does not collide with a list of
 //!   existing ones;
 //! - [`tex_to_text`] reads a field's LaTeX as plain text (`{\"o}` → `ö`);
+//! - [`names::parse_name`] splits a person's name into family, given, particle and suffix;
 //! - [`health::check`] finds missing required fields and page ranges written with a hyphen
 //!   instead of an en-dash.
 //!
@@ -40,6 +41,7 @@
 pub mod acquire;
 pub mod health;
 pub mod keys;
+pub mod names;
 pub mod parse;
 mod plain_text;
 pub mod render;
