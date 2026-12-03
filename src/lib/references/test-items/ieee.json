@@ -1,0 +1,172 @@
+[
+  {
+    "id": "liu1997",
+    "type": "article-journal",
+    "author": [
+      {
+        "family": "Liu",
+        "given": "G."
+      },
+      {
+        "family": "Lee",
+        "given": "K. Y."
+      },
+      {
+        "family": "Jordan",
+        "given": "H. F."
+      }
+    ],
+    "title": "TDM and TWDM de Bruijn networks and shufflenets for optical communications",
+    "container-title": "IEEE Trans. Comput.",
+    "volume": "46",
+    "issue": "6",
+    "page": "695-701",
+    "DOI": "10.1109/12.600827",
+    "issued": {
+      "date-parts": [
+        [
+          1997,
+          6
+        ]
+      ]
+    }
+  },
+  {
+    "id": "klaus1986",
+    "type": "book",
+    "author": [
+      {
+        "family": "Klaus",
+        "given": "B."
+      },
+      {
+        "family": "Horn",
+        "given": "P."
+      }
+    ],
+    "title": "Robot Vision",
+    "publisher": "MIT Press",
+    "publisher-place": "Cambridge, MA, USA",
+    "issued": {
+      "date-parts": [
+        [
+          1986
+        ]
+      ]
+    }
+  },
+  {
+    "id": "chen1993",
+    "type": "book",
+    "author": [
+      {
+        "family": "Chen",
+        "given": "W.-K."
+      }
+    ],
+    "title": "Linear Networks and Systems",
+    "publisher": "Wadsworth",
+    "publisher-place": "Belmont, CA, USA",
+    "edition": "2",
+    "issued": {
+      "date-parts": [
+        [
+          1993
+        ]
+      ]
+    }
+  },
+  {
+    "id": "payne1985",
+    "type": "paper-conference",
+    "author": [
+      {
+        "family": "Payne",
+        "given": "D. B."
+      },
+      {
+        "family": "Stern",
+        "given": "J. R."
+      }
+    ],
+    "title": "Wavelength-switched passively coupled single-mode optical network",
+    "container-title": "Proc. IOOC-ECOC",
+    "event-place": "Boston, MA, USA",
+    "publisher-place": "Boston, MA, USA",
+    "page": "585-590",
+    "issued": {
+      "date-parts": [
+        [
+          1985
+        ]
+      ]
+    }
+  },
+  {
+    "id": "williams1993",
+    "type": "thesis",
+    "author": [
+      {
+        "family": "Williams",
+        "given": "J. O."
+      }
+    ],
+    "title": "Narrow-band analyzer",
+    "publisher": "Dept. Elect. Eng., Harvard Univ.",
+    "publisher-place": "Cambridge, MA, USA",
+    "degree": "doctoral",
+    "issued": {
+      "date-parts": [
+        [
+          1993
+        ]
+      ]
+    }
+  },
+  {
+    "id": "many2020",
+    "type": "article-journal",
+    "author": [
+      {
+        "family": "Alpha",
+        "given": "A."
+      },
+      {
+        "family": "Beta",
+        "given": "B."
+      },
+      {
+        "family": "Gamma",
+        "given": "C."
+      },
+      {
+        "family": "Delta",
+        "given": "D."
+      },
+      {
+        "family": "Epsilon",
+        "given": "E."
+      },
+      {
+        "family": "Zeta",
+        "given": "Z."
+      },
+      {
+        "family": "Eta",
+        "given": "E."
+      }
+    ],
+    "title": "A paper with seven authors",
+    "container-title": "IEEE Access",
+    "volume": "8",
+    "page": "100-110",
+    "DOI": "10.1109/ACCESS.2020.0000000",
+    "issued": {
+      "date-parts": [
+        [
+          2020
+        ]
+      ]
+    }
+  }
+]

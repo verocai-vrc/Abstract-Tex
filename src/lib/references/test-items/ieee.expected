@@ -1,0 +1,14 @@
+## Citations (IEEE, numbered by first citation)
+liu1997                 => [1]
+klaus1986               => [2]
+payne1985,williams1993  => [3], [4]
+liu,klaus,chen          => [1], [2], [5]   (or [1]–[2], [5]?  IEEE: "[1], [2], [5]" fine; ranges "[1]–[3]" for 3+ consecutive)
+many2020 p.12           => [6, p. 12]
+klaus1986 prose         => [2]  (IEEE has no name form; the text says "Klaus and Horn [2]")
+## Reference list (IEEE, in citation order)
+[1] G. Liu, K. Y. Lee, and H. F. Jordan, “TDM and TWDM de Bruijn networks and shufflenets for optical communications,” *IEEE Trans. Comput.*, vol. 46, no. 6, pp. 695–701, Jun. 1997, doi: 10.1109/12.600827.
+[2] B. Klaus and P. Horn, *Robot Vision*. Cambridge, MA, USA: MIT Press, 1986.
+[3] D. B. Payne and J. R. Stern, “Wavelength-switched passively coupled single-mode optical network,” in *Proc. IOOC-ECOC*, Boston, MA, USA, 1985, pp. 585–590.
+[4] J. O. Williams, “Narrow-band analyzer,” Ph.D. dissertation, Dept. Elect. Eng., Harvard Univ., Cambridge, MA, USA, 1993.
+[5] W.-K. Chen, *Linear Networks and Systems*, 2nd ed. Belmont, CA, USA: Wadsworth, 1993.
+[6] A. Alpha *et al.*, “A paper with seven authors,” *IEEE Access*, vol. 8, pp. 100–110, 2020, doi: 10.1109/ACCESS.2020.0000000.

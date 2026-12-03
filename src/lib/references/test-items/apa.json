@@ -1,0 +1,304 @@
+[
+  {
+    "id": "grady2019",
+    "type": "article-journal",
+    "author": [
+      {
+        "family": "Grady",
+        "given": "Jessica S."
+      },
+      {
+        "family": "Her",
+        "given": "Malina"
+      },
+      {
+        "family": "Moreno",
+        "given": "Geena"
+      },
+      {
+        "family": "Perez",
+        "given": "Catherine"
+      },
+      {
+        "family": "Yelinek",
+        "given": "Jillian"
+      }
+    ],
+    "title": "Emotions in storybooks: A comparison of storybooks that represent ethnic and racial groups in the United States",
+    "container-title": "Psychology of Popular Media Culture",
+    "volume": "8",
+    "issue": "3",
+    "page": "207-217",
+    "DOI": "10.1037/ppm0000185",
+    "issued": {
+      "date-parts": [
+        [
+          2019
+        ]
+      ]
+    }
+  },
+  {
+    "id": "jerrentrup2018",
+    "type": "article-journal",
+    "author": [
+      {
+        "family": "Jerrentrup",
+        "given": "Andreas"
+      },
+      {
+        "family": "Mueller",
+        "given": "Tobias"
+      },
+      {
+        "family": "Glowalla",
+        "given": "Ulrich"
+      },
+      {
+        "family": "Herder",
+        "given": "Meike"
+      },
+      {
+        "family": "Henrichs",
+        "given": "Nadine"
+      },
+      {
+        "family": "Neubauer",
+        "given": "Andreas"
+      },
+      {
+        "family": "Schaefer",
+        "given": "Juergen R."
+      }
+    ],
+    "title": "Teaching medicine with the help of “Dr. House”",
+    "container-title": "PLoS ONE",
+    "volume": "13",
+    "issue": "3",
+    "number": "e0193972",
+    "DOI": "10.1371/journal.pone.0193972",
+    "issued": {
+      "date-parts": [
+        [
+          2018
+        ]
+      ]
+    }
+  },
+  {
+    "id": "jackson2019",
+    "type": "book",
+    "author": [
+      {
+        "family": "Jackson",
+        "given": "Lynne M."
+      }
+    ],
+    "title": "The psychology of prejudice",
+    "subtitle": "From attitudes to social action",
+    "publisher": "American Psychological Association",
+    "edition": "2",
+    "DOI": "10.1037/0000168-000",
+    "issued": {
+      "date-parts": [
+        [
+          2019
+        ]
+      ]
+    }
+  },
+  {
+    "id": "sapolsky2017",
+    "type": "book",
+    "author": [
+      {
+        "family": "Sapolsky",
+        "given": "Robert M."
+      }
+    ],
+    "title": "Behave: The biology of humans at our best and worst",
+    "publisher": "Penguin Books",
+    "issued": {
+      "date-parts": [
+        [
+          2017
+        ]
+      ]
+    }
+  },
+  {
+    "id": "aron2019",
+    "type": "chapter",
+    "author": [
+      {
+        "family": "Aron",
+        "given": "Lucie"
+      },
+      {
+        "family": "Botella",
+        "given": "Marion"
+      },
+      {
+        "family": "Lubart",
+        "given": "Todd"
+      }
+    ],
+    "editor": [
+      {
+        "family": "Subotnik",
+        "given": "Rena F."
+      },
+      {
+        "family": "Olszewski-Kubilius",
+        "given": "Paula"
+      },
+      {
+        "family": "Worrell",
+        "given": "Frank C."
+      }
+    ],
+    "title": "Culinary arts: Talent and their development",
+    "container-title": "The psychology of high performance: Developing human potential into domain-specific talent",
+    "publisher": "American Psychological Association",
+    "page": "345-359",
+    "DOI": "10.1037/0000120-016",
+    "issued": {
+      "date-parts": [
+        [
+          2019
+        ]
+      ]
+    }
+  },
+  {
+    "id": "kalnay2003",
+    "type": "article-journal",
+    "author": [
+      {
+        "family": "Kalnay",
+        "given": "Eugenia"
+      },
+      {
+        "family": "Cai",
+        "given": "Ming"
+      }
+    ],
+    "title": "Impact of urbanization and land-use change on climate",
+    "container-title": "Nature",
+    "volume": "423",
+    "issue": "6939",
+    "page": "528-531",
+    "DOI": "10.1038/nature01675",
+    "issued": {
+      "date-parts": [
+        [
+          2003
+        ]
+      ]
+    }
+  },
+  {
+    "id": "zambrano2016",
+    "type": "thesis",
+    "author": [
+      {
+        "family": "Zambrano-Vazquez",
+        "given": "Laura"
+      }
+    ],
+    "title": "The interaction of state and trait worry on response monitoring in those with worry and obsessive-compulsive symptoms",
+    "publisher": "University of Arizona",
+    "degree": "doctoral",
+    "URL": "https://repository.arizona.edu/handle/10150/620615",
+    "issued": {
+      "date-parts": [
+        [
+          2016
+        ]
+      ]
+    }
+  },
+  {
+    "id": "bologna2019",
+    "type": "webpage",
+    "author": [
+      {
+        "family": "Bologna",
+        "given": "Caroline"
+      }
+    ],
+    "title": "Why some people with anxiety love watching horror movies",
+    "container-title": "HuffPost",
+    "URL": "https://www.huffpost.com/entry/anxiety-love-watching-horror-movies_l_5d277587e4b02a5a5d57b59e",
+    "issued": {
+      "date-parts": [
+        [
+          2019,
+          10,
+          31
+        ]
+      ]
+    }
+  },
+  {
+    "id": "who2018",
+    "type": "report",
+    "author": [
+      {
+        "literal": "World Health Organization"
+      }
+    ],
+    "title": "Global status report on alcohol and health 2018",
+    "publisher": "World Health Organization",
+    "URL": "https://apps.who.int/iris/handle/10665/274603",
+    "issued": {
+      "date-parts": [
+        [
+          2018
+        ]
+      ]
+    }
+  },
+  {
+    "id": "smith2019a",
+    "type": "article-journal",
+    "author": [
+      {
+        "family": "Smith",
+        "given": "Anne"
+      }
+    ],
+    "title": "First paper",
+    "container-title": "Journal A",
+    "volume": "1",
+    "page": "1-10",
+    "issued": {
+      "date-parts": [
+        [
+          2019
+        ]
+      ]
+    }
+  },
+  {
+    "id": "smith2019b",
+    "type": "article-journal",
+    "author": [
+      {
+        "family": "Smith",
+        "given": "Anne"
+      }
+    ],
+    "title": "Second paper",
+    "container-title": "Journal B",
+    "volume": "2",
+    "page": "11-20",
+    "issued": {
+      "date-parts": [
+        [
+          2019
+        ]
+      ]
+    }
+  }
+]

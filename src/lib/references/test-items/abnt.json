@@ -1,0 +1,341 @@
+[
+  {
+    "id": "luck2010",
+    "type": "book",
+    "author": [
+      {
+        "family": "Luck",
+        "given": "Heloisa"
+      }
+    ],
+    "title": "Liderança em gestão escolar",
+    "publisher": "Vozes",
+    "publisher-place": "Petrópolis",
+    "edition": "4",
+    "issued": {
+      "date-parts": [
+        [
+          2010
+        ]
+      ]
+    }
+  },
+  {
+    "id": "eco2016",
+    "type": "book",
+    "author": [
+      {
+        "family": "Eco",
+        "given": "Umberto"
+      }
+    ],
+    "title": "Como se faz uma tese",
+    "publisher": "Perspectiva",
+    "publisher-place": "São Paulo",
+    "edition": "26",
+    "issued": {
+      "date-parts": [
+        [
+          2016
+        ]
+      ]
+    }
+  },
+  {
+    "id": "santos2007",
+    "type": "book",
+    "author": [
+      {
+        "family": "Santos",
+        "given": "Antonio Raimundo",
+        "dropping-particle": "dos"
+      }
+    ],
+    "title": "Metodologia científica",
+    "subtitle": "a construção do conhecimento",
+    "publisher": "Lamparina",
+    "publisher-place": "Rio de Janeiro",
+    "edition": "7",
+    "issued": {
+      "date-parts": [
+        [
+          2007
+        ]
+      ]
+    }
+  },
+  {
+    "id": "marconi2017",
+    "type": "book",
+    "author": [
+      {
+        "family": "Marconi",
+        "given": "Marina de Andrade"
+      },
+      {
+        "family": "Lakatos",
+        "given": "Eva Maria"
+      }
+    ],
+    "title": "Fundamentos de metodologia científica",
+    "publisher": "Atlas",
+    "publisher-place": "São Paulo",
+    "edition": "8",
+    "issued": {
+      "date-parts": [
+        [
+          2017
+        ]
+      ]
+    }
+  },
+  {
+    "id": "cervo2007",
+    "type": "book",
+    "author": [
+      {
+        "family": "Cervo",
+        "given": "Amado Luiz"
+      },
+      {
+        "family": "Bervian",
+        "given": "Pedro Alcino"
+      },
+      {
+        "family": "Silva",
+        "given": "Roberto",
+        "dropping-particle": "da"
+      }
+    ],
+    "title": "Metodologia científica",
+    "publisher": "Pearson Prentice Hall",
+    "publisher-place": "São Paulo",
+    "edition": "6",
+    "issued": {
+      "date-parts": [
+        [
+          2007
+        ]
+      ]
+    }
+  },
+  {
+    "id": "moura2018",
+    "type": "article-journal",
+    "author": [
+      {
+        "family": "Moura",
+        "given": "L. R."
+      },
+      {
+        "family": "Torres",
+        "given": "L. M."
+      },
+      {
+        "family": "Cadete",
+        "given": "M. M. M."
+      },
+      {
+        "family": "Cunha",
+        "given": "C. F."
+      }
+    ],
+    "title": "Fatores associados aos comportamentos de risco à saúde entre adolescentes brasileiros",
+    "subtitle": "uma revisão integrativa",
+    "container-title": "Revista da Escola de Enfermagem da USP",
+    "publisher-place": "São Paulo",
+    "volume": "52",
+    "number": "e03304",
+    "URL": "https://www.scielo.br/j/reeusp/a/JvyjzY4B4b7f9P5TLyLpPFK/abstract/?lang=pt",
+    "DOI": "10.1590/S1980-220X2017020403304",
+    "issued": {
+      "date-parts": [
+        [
+          2018
+        ]
+      ]
+    },
+    "accessed": {
+      "date-parts": [
+        [
+          2023,
+          4,
+          7
+        ]
+      ]
+    }
+  },
+  {
+    "id": "romano1996",
+    "type": "chapter",
+    "author": [
+      {
+        "family": "Romano",
+        "given": "Giovanni"
+      }
+    ],
+    "editor": [
+      {
+        "family": "Levi",
+        "given": "Giovanni"
+      },
+      {
+        "family": "Schmidt",
+        "given": "Jean-Claude"
+      }
+    ],
+    "title": "Imagens da juventude na era moderna",
+    "container-title": "História dos jovens 2",
+    "container-subtitle": "a época contemporânea",
+    "publisher": "Companhia das Letras",
+    "publisher-place": "São Paulo",
+    "page": "7-16",
+    "issued": {
+      "date-parts": [
+        [
+          1996
+        ]
+      ]
+    }
+  },
+  {
+    "id": "silva2015",
+    "type": "thesis",
+    "author": [
+      {
+        "family": "Silva",
+        "given": "João",
+        "dropping-particle": "da"
+      }
+    ],
+    "title": "Título da tese",
+    "publisher": "Faculdade de Educação, Universidade de São Paulo",
+    "publisher-place": "São Paulo",
+    "genre": "Tese (Doutorado em Educação)",
+    "issued": {
+      "date-parts": [
+        [
+          2015
+        ]
+      ]
+    }
+  },
+  {
+    "id": "abnt2018",
+    "type": "book",
+    "author": [
+      {
+        "literal": "Associação Brasileira de Normas Técnicas"
+      }
+    ],
+    "title": "NBR 6023",
+    "subtitle": "informação e documentação: referências: elaboração",
+    "publisher": "ABNT",
+    "publisher-place": "Rio de Janeiro",
+    "issued": {
+      "date-parts": [
+        [
+          2018
+        ]
+      ]
+    }
+  },
+  {
+    "id": "ibge2023",
+    "type": "webpage",
+    "author": [
+      {
+        "literal": "Instituto Brasileiro de Geografia e Estatística"
+      }
+    ],
+    "title": "Censo 2022",
+    "publisher": "IBGE",
+    "publisher-place": "Rio de Janeiro",
+    "URL": "https://censo2022.ibge.gov.br",
+    "issued": {
+      "date-parts": [
+        [
+          2023
+        ]
+      ]
+    },
+    "accessed": {
+      "date-parts": [
+        [
+          2023,
+          4,
+          7
+        ]
+      ]
+    }
+  },
+  {
+    "id": "brayner1994",
+    "type": "paper-conference",
+    "author": [
+      {
+        "family": "Brayner",
+        "given": "A. R. A."
+      },
+      {
+        "family": "Medeiros",
+        "given": "C. B."
+      }
+    ],
+    "title": "Incorporação do tempo em SGBD orientado a objetos",
+    "container-title": "Anais",
+    "event-title": "Simpósio Brasileiro de Banco de Dados",
+    "event-place": "São Paulo",
+    "publisher": "USP",
+    "publisher-place": "São Paulo",
+    "number": "9",
+    "page": "16-29",
+    "issued": {
+      "date-parts": [
+        [
+          1994
+        ]
+      ]
+    }
+  },
+  {
+    "id": "silva2019a",
+    "type": "book",
+    "author": [
+      {
+        "family": "Silva",
+        "given": "Maria"
+      }
+    ],
+    "title": "Primeiro livro",
+    "publisher": "Atlas",
+    "publisher-place": "São Paulo",
+    "issued": {
+      "date-parts": [
+        [
+          2019
+        ]
+      ]
+    }
+  },
+  {
+    "id": "silva2019b",
+    "type": "book",
+    "author": [
+      {
+        "family": "Silva",
+        "given": "Maria"
+      }
+    ],
+    "title": "Segundo livro",
+    "publisher": "Atlas",
+    "publisher-place": "São Paulo",
+    "issued": {
+      "date-parts": [
+        [
+          2019
+        ]
+      ]
+    }
+  }
+]

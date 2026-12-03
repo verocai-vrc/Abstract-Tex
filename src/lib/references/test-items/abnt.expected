@@ -1,0 +1,26 @@
+## Citations (NBR 10520:2023)
+luck2010 n        => (Luck, 2010)
+luck2010 p        => Luck (2010)
+santos2007 12 n   => (Santos, 2007, p. 12)
+santos2007 12 p   => Santos (2007, p. 12)
+marconi2017 n     => (Marconi; Lakatos, 2017)
+marconi2017 p     => Marconi e Lakatos (2017)
+cervo2007 n       => (Cervo; Bervian; Silva, 2007)
+moura2018 n       => (Moura et al., 2018)  [all four also allowed]
+abnt2018 n        => (Associação Brasileira de Normas Técnicas, 2018)
+silva2019a/b      => (Silva, 2019a) / (Silva, 2019b)
+luck,eco          => (Eco, 2016; Luck, 2010)
+## Reference list (NBR 6023:2018/2025, alphabetical)
+ASSOCIAÇÃO BRASILEIRA DE NORMAS TÉCNICAS. **NBR 6023**: informação e documentação: referências: elaboração. Rio de Janeiro: ABNT, 2018.
+BRAYNER, A. R. A.; MEDEIROS, C. B. Incorporação do tempo em SGBD orientado a objetos. In: SIMPÓSIO BRASILEIRO DE BANCO DE DADOS, 9., 1994, São Paulo. **Anais** [...]. São Paulo: USP, 1994. p. 16-29.
+CERVO, Amado Luiz; BERVIAN, Pedro Alcino; SILVA, Roberto da. **Metodologia científica**. 6. ed. São Paulo: Pearson Prentice Hall, 2007.
+ECO, Umberto. **Como se faz uma tese**. 26. ed. São Paulo: Perspectiva, 2016.
+INSTITUTO BRASILEIRO DE GEOGRAFIA E ESTATÍSTICA. **Censo 2022**. Rio de Janeiro: IBGE, 2023. Disponível em: https://censo2022.ibge.gov.br. Acesso em: 7 abr. 2023.
+LUCK, Heloisa. **Liderança em gestão escolar**. 4. ed. Petrópolis: Vozes, 2010.
+MARCONI, Marina de Andrade; LAKATOS, Eva Maria. **Fundamentos de metodologia científica**. 8. ed. São Paulo: Atlas, 2017.
+MOURA, L. R.; TORRES, L. M.; CADETE, M. M. M.; CUNHA, C. F. Fatores associados aos comportamentos de risco à saúde entre adolescentes brasileiros: uma revisão integrativa. **Revista da Escola de Enfermagem da USP**, São Paulo, v. 52, e03304, 2018. DOI: https://doi.org/10.1590/S1980-220X2017020403304. Disponível em: https://www.scielo.br/j/reeusp/a/JvyjzY4B4b7f9P5TLyLpPFK/abstract/?lang=pt. Acesso em: 7 abr. 2023.
+ROMANO, Giovanni. Imagens da juventude na era moderna. In: LEVI, Giovanni; SCHMIDT, Jean-Claude (org.). **História dos jovens 2**: a época contemporânea. São Paulo: Companhia das Letras, 1996. p. 7-16.
+SANTOS, Antonio Raimundo dos. **Metodologia científica**: a construção do conhecimento. 7. ed. Rio de Janeiro: Lamparina, 2007.
+SILVA, João da. **Título da tese**. 2015. Tese (Doutorado em Educação) – Faculdade de Educação, Universidade de São Paulo, São Paulo, 2015.
+SILVA, Maria. **Primeiro livro**. São Paulo: Atlas, 2019a.
+SILVA, Maria. **Segundo livro**. São Paulo: Atlas, 2019b.
