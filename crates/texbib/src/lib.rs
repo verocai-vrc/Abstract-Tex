@@ -18,6 +18,7 @@
 //!   existing ones;
 //! - [`tex_to_text`] reads a field's LaTeX as plain text (`{\"o}` → `ö`);
 //! - [`names::parse_name`] splits a person's name into family, given, particle and suffix;
+//! - [`csl::to_csl`] turns an entry into CSL data, the shape a citation style's formatter reads;
 //! - [`health::check`] finds missing required fields and page ranges written with a hyphen
 //!   instead of an en-dash.
 //!
@@ -39,6 +40,7 @@
 
 #[cfg(feature = "acquire")]
 pub mod acquire;
+pub mod csl;
 pub mod health;
 pub mod keys;
 pub mod names;

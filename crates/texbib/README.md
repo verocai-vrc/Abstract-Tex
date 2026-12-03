@@ -8,7 +8,8 @@ exists only behind the opt-in `acquire` feature, described below.
 
 It is a parser and a few tools built on its output. It is not a bibliography manager: it keeps
 no database, does not deduplicate a library, and does not format citations — that is BibTeX's,
-Biber's or CSL's job.
+Biber's or CSL's job. It does hand an entry to a CSL formatter: `csl::to_csl` turns one into CSL-JSON
+(types, names in their parts, dates as numbers, LaTeX accents and quotes as text).
 
 ```rust
 let source = std::fs::read_to_string("references.bib")?;
