@@ -29,6 +29,8 @@
   --error: #b0322a;
   /* S21.9: references' problems, a kind of their own: purple, with a diamond, never colour alone. */
   --references: #74399f;
+  /* S21.11: the same purple on the PDF's page, which is white whatever the look. */
+  --references-on-page: #74399f;
   --error-bg: rgba(176, 50, 42, 0.08);
   --ok-bg: rgba(44, 120, 75, 0.12);
   /* Find and replace (S18.16): every word found, and the one found now. */
@@ -574,6 +576,55 @@ kbd {
 }
 .pdf-pane .synctex-highlight.fade {
   opacity: 0;
+}
+
+/* Purple in the PDF (S21.11): a wavy line under what leads nowhere, placed by `viewer.ts`. The wave is a mask over
+   the token's colour, so the colour stays the theme's; the sentence shows while the pointer or the focus is on it. */
+.pdf-pane .pdf-reference-mark {
+  position: absolute;
+  z-index: 3; /* above pdf.js's text and link layers */
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+.pdf-pane .pdf-reference-mark::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 4px;
+  background: var(--references-on-page);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='4'%3E%3Cpath d='M0 3 Q1.5 0.5 3 3 T6 3' fill='none' stroke='black' stroke-width='1.2'/%3E%3C/svg%3E") repeat-x left bottom;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='4'%3E%3Cpath d='M0 3 Q1.5 0.5 3 3 T6 3' fill='none' stroke='black' stroke-width='1.2'/%3E%3C/svg%3E") repeat-x left bottom;
+}
+.pdf-pane .pdf-reference-mark .tip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  max-width: 320px;
+  padding: 6px 10px;
+  background: var(--bg-panel);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  font: 13px var(--font-ui);
+  text-align: left;
+  white-space: normal;
+}
+.pdf-pane .pdf-reference-mark .action {
+  display: block;
+  margin-top: 4px;
+  color: var(--accent);
+  text-decoration: underline;
+}
+.pdf-pane .pdf-reference-mark:hover .tip,
+.pdf-pane .pdf-reference-mark:focus-visible .tip {
+  display: block;
 }
 
 .statusbar {

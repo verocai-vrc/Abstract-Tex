@@ -1045,6 +1045,36 @@ pub fn synctex_forward(state: State<'_, AppState>, query: ForwardQuery) -> Comma
     })
 }
 
+/// Every printed line each of `lines` lands on (S21.11), in their order: where the viewer looks for what LaTeX printed
+/// for a citation or a cross-reference that leads nowhere. A line outside the project, or that prints nothing, has none.
+/// One call for all of them, so the SyncTeX file is read once.
+#[tauri::command]
+pub fn synctex_places(
+    state: State<'_, AppState>,
+    lines: Vec<crate::synctex::SourceLine>,
+    draft: bool,
+) -> CommandResult<Vec<Vec<ForwardResult>>> {
+    with_project(&state, |project| {
+        let root_file = project
+            .root_file()
+            .ok_or_else(|| anyhow::anyhow!("No root .tex file found."))?;
+        let table =
+            synctex::open(&synctex_dir(project, draft), &root_file).map_err(|e| anyhow::anyhow!(e))?;
+        Ok(lines
+            .iter()
+            .map(|source| {
+                if project.resolve(&source.file).is_err() {
+                    return Vec::new();
+                }
+                synctex::places_in_project(&table, &project.root_dir, &source.file, source.line)
+                    .into_iter()
+                    .map(ForwardResult::from)
+                    .collect()
+            })
+            .collect())
+    })
+}
+
 /// Click in the PDF → file and line in the source (S3.5).
 #[tauri::command]
 pub fn synctex_inverse(state: State<'_, AppState>, query: InverseQuery) -> CommandResult<InverseResult> {

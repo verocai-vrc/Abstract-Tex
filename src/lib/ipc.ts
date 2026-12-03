@@ -843,6 +843,10 @@ export const ipc = {
    * `draft`: search the draft's SyncTeX, because the PDF on screen is the draft (S9.9). */
   synctexForward: (file: string, line: number, draft: boolean) =>
     invoke<SyncTexForwardResult>('synctex_forward', { query: { file, line, draft } }),
+  /** Every printed line each source line lands on, in their order (S21.11): where the purple marks are looked for.
+   * A line that prints nothing has none. */
+  synctexPlaces: (lines: { file: string; line: number }[], draft: boolean) =>
+    invoke<SyncTexForwardResult[][]>('synctex_places', { lines, draft }),
   /** Inverse search: a click in the PDF to a source line (S3.5). */
   synctexInverse: (page: number, x: number, y: number, draft: boolean) =>
     invoke<SyncTexInverseResult>('synctex_inverse', { query: { page, x, y, draft } }),

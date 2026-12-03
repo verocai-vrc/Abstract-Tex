@@ -19,6 +19,7 @@
   import { describeFind, searchSeed, type FindStatus } from '../lib/pdf/find';
   import { look, pixelRatio } from '../lib/look.svelte';
   import { drawAtPixelRatio, PdfViewer, type PdfView } from '../lib/pdf/viewer';
+  import { goToMark, pdfMarks, type PlacedMark } from '../lib/references-controller.svelte';
   import { tick, untrack } from 'svelte';
 
   let container: HTMLElement | undefined = $state();
@@ -43,6 +44,16 @@
     // Not in diff mode: no line of the marked-up document is one the author can edit (A6).
     created.onInverseSearch((page, x, y) => {
       if (!compare.mode) void syncTexInverse(page, x, y);
+    });
+    // S21.11: purple under what leads nowhere, worked out for each new PDF from its own build. Not on a comparison,
+    // whose lines are no one's. A newer PDF makes the marks of an older one, still being placed, be dropped.
+    let marksFor = 0;
+    created.onShown(() => {
+      const shown = ++marksFor;
+      if (compare.mode) return;
+      void pdfMarks((page) => created.printedText(page)).then((marks) => {
+        if (shown === marksFor) created.showMarks(marks, (mark) => void goToMark(mark as PlacedMark));
+      });
     });
     created.onFindStatus((status) => (findStatus = status));
     created.onView((shown) => {

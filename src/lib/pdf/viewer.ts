@@ -25,6 +25,7 @@ import { FindSession, type FindOptions, type FindRequest, type FindStatus } from
 import { PaneFindController } from './find-controller';
 import { linkAction, pointsFromClick, scrollToReveal } from './geometry';
 import { percentOf, scaleFor, nextStep, wheelPercent, type ZoomChoice } from './zoom';
+import type { PrintedText, Rect } from './marks';
 
 // The worker is handed to pdf.js as a live Worker object rather than as a URL, and which
 // spelling we use to build it matters more than it looks.
@@ -68,6 +69,15 @@ export interface PdfViewerCallbacks {
   onExternalLink?: (url: string) => void;
 }
 
+/** A purple wavy line in the PDF (S21.11): on which page, where in it (PDF points from its top-left corner), the
+ * sentence it says when the pointer is on it, and the words of what a click does. */
+export interface PdfMark {
+  page: number;
+  rect: Rect;
+  sentence: string;
+  action: string;
+}
+
 /** What the bar under the pages shows: the page most in view, how many there are, the pdf.js scale
  * (1 is the page's real size) and what the reader chose to get it. */
 export interface PdfView {
@@ -94,6 +104,9 @@ class Surface {
   /** Who hears that the page, the scale or the number of pages changed. Set, like `findStatusListener`,
    * only while this is the surface on show: a hidden one drawing a new PDF changes all three. */
   viewListener: (() => void) | null = null;
+  /** The purple marks on this surface's pages, and who hears a click on one. */
+  private marks: readonly PdfMark[] = [];
+  private markClicked: ((mark: PdfMark) => void) | null = null;
 
   constructor(host: HTMLElement, callbacks: PdfViewerCallbacks, hidden: boolean) {
     this.container = window.document.createElement('div');
@@ -129,6 +142,9 @@ class Surface {
     for (const name of ['pagechanging', 'scalechanging', 'pagesinit']) {
       this.eventBus.on(name, () => this.viewListener?.());
     }
+    // pdf.js empties a page's box each time it draws the page afresh (scrolled back into view, zoomed), taking
+    // whatever else was in it: the marks are put back each time.
+    this.eventBus.on('pagerendered', ({ pageNumber }: { pageNumber: number }) => this.drawMarksOn(pageNumber));
 
     // Capture phase, so this sees the click before pdf.js's own link handling and before the browser
     // acts on the address. A link in a PDF is its author's text, not ours: a web address goes to the
@@ -176,6 +192,63 @@ class Surface {
     // At once, not smoothly: a match can be a hundred pages away, and a smooth scroll across them would
     // draw every page on the way.
     if (target) this.container.scrollTo({ ...target, behavior: 'instant' });
+  }
+
+  /** Draw `marks` on the pages that are drawn now, and on each page drawn later. */
+  showMarks(marks: readonly PdfMark[], clicked: (mark: PdfMark) => void): void {
+    this.marks = marks;
+    this.markClicked = clicked;
+    for (let pageNumber = 1; pageNumber <= this.pageCount; pageNumber++) this.drawMarksOn(pageNumber);
+  }
+
+  private drawMarksOn(pageNumber: number): void {
+    const pageView = this.pdfViewer.getPageView(pageNumber - 1);
+    const pageElement: HTMLElement | undefined = pageView?.div;
+    if (!pageView || !pageElement) return;
+    for (const old of pageElement.querySelectorAll('.pdf-reference-mark')) old.remove();
+    const cssPerPoint = pageView.viewport.scale;
+    for (const mark of this.marks) {
+      if (mark.page !== pageNumber) continue;
+      // A button, so a keyboard reaches it too; the sentence is its name for a screen reader and its tip for the eye.
+      const button = window.document.createElement('button');
+      button.className = 'pdf-reference-mark';
+      button.style.left = `${mark.rect.x * cssPerPoint}px`;
+      button.style.top = `${mark.rect.y * cssPerPoint}px`;
+      button.style.width = `${mark.rect.width * cssPerPoint}px`;
+      button.style.height = `${mark.rect.height * cssPerPoint}px`;
+      button.setAttribute('aria-label', `${mark.sentence} ${mark.action}`);
+      const tip = window.document.createElement('span');
+      tip.className = 'tip';
+      tip.textContent = mark.sentence;
+      const action = window.document.createElement('span');
+      action.className = 'action';
+      action.textContent = mark.action;
+      tip.append(action);
+      button.append(tip);
+      button.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        this.markClicked?.(mark);
+      });
+      pageElement.append(button);
+    }
+  }
+
+  /** The text of page `pageNumber` as pdf.js lays it out, in PDF points from the page's top-left corner. */
+  async printedText(pageNumber: number): Promise<PrintedText[]> {
+    const page = await this.document?.getPage(pageNumber);
+    if (!page) return [];
+    const viewport = page.getViewport({ scale: 1 });
+    const content = await page.getTextContent();
+    const pieces: PrintedText[] = [];
+    for (const item of content.items) {
+      // A marked-content item carries no text.
+      if (!('str' in item) || item.str === '') continue;
+      const [x, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+      const height = item.height || Math.hypot(item.transform[2], item.transform[3]);
+      pieces.push({ str: item.str, x, y, width: item.width, height });
+    }
+    return pieces;
   }
 
   /** Hidden but still laid out, so pdf.js measures and draws it as it will look once it is shown. */
@@ -303,6 +376,7 @@ export class PdfViewer {
   /** What the reader is searching for, kept here so a new PDF can be searched for the same thing. */
   private findRequest: FindRequest | null = null;
   private findStatusHandler: ((status: FindStatus) => void) | null = null;
+  private shownHandler: (() => void) | null = null;
   private readonly resizeObserver: ResizeObserver;
 
   constructor(
@@ -325,6 +399,21 @@ export class PdfViewer {
 
   get pageCount(): number {
     return this.active?.pageCount ?? 0;
+  }
+
+  /** Call `handler` each time a new PDF has taken over the pane. */
+  onShown(handler: () => void): void {
+    this.shownHandler = handler;
+  }
+
+  /** The purple marks of the PDF on show (S21.11), in place of any before; a new PDF starts with none. */
+  showMarks(marks: readonly PdfMark[], clicked: (mark: PdfMark) => void): void {
+    this.active?.showMarks(marks, clicked);
+  }
+
+  /** The text of a page of the PDF on show, for placing the marks. */
+  printedText(pageNumber: number): Promise<PrintedText[]> {
+    return this.active?.printedText(pageNumber) ?? Promise.resolve([]);
   }
 
   /** Call `handler` whenever what the find bar should say about the search changes. */
@@ -412,6 +501,7 @@ export class PdfViewer {
       next.findController.holdStill(true);
       next.find.search(this.findRequest.query, this.findRequest.options);
     }
+    this.shownHandler?.();
     await previous?.destroy();
   }
 

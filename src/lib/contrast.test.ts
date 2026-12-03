@@ -61,6 +61,12 @@ it('finds the four palettes', () => {
   expect(Object.keys(palettes)).toEqual(['light', 'dark', 'contrast-light', 'contrast-dark']);
 });
 
+it('draws the purple of the PDF at 4.5:1 on its page, which is white in every look (S21.11)', () => {
+  for (const [look, palette] of Object.entries(palettes)) {
+    expect(contrast(rgb(palette['references-on-page']!), rgb('#ffffff')), look).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
 it("draws the PDF scroll bar's thumb at 3:1 against its track in every look", () => {
   for (const [look, palette] of Object.entries(palettes)) {
     expect(contrast(rgb(palette['scrollbar-thumb']!), rgb(palette['scrollbar-track']!)), look).toBeGreaterThanOrEqual(3);

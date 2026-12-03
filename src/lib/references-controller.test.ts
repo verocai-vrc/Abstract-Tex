@@ -11,6 +11,7 @@ const tabs = new Map<string, OpenDocument>();
 let onDisk = '';
 let styleInToml: 'abnt' | 'apa' | 'ieee' | 'own' | null = null;
 let settingsNow: Settings | null = null;
+let synctexGone = false;
 
 vi.mock('./controller.svelte', () => ({
   tell: (sentence: string) => void (app.notice = sentence),
@@ -18,6 +19,8 @@ vi.mock('./controller.svelte', () => ({
   saveOpenFiles: async () => void calls.push('save'),
   triggerCompile: async () => void calls.push('build'),
   scheduleTreeRefresh: () => undefined,
+  openFile: async (path: string) => void calls.push(`open ${path}`),
+  jumpToLine: (line: number) => void calls.push(`line ${line}`),
 }));
 vi.mock('./ipc', () => ({
   ipc: {
@@ -31,6 +34,11 @@ vi.mock('./ipc', () => ({
     },
     documentSettings: async () => settingsNow,
     createFile: async (path: string) => void calls.push(`create ${path}`),
+    synctexPlaces: async (lines: Array<{ file: string; line: number }>) => {
+      if (synctexGone) throw new Error('There is no PDF yet.');
+      calls.push(`places ${lines.map((each) => `${each.file}:${each.line}`).join(' ')}`);
+      return lines.map((each) => (each.line === 3 ? [{ page: 1, x: 72, y: 100 }] : []));
+    },
   },
 }));
 vi.mock('./references/references', () => ({
@@ -48,6 +56,7 @@ const { bibliography } = await import('./bibliography.svelte');
 const { words } = await import('./words');
 const { references, styleAsk, withStyle, chooseStyle, cancelStyle, readReferencesStyle, referencesIndexChanged } =
   await import('./references-controller.svelte');
+const { pdfMarks, goToMark } = await import('./references-controller.svelte');
 
 const settle = async (): Promise<void> => {
   flushSync();
@@ -189,5 +198,47 @@ describe('the style question', () => {
     await settle();
     expect(calls).toEqual(['toml own']);
     expect(doc.text()).toBe(MAIN);
+  });
+});
+
+describe('purple in the PDF (S21.11)', () => {
+  const text = [{ str: 'As (silva2019?) says.', x: 72, y: 100, width: 105, height: 10 }];
+  const setUp = (): void => {
+    app.project = { rootDir: '/a', rootFile: 'main.tex' } as ProjectInfo;
+    references.style = 'apa';
+    bibliography.index = {
+      ...index(['eco2016']),
+      entries: [{ key: 'eco2016' }],
+      citations: [
+        { key: 'silva2019', file: 'main.tex', line: 3 },
+        { key: 'eco2016', file: 'main.tex', line: 4 },
+        { key: 'nobody', file: 'main.tex', line: 7 },
+      ],
+    } as unknown as BibliographyIndex;
+    app.compile.diagnostics = [];
+  };
+
+  it('marks a missing citation where the PDF printed it, asks SyncTeX once, and leaves one it cannot find unmarked', async () => {
+    setUp();
+    calls.length = 0;
+    const asked: number[] = [];
+    const marks = await pdfMarks(async (page) => (asked.push(page), text));
+    expect(calls).toEqual(['places main.tex:3 main.tex:7']);
+    expect(asked).toEqual([1]);
+    expect(marks.map((mark) => [mark.page, mark.file, mark.line, mark.sentence])).toEqual([
+      [1, 'main.tex', 3, words.references.marks.noReference('silva2019')],
+    ]);
+    expect(marks[0]!.rect.x).toBeGreaterThan(72);
+    calls.length = 0;
+    await goToMark(marks[0]!);
+    expect(calls).toEqual(['open main.tex', 'line 3']);
+  });
+
+  it('draws nothing when SyncTeX cannot be read, rather than failing', async () => {
+    setUp();
+    synctexGone = true;
+    expect(await pdfMarks(async () => text)).toEqual([]);
+    synctexGone = false;
+    references.style = undefined;
   });
 });

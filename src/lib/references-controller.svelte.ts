@@ -5,7 +5,10 @@
 import { app } from './state.svelte';
 import { bibliography } from './bibliography.svelte';
 import { ipc, type BibliographyIndex } from './ipc';
-import { openBehind, saveOpenFiles, scheduleTreeRefresh, tell, triggerCompile } from './controller.svelte';
+import { jumpToLine, openBehind, openFile, saveOpenFiles, scheduleTreeRefresh, tell, triggerCompile } from './controller.svelte';
+import { diagnosticPlace } from './drawer';
+import { placeMark, printedFor, wantedPlaces, type PrintedText } from './pdf/marks';
+import type { PdfMark } from './pdf/viewer';
 import { documentSettings, readSettings } from './settings.svelte';
 import { detectOwnStyle, planStyleEdits, type DocumentStyle } from './editor/format/references-style';
 import { pageText } from './editor/format/cite-insert';
@@ -163,4 +166,62 @@ export async function citeExamples(key: string, page: string): Promise<{ parens:
     formatter.one({ style, items, written: { form, keys: [key], prefix: null, suffix }, output: 'text' }).catch(() => null);
   const [parens, name] = await Promise.all([one('parens'), one('name')]);
   return { parens, name };
+}
+
+/** A mark in the PDF, and where in the text it was written. */
+export interface PlacedMark extends PdfMark {
+  file: string;
+  line: number;
+}
+
+/** No more marks are looked for than this: past it the PDF has bigger problems than where each one is. */
+const MOST_MARKS = 200;
+
+/**
+ * Purple in the PDF (S21.11): where the PDF on show printed a citation with no reference, or a cross-reference to a
+ * label nothing gives. From the index and the last build's warnings, the places they were written; from SyncTeX, the
+ * printed lines those land on; from the page's text, where on them. A place not found has no mark. `printedText` is
+ * the viewer's. Never throws: without SyncTeX there are no marks, and the PDF is as it was.
+ */
+export async function pdfMarks(printedText: (page: number) => Promise<PrintedText[]>): Promise<PlacedMark[]> {
+  const rootFile = app.project?.rootFile ?? null;
+  const wanted = wantedPlaces(bibliography.index, app.compile.diagnostics, (diagnostic) =>
+    diagnosticPlace(diagnostic, rootFile, app.projectFiles),
+  ).slice(0, MOST_MARKS);
+  if (wanted.length === 0) return [];
+  let landed: { page: number; y: number }[][];
+  try {
+    landed = await ipc.synctexPlaces(
+      wanted.map(({ file, line }) => ({ file, line })),
+      app.pdfDraftOf !== null,
+    );
+  } catch {
+    return [];
+  }
+  const pages = new Map<number, Promise<PrintedText[]>>();
+  const textOf = (page: number): Promise<PrintedText[]> => {
+    if (!pages.has(page)) pages.set(page, printedText(page));
+    return pages.get(page)!;
+  };
+  const said = words.references.marks;
+  const marks: PlacedMark[] = [];
+  for (const [index, place] of wanted.entries()) {
+    const lines = landed[index] ?? [];
+    // A source line set across a page break has printed lines on two pages; each page is searched on its own.
+    for (const page of [...new Set(lines.map((each) => each.page))]) {
+      const baselines = lines.filter((each) => each.page === page).map((each) => each.y);
+      const rect = placeMark(baselines, await textOf(page), printedFor(place.kind, place.name, references.style), place.nth);
+      if (!rect) continue;
+      const sentence = place.kind === 'citation' ? said.noReference(place.name) : said.noLabel(place.name);
+      marks.push({ page, rect, sentence, action: said.goToText, file: place.file, line: place.line });
+      break;
+    }
+  }
+  return marks;
+}
+
+/** *Go to the text* on a mark in the PDF: where it was written. */
+export async function goToMark(mark: PlacedMark): Promise<void> {
+  if (app.activePath !== mark.file) await openFile(mark.file);
+  jumpToLine(mark.line);
 }

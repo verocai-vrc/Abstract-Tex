@@ -198,6 +198,7 @@ pub fn run() {
             commands::read_comparison_log,
             commands::diff_ops,
             commands::synctex_forward,
+            commands::synctex_places,
             commands::synctex_inverse,
             commands::lsp_start,
             commands::lsp_request,

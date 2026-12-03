@@ -103,6 +103,8 @@ export const words = {
       findByDoi: 'Find by DOI…',
       chooseReference: 'Choose another reference…',
       chooseLabel: 'Choose a label…',
+      /** On a mark in the PDF (S21.11). */
+      goToText: 'Go to the text',
       moved: 'That citation has changed since. Point at it again.',
     },
     /** *Find by DOI…* (S21.10). */

@@ -117,6 +117,31 @@ pub fn forward_in_project(
     table.forward_search(&resolved, line)
 }
 
+/// One source line whose every printed line is wanted (S21.11): where a citation with no reference was written.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SourceLine {
+    pub file: String,
+    pub line: u32,
+}
+
+/// [`forward_in_project`] for every printed line `relative:line` lands on, tried the same two ways.
+pub fn places_in_project(
+    table: &SyncTex,
+    project_root: &Path,
+    relative: &str,
+    line: u32,
+) -> Vec<PdfPosition> {
+    let as_opened = project_root.join(relative);
+    let places = table.forward_search_all(&as_opened, line);
+    if !places.is_empty() {
+        return places;
+    }
+    match as_opened.canonicalize() {
+        Ok(resolved) => table.forward_search_all(&resolved, line),
+        Err(_) => Vec::new(),
+    }
+}
+
 /// Turn an inverse-search hit's absolute file back into a project-relative path, the shape the
 /// frontend's `DocumentManager` opens tabs by. `None` — not an error — when SyncTeX points
 /// outside the project folder (a package's own `.sty`, say): there is no tab to open for that,

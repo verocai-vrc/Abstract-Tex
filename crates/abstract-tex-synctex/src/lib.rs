@@ -159,6 +159,32 @@ impl SyncTex {
         Some(to_pdf_position(record))
     }
 
+    /// Every printed line `file:line` lands on (S21.11): one place per page and baseline, in the order TeX laid them out,
+    /// each at the leftmost record on it. A paragraph's source line is often set over two or three printed lines, and
+    /// a mark in the PDF must look on all of them. Empty where [`SyncTex::forward_search`] is `None`.
+    pub fn forward_search_all(&self, file: &Path, line: u32) -> Vec<PdfPosition> {
+        // `let … else`: take the tag out of the `Option`, or leave the function when there is none.
+        let Some(tag) = self.tag_for_file(file) else {
+            return Vec::new();
+        };
+        let mut places: Vec<PdfPosition> = Vec::new();
+        for record in self
+            .records
+            .iter()
+            .filter(|r| r.file_tag == tag && r.line == line)
+        {
+            let place = to_pdf_position(record);
+            match places
+                .iter_mut()
+                .find(|seen| seen.page == place.page && seen.y == place.y)
+            {
+                Some(seen) => seen.x = seen.x.min(place.x),
+                None => places.push(place),
+            }
+        }
+        places
+    }
+
     /// Inverse search: which source line produced the material at `(page, x, y)`?
     ///
     /// "Nearest" rather than "exact": a click almost never lands on a record's own coordinate, it
@@ -429,6 +455,26 @@ Count:5\n";
         assert_eq!(hit.page, 1);
         // 8799519 sp / 65781.76 ≈ 133.75 pt — computed, not asserted against a made-up number.
         assert!((hit.x - 8_799_519.0 / SCALED_POINTS_PER_PDF_POINT).abs() < 1e-9);
+    }
+
+    /// S21.11: every printed line a source line lands on, once each, so a citation's mark can be looked for on all of them.
+    #[test]
+    fn every_place_a_line_lands_is_found_once_per_printed_line() {
+        // Line 3 has two records on one printed line of page 1 (`h` and `k`); here it runs on to page 2.
+        let running_on = REAL_EXCERPT.replace("h1,8:8799519,8865055", "h1,3:8799519,9865055");
+        let synctex = parse(&running_on).unwrap();
+        let places = synctex.forward_search_all(Path::new("C:\\proj\\multi.tex"), 3);
+        let pages_and_lines: Vec<(u32, f64)> = places.iter().map(|place| (place.page, place.y)).collect();
+        assert_eq!(
+            pages_and_lines,
+            vec![
+                (1, 8_865_055.0 / SCALED_POINTS_PER_PDF_POINT),
+                (2, 9_865_055.0 / SCALED_POINTS_PER_PDF_POINT)
+            ]
+        );
+        assert!(synctex
+            .forward_search_all(Path::new("C:\\proj\\multi.tex"), 999)
+            .is_empty());
     }
 
     #[test]
