@@ -12,7 +12,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:builds": "vitest run --mode builds src/lib/editor/format/builds.test.ts",
+    "test:builds": "vitest run --mode builds src/lib/editor/format/builds.test.ts src/lib/references/builds.test.ts",
     "tauri": "tauri",
     "fetch-engine": "node scripts/fetch-tectonic.mjs",
     "fetch-lsp": "node scripts/fetch-texlab.mjs",

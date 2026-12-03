@@ -887,6 +887,9 @@ export const ipc = {
    * root file. A second read of the same files `bibliographyIndex` reads, not derived from its
    * result — call after a `bibliography:changed` event, not instead of listening for one. */
   bibliographyHealth: () => invoke<Finding[]>('bibliography_health'),
+  /** Write the generated references file (S21.6), `abstract-references.tex` beside the main file, when `text`
+   * is not what it already holds. True when it wrote, which is when a build should follow. */
+  writeReferencesFile: (text: string) => invoke<boolean>('write_references_file', { text }),
 
   /** The document's words and characters, and its words under each chapter, from the files on disk
    * (S20.5c). With no main file, `openFile` (project-relative) is counted alone. */

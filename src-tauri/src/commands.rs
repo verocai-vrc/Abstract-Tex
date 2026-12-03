@@ -27,6 +27,7 @@ use crate::lsp::LspEvent;
 use crate::opening::Opening;
 use crate::project::{resolve_for_write_in, resolve_in, write_atomically, Project, ProjectInfo};
 use crate::recents::RecentDocuments;
+use crate::references_file;
 use crate::synctex::{self, ForwardQuery, ForwardResult, InverseQuery, InverseResult};
 use crate::watcher::{self, remember_write, Change};
 use crate::AppState;
@@ -672,6 +673,37 @@ pub fn bibliography_health(state: State<'_, AppState>) -> CommandResult<Vec<Find
         }
         None => Vec::new(),
     })
+}
+
+/// Write the generated references file (S21.6) beside the main file when `text` is not what it
+/// already holds; true when it wrote, which is when the window starts a build. The window makes the
+/// text; this only puts it on disk. False, and nothing written, when there is no main file.
+///
+/// Not `tell_of_write`: the index does not read this file, so rebuilding it would only make the
+/// window format the same text again. Source Control is told, since the file is in the repository.
+#[tauri::command]
+pub async fn write_references_file<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    text: String,
+) -> CommandResult<bool> {
+    let Some((root_dir, root_file, _)) = project_root(&state)? else {
+        return Ok(false);
+    };
+    let written = Arc::clone(&state.written);
+    let path = references_file::path_beside(&root_dir.join(root_file));
+    let wrote = tauri::async_runtime::spawn_blocking(move || {
+        references_file::write_if_changed(&path, &text, |path, contents| {
+            remember_write(&written, path, contents)
+        })
+    })
+    .await
+    .map_err(to_message)?
+    .map_err(to_message)?;
+    if wrote {
+        git::emit_status_changed(&app);
+    }
+    Ok(wrote)
 }
 
 // ---------------------------------------------------------------------------

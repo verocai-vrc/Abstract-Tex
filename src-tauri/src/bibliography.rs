@@ -723,6 +723,10 @@ pub fn build_index(project_dir: &Path, root_file: &Path, extra_bib_files: &[Stri
     let mut has_nocite_star = false;
 
     for node in graph.nodes.iter().filter(|node| node.exists) {
+        // The app's own generated file defines `\citep` and `\bibliography`; it is not the author's text.
+        if crate::references_file::is_generated(Path::new(&node.path)) {
+            continue;
+        }
         let Some(text) = crate::project::read_for_scanning(&project_dir.join(&node.path)) else {
             continue;
         };
@@ -1379,6 +1383,25 @@ mod tests {
             order,
             vec![("z", "main.tex"), ("a", "ch1.tex"), ("m", "main.tex")]
         );
+    }
+
+    #[test]
+    fn the_generated_references_file_is_not_the_authors_text() {
+        let generated =
+            "\\DeclareDocumentCommand\\citep{s o o m}{}\n\\renewcommand\\bibliography[1]{\\abx@list}\n";
+        let dir = scaffold(&[
+            (
+                "main.tex",
+                "\\input{abstract-references}\n\\cite{z}\n\\bibliography{refs}\n",
+            ),
+            ("abstract-references.tex", generated),
+            ("refs.bib", REFS),
+        ]);
+        let index = build_index(dir.path(), Path::new("main.tex"), &[]);
+        let keys: Vec<_> = index.uses.iter().map(|one| one.keys.join(",")).collect();
+        assert_eq!(keys, vec!["z"]);
+        let files: Vec<_> = index.files.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(files, vec!["refs.bib"]);
     }
 
     #[test]

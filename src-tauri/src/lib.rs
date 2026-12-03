@@ -47,6 +47,7 @@ pub mod pictures;
 pub mod preferences;
 pub mod project;
 pub mod recents;
+pub mod references_file;
 pub mod snapshots;
 pub mod start;
 pub mod synctex;
@@ -212,6 +213,7 @@ pub fn run() {
             figures::picture_thumbnail,
             figures::picture_pdf,
             commands::bibliography_index,
+            commands::write_references_file,
             commands::bibliography_health,
             commands::document_word_count,
             commands::count_words,
