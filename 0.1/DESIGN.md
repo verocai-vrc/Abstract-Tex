@@ -228,6 +228,7 @@ touches the DOM is TypeScript.
 | Diffing | `similar` | For the external-change reconciler in §5.6. |
 | Errors / logging | `thiserror`, `anyhow`, `tracing` | Structured logs; `tracing` spans make the compile pipeline debuggable. |
 | Maths preview | KaTeX | Synchronous, fast, no layout thrash. Only used for hover popovers. |
+| Citation formatting | **citeproc-js** (npm `citeproc`, Zotero's formatter) | Chosen 3 December 2026 (Sprint 21) over the Rust `hayagriva`, which broke ABNT's published styles. CPAL-1.0 or AGPL; about 1 MB, loaded only for a document with an app style, run in a Web Worker so typing never waits. Styles are CSL files (CC BY-SA 3.0) kept in the app: APA 7 and IEEE as the CSL project publishes them, ABNT our own. |
 | Rust tests | `cargo test` + `proptest` | Property-based tests on the CRDT reconciler from sprint 1 — see §9. |
 | TS tests | Vitest | |
 | End-to-end | Playwright via `tauri-driver` | WebDriver against the real bundle. |
@@ -435,6 +436,19 @@ that cannot corrupt anyone's library.
 **Completion** on `\cite{` shows author, year and title, not a bare key. **Health checks** run
 continuously in the background: undefined citations, entries defined but never cited, duplicate
 DOIs, missing required fields for the entry type, and page ranges with the wrong kind of dash.
+
+**Styles made by the app** (Sprint 21). Tectonic has no Biber, and the BibTeX styles for ABNT and
+APA follow rules a decade old, so a document that picks ABNT, APA 7 or IEEE has its citations and
+its list formatted by the app, from CSL style files, and written into a plain file beside it,
+`abstract-references.tex`, which the settings read with one `\input` line. It defines `\cite`,
+`\citep`, `\citet` and `\bibliography` to print exactly what the formatter made, so the document
+still builds in any TeX installation and §2's plain-file rule holds; it is made again whenever the
+citations or references change, written only when its text changes, and a change restarts the
+build. A document set up with its own style (`natbib`, `biblatex`, a `.bst`) is left alone. What
+counts as a missing reference is decided from the index, never from the log of a build that may
+have read the old file. Problems are counted in the status bar by kind — red for the PDF, purple
+for references, yellow for writing — and a citation with no reference is underlined purple where
+it is written and where it prints in the PDF.
 
 ### 5.5 AI assistant
 
@@ -739,6 +753,9 @@ init so *Changes* never fills with `.aux` files.
 | **Page** | *Page* in the toolbar | What the document's settings say about letters, size, spacing, paper and margins, and a choice for each. What it does not understand it says, with the file and the line, and leaves alone. |
 | **Read the PDF** | The bar under the pages, `Ctrl +`, `Ctrl −`, `Ctrl 0`, `Ctrl` + wheel, `Page Up`/`Down`, `Home`/`End` | − and + step through 25–400% of the page's real size, keeping the point at the centre where it is; the list offers *Fit width* (the default), *Whole page* and six percentages. The page box follows the scroll, and a number and Enter goes there. A scroll bar is always drawn. A rebuild keeps the zoom and the place. |
 | **Count words** | The status bar, a selection, or *Word count* | "2,345 words" after the file name, recounted about a second after a save; "120 of 2,345 words" with text selected. A click opens a window with characters with and without spaces, pages, and the words under each chapter. Maths, citations, comments and the reference list are not counted. |
+| **Cite** | *Cite* in the toolbar | The first time, in a document with no style: "Which style does your university or journal ask for?" — ABNT, APA 7, IEEE, or the document's own. Then a list of references to choose from, *In parentheses* or *Name in the sentence*, and a page. |
+| **Look after references** | *References* in the toolbar, or a click on `references.bib` | Every reference as it will print, those not cited yet greyed, problems purple; add one from a DOI, ISBN or arXiv number (asked first) or with a form; fix one. Never a `.bib` file in sight. |
+| **Find what is missing** | The counters in the status bar, or `F8` | "✖ 2 PDF ◆ 5 References": one list of problems by kind, each a sentence and a place; `F8` and `Shift F8` go to the next and the one before. A citation with no reference is underlined purple in the text and in the PDF. |
 | **Review changes** | Click two Graph rows | A `latexdiff` PDF, older → newer, opens in the preview pane with additions and deletions marked, behind a banner with *Save as…* and *Back to live PDF*. |
 | **Save PDF** | *Save PDF…* in the top bar or on Home | Asks where, waits for the newest build, saves a copy, and offers *Open it* and *Show in folder*. If the text has an error, the last good PDF is saved and the sentence says so. |
 | **Sync** | One action | Commit, pull, merge, push — reported as a sentence about what moved, not a Git transcript. On another machine, clone from inside the app and everything works, because the project is just files (§5.8). |
@@ -985,6 +1002,7 @@ settled or re-dated several.
 | **Toolbar and styled source** | Sprint 18 — **settled 25 November 2026** | One full-width row under the top bar, and a writing area where commands stay visible but muted (§1.3, §6). The buttons understand the text through a small reader of our own rather than a LaTeX grammar: no new dependency, bounded work per press, and what it does not know it leaves alone. `Ctrl B` became Bold, *Build* became *Update PDF* (`F5`) and *Diagnostics* became *Problems*. Fonts and sizes are offered both for the whole document (*Page*) and for a selection. A missing package is added to the document's settings, and said. |
 | **Comments without Git** | Sprint 18 — **settled 25 November 2026** | Comments work on any document. With no Git of its own the document keeps them in `.abstract-tex/comments.git`, on this computer; a repository further up the disk is not asked. When the folder becomes a repository they are carried across once, and the old store is kept. |
 | **Languages** | Sprint 25 — **settled 25 November 2026** | Groundwork only: every sentence of a new screen goes in `src/lib/words.ts` from now on, and the older screens' sentences move there in Sprint 25. English at launch. |
+| **Reference styles** | Sprint 21 — **settled 3 December 2026** | ABNT (NBR 6023:2025, 10520:2023, author-date), APA 7 and IEEE, exact to their rules, formatted in the app by citeproc-js from CSL files rather than by Biber, whose bundled `biblatex` styles are older than the rules. Our ABNT file starts from the UFRGS style and is shared under its licence (CC BY-SA 3.0, which covers the style file, not anyone's document); the CSL project is credited in *Help*. Each style in its own language. More styles later are files, not code. |
 | **Updater and crash reports** | Sprint 16 — **settled 2 October 2026** | The updater's manifest is read from GitHub Releases; crash reporting is a local report plus a prefilled GitHub issue the author submits themselves. Neither needs a server of our own (§1.3). |
 
 ---
