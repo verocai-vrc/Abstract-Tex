@@ -725,9 +725,11 @@ fn lost_letters(lines: &[LogLine], stacks: &[Vec<String>]) -> Vec<Diagnostic> {
     groups
         .into_iter()
         .map(|((letter, file), times, first)| {
-            let in_references = file
-                .as_deref()
-                .is_some_and(|file| file.to_lowercase().ends_with(".bbl"));
+            let in_references = file.as_deref().is_some_and(|file| {
+                let file = file.to_lowercase();
+                // BibTeX's list, or the one the app writes itself for a document in one of its styles.
+                file.ends_with(".bbl") || file.ends_with("abstract-references.tex")
+            });
             let (title, explanation) = explain_lost_letter(letter, times, in_references);
             Diagnostic {
                 title,
@@ -1791,6 +1793,19 @@ mod tests {
         assert!(lost(in_toc).is_empty());
         let in_main = "(./main.tex (./main.toc\nMissing character: There is no “ (\"201C) in font ec-qtmb!\n)\nMissing character: There is no “ (\"201C) in font ec-qtmb!\n)\n";
         assert_eq!(lost(in_main).len(), 1);
+    }
+
+    #[test]
+    fn a_loss_in_the_apps_generated_reference_list_says_so_too() {
+        let log = "(./main.tex (./abstract-references.tex\nMissing character: There is no ł (\"142) in font ec-qtmr!\n))\n";
+        let found = lost(log);
+        assert!(
+            found[0]
+                .explanation
+                .starts_with("The font has no ł, so it was left out of the list of references"),
+            "{}",
+            found[0].explanation
+        );
     }
 
     #[test]

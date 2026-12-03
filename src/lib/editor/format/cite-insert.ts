@@ -22,14 +22,16 @@ export interface CiteHow {
 
 const PLAIN: CiteHow = { command: 'cite', page: '' };
 
-const PAGE = /^(?:pp?\.\s*)?([0-9]+|[ivxlcdm]+)(?:\s*(?:-{1,3}|–|—)\s*([0-9]+|[ivxlcdm]+))?$/i;
+const PAGE = /^(pp?\.\s*)?([0-9]+|[ivxlcdm]+)(?:\s*(?:-{1,3}|–|—)\s*([0-9]+|[ivxlcdm]+))?$/i;
 
-/** A page as typed, written as the optional text of a citation: `12` → `p.~12`, `12-15` → `pp.~12--15`, a page in
- * Roman numerals too; anything else (`chap. 2`) as typed, with TeX's special characters made to print as themselves. */
+/** A page as typed, written as the optional text of a citation: `12` → `p.~12`, `12-15` → `pp.~12--15`, `p. xiv` in
+ * Roman numerals too, but only after `p.`: `civil` and `mix` are words, not pages. Anything else (`chap. 2`) as typed,
+ * with TeX's special characters made to print as themselves. */
 export function pageText(typed: string): string {
   const page = PAGE.exec(typed.trim());
-  if (!page) return escapeLatex(typed.trim());
-  return page[2] === undefined ? `p.~${page[1]}` : `pp.~${page[1]}--${page[2]}`;
+  const isNumber = (text: string | undefined): boolean => text === undefined || /^[0-9]+$/.test(text);
+  if (!page || (page[1] === undefined && !(isNumber(page[2]) && isNumber(page[3])))) return escapeLatex(typed.trim());
+  return page[3] === undefined ? `p.~${page[2]}` : `pp.~${page[2]}--${page[3]}`;
 }
 
 /** `\cite{key}` after the selection or at the cursor, tied to a word it follows; inside a `\cite{…}`, the key added to its

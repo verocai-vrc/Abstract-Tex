@@ -16,6 +16,16 @@ use std::path::Path;
 use crate::graph::{normalize_relative, to_forward_slashes, MAX_DEPTH};
 use crate::{resolve_include_argument, scan_includes, Directive};
 
+/// A file's text for reading, not for writing back: a file that is not UTF-8 (Latin-1 is still common in old
+/// theses) has each letter that is not valid read as a replacement mark, as the references' index reads it, so its
+/// lines are still there to be placed and counted. `None` when it cannot be read at all.
+pub fn read_lossily(path: &Path) -> Option<String> {
+    // `from_utf8_lossy` borrows when the bytes are valid and builds a copy only when it must replace some.
+    fs::read(path)
+        .ok()
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// Some lines of one file, read in one go before the reader is taken to another file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Piece {
@@ -65,7 +75,7 @@ impl Walk<'_> {
     /// Recursion rather than a stack of our own: the depth is capped at `MAX_DEPTH`, and the order
     /// of a depth-first walk is the order of the calls.
     fn file(&self, path: &str, depth: usize, walked: &mut HashSet<String>, order: &mut ReadingOrder) {
-        let Ok(text) = fs::read_to_string(self.project_dir.join(path)) else {
+        let Some(text) = read_lossily(&self.project_dir.join(path)) else {
             order.not_read.push(path.to_string());
             return;
         };
@@ -235,5 +245,15 @@ mod tests {
                 piece("b.tex", 1, 1)
             ]
         );
+    }
+
+    #[test]
+    fn reads_a_latin_1_file_where_it_is_included_instead_of_naming_it_unreadable() {
+        let dir = folder(&[("main.tex", "a\n\\input{old}\nb\n")]);
+        // `é` in Latin-1 is the single byte 0xE9, which is not UTF-8.
+        fs::write(dir.path().join("old.tex"), b"caf\xE9\n").unwrap();
+        let order = reading_order(dir.path(), Path::new("main.tex"));
+        assert!(order.not_read.is_empty(), "{:?}", order.not_read);
+        assert!(order.pieces.contains(&piece("old.tex", 1, 1)));
     }
 }

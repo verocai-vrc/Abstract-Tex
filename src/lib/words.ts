@@ -95,7 +95,10 @@ export const words = {
     cancel: 'Cancel',
     styleSet: (name: string) => `The document now uses the ${name} style. Its settings were changed to print it.`,
     notChanged:
-      "The style is kept, but the document's settings could not be changed to print it. Save the document, then choose Cite again.",
+      "The document's settings could not be changed to print that style, so nothing was changed. Save the document, then choose Cite again.",
+    /** A style the file cannot print for this document: it uses a citation command the styles lack. */
+    styleCannot: (commands: string) =>
+      `This document uses ${commands}, which the styles here cannot print yet. Its references stay as they are.`,
     /** Under a citation or a cross-reference that leads nowhere (S21.10). */
     marks: {
       noReference: (key: string) => `No reference called ${key}. Find it by its DOI, or choose one of your references.`,

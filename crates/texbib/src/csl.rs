@@ -213,7 +213,10 @@ fn bare_doi(doi: &str) -> String {
         "http://dx.doi.org/",
         "doi:",
     ] {
-        if trimmed.len() > prefix.len() && trimmed[..prefix.len()].eq_ignore_ascii_case(prefix) {
+        // `get` answers `None` where the cut would fall inside a letter longer than a byte, as in `abcñ`;
+        // indexing with `[..n]` would stop the program there.
+        let start = trimmed.get(..prefix.len());
+        if trimmed.len() > prefix.len() && start.is_some_and(|start| start.eq_ignore_ascii_case(prefix)) {
             return trimmed[prefix.len()..].to_string();
         }
     }
@@ -322,5 +325,12 @@ mod tests {
         assert_eq!(month_number("June"), Some(6));
         assert_eq!(month_number("06"), Some(6));
         assert_eq!(bare_doi("https://doi.org/10.1/X"), "10.1/X");
+    }
+
+    #[test]
+    fn a_doi_field_with_a_multibyte_letter_where_a_prefix_would_end_is_kept_as_it_is() {
+        // Byte 4 falls inside the two-byte `ñ`: slicing there would panic.
+        assert_eq!(bare_doi("abcñ and more"), "abcñ and more");
+        assert_eq!(bare_doi("DOI:10.1/X"), "10.1/X");
     }
 }

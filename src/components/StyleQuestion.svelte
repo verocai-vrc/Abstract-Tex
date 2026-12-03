@@ -22,7 +22,8 @@
   function onKeydown(event: KeyboardEvent): void {
     if (handledByInputMethod(event)) return;
     if (event.key === 'Escape') cancelStyle();
-    else if (event.key === 'Enter' && chosen !== null) onContinue();
+    // On a button, Enter is that button's own: *Cancel* must cancel.
+    else if (event.key === 'Enter' && chosen !== null && !(event.target instanceof HTMLButtonElement)) onContinue();
     else return;
     event.preventDefault();
     event.stopPropagation();

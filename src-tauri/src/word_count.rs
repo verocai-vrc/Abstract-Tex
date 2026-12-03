@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
-use abstract_tex_includes::reading_order;
+use abstract_tex_includes::{read_lossily, reading_order};
 use serde::Serialize;
 use texwords::{count, count_by_heading, ProseCount, Span};
 
@@ -73,7 +73,7 @@ pub fn count_document(
         let mut piece_texts: Vec<(String, String)> = Vec::new();
         for piece in &order.pieces {
             if !texts.contains_key(&piece.path) {
-                let text = fs::read_to_string(project_dir.join(&piece.path)).unwrap_or_default();
+                let text = read_lossily(&project_dir.join(&piece.path)).unwrap_or_default();
                 texts.insert(piece.path.clone(), text);
             }
             let lines: Vec<&str> = texts[&piece.path]

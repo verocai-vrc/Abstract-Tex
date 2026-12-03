@@ -12,6 +12,8 @@ let onDisk = '';
 let styleInToml: 'abnt' | 'apa' | 'ieee' | 'own' | null = null;
 let settingsNow: Settings | null = null;
 let synctexGone = false;
+/** What each call to the formatter was asked to list. */
+const listed: string[][] = [];
 
 vi.mock('./controller.svelte', () => ({
   tell: (sentence: string) => void (app.notice = sentence),
@@ -43,7 +45,7 @@ vi.mock('./ipc', () => ({
 }));
 vi.mock('./references/references', () => ({
   formatter: {
-    document: async ({ input }: { input: { cited: Array<{ keys: string[] }> } }) => ({
+    document: async ({ input }: { input: { cited: Array<{ keys: string[] }> } }) => (listed.push(input.cited.map((each) => each.keys.join(','))), {
       citations: new Map(input.cited.map((each) => [`parens|||${each.keys.join(',')}`, `(${each.keys.join('; ')})`])),
       list: [],
       missing: [],
@@ -84,6 +86,7 @@ function documentWith(text: string): OpenDocument {
 
 beforeEach(async () => {
   calls.length = 0;
+  listed.length = 0;
   tabs.clear();
   onDisk = '';
   styleInToml = null;
@@ -178,7 +181,9 @@ describe('the style question', () => {
     withStyle(() => opened.push('cite'), [MAIN]);
     await chooseStyle('abnt', 'article');
     await settle();
-    expect(calls.slice(0, 3)).toEqual(['toml abnt', 'write', 'save']);
+    // The style is kept last: a change that fails leaves nothing saved.
+    expect(calls.slice(0, 2)).toEqual(['write', 'save']);
+    expect(calls).toContain('toml abnt');
     expect(calls).toContain('create references.bib');
     expect(calls).not.toContain('build'); // the edits' own save builds; the file alone needs none
     expect(doc.text()).toBe(
@@ -187,6 +192,61 @@ describe('the style question', () => {
     expect(app.notice).toBe(words.references.styleSet('ABNT'));
     expect(opened).toEqual(['cite']);
     expect(references.style).toBe('abnt');
+  });
+
+  it('answered with a style that cannot be given: nothing is kept, the file is not made, and Cite still opens', async () => {
+    await open(null);
+    // No index yet, so no file can be made.
+    const doc = documentWith(MAIN);
+    tabs.set('main.tex', doc);
+    const opened: string[] = [];
+    withStyle(() => opened.push('cite'), [MAIN]);
+    await chooseStyle('abnt', 'article');
+    await settle();
+    expect(calls).not.toContain('toml abnt');
+    expect(references.style).toBeNull();
+    expect(doc.text()).toBe(MAIN);
+    expect(app.notice).toBe(words.references.notChanged);
+    expect(opened).toEqual(['cite']);
+  });
+
+  it('answered with a style when no line has a safe place: the style is not kept', async () => {
+    await open(null);
+    await indexChanged(index(['silva2019']));
+    settingsNow = { ...settingsNow!, addAt: null };
+    tabs.set('main.tex', documentWith(MAIN));
+    withStyle(() => undefined, [MAIN]);
+    await chooseStyle('apa', 'article');
+    await settle();
+    expect(calls).not.toContain('toml apa');
+    expect(references.style).toBeNull();
+    expect(app.notice).toBe(words.references.notChanged);
+  });
+
+  it('answered with a style, in a document that uses \\citeauthor: refused, and the document keeps its own', async () => {
+    await open(null);
+    const withAuthor = index(['silva2019']);
+    withAuthor.uses.push({ command: 'citeauthor', keys: ['silva2019'], prefix: null, suffix: null, file: 'main.tex', line: 2, column: 0 });
+    await indexChanged(withAuthor);
+    const doc = documentWith(MAIN);
+    tabs.set('main.tex', doc);
+    withStyle(() => undefined, [MAIN]);
+    await chooseStyle('apa', 'article');
+    await settle();
+    expect(calls).toEqual(['toml own']);
+    expect(doc.text()).toBe(MAIN);
+    expect(references.style).toBe('own');
+    expect(app.notice).toBe(words.references.styleCannot('\\citeauthor'));
+  });
+
+  it('lists a reference that is only \\nocite\'d, and prints nothing for it where it was written', async () => {
+    await open('apa');
+    const next = index(['silva2019']);
+    next.uses.push({ command: 'nocite', keys: ['extra'], prefix: null, suffix: null, file: 'main.tex', line: 2, column: 0 });
+    await indexChanged(next);
+    expect(listed.at(-1)).toEqual(['silva2019', 'extra']);
+    expect(onDisk).toContain('{silva2019}');
+    expect(onDisk).not.toContain('\\abx@def{parens}{}{}{extra}');
   });
 
   it("answered with the document's own: kept, and nothing else changes", async () => {

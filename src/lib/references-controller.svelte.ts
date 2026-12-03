@@ -14,7 +14,7 @@ import { detectOwnStyle, planStyleEdits, type DocumentStyle } from './editor/for
 import { pageText } from './editor/format/cite-insert';
 import type { Family } from './editor/format/heading';
 import type { StyleId } from './references/written';
-import { referencesFile, writtenFrom } from './references/references-file';
+import { citedFrom, commandsTheFileLacks, referencesFile, writtenFrom } from './references/references-file';
 import { formatter } from './references/references';
 import { words } from './words';
 
@@ -66,7 +66,7 @@ export async function makeReferencesFile(index: BibliographyIndex | null, style:
   if (index === null) return false;
   const written = writtenFrom(index.uses);
   const formatted = await formatter
-    .document({ input: { style, items: index.csl, cited: written, all: index.hasNociteStar }, output: 'latex' })
+    .document({ input: { style, items: index.csl, cited: citedFrom(index.uses), all: index.hasNociteStar }, output: 'latex' })
     .catch(() => null);
   if (formatted === null || bibliography.index !== index) return false;
   const bibNames = index.files.filter((file) => file.exists).map((file) => file.path);
@@ -103,26 +103,45 @@ export function cancelStyle(): void {
   afterChoice = null;
 }
 
-/** The answer: kept in `abstract-tex.toml`; for one of the app's styles, the file made and the settings changed. */
+/**
+ * The answer. For one of the app's styles the file is made and the settings changed first, and the style is kept in
+ * `abstract-tex.toml` only when both worked: a document left in a style with no line reading its file would have
+ * every citation Cite writes undefined. A document that uses a citation command the file lacks keeps its own.
+ */
 export async function chooseStyle(style: DocumentStyle, family: Family): Promise<void> {
   styleAsk.open = false;
   const next = afterChoice;
   afterChoice = null;
+  if (!isAppStyle(style)) {
+    await keepStyle(style);
+    return next?.();
+  }
+  const lacking = commandsTheFileLacks(bibliography.index?.uses ?? []);
+  if (lacking.length > 0) {
+    if (references.style === null) await keepStyle('own');
+    tell(words.references.styleCannot(lacking.join(', ')));
+    return next?.();
+  }
+  // The file first: the line that reads it must never reach a build before it is there.
+  const made = await makeReferencesFile(bibliography.index, style, false);
+  if (!made || !(await giveStyle(family))) {
+    tell(words.references.notChanged);
+  } else {
+    await keepStyle(style);
+    tell(words.references.styleSet(words.references.styles[style].name));
+  }
+  next?.();
+}
+
+/** Keep `style` in `abstract-tex.toml` and in the open document; said, and the open document still takes it, when the
+ * file cannot be written. */
+async function keepStyle(style: DocumentStyle): Promise<void> {
   try {
     await ipc.setReferencesStyle(style);
   } catch (error) {
-    return tell(String(error));
+    tell(String(error));
   }
-  if (isAppStyle(style)) {
-    // The file first: the line that reads it must never reach a build before it is there.
-    const made = await makeReferencesFile(bibliography.index, style, false);
-    references.style = style;
-    if (!made || !(await giveStyle(family))) tell(words.references.notChanged);
-    else tell(words.references.styleSet(words.references.styles[style].name));
-  } else {
-    references.style = style;
-  }
-  next?.();
+  references.style = style;
 }
 
 /** The settings edits, in the open texts, as S18's added lines are: outside the undo history. False when a

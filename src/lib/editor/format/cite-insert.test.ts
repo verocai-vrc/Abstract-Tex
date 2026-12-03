@@ -63,7 +63,12 @@ describe('a citation in one of the forms (S21.8)', () => {
     ['12-15', 'pp.~12--15'],
     ['12–15', 'pp.~12--15'],
     ['pp. 12 - 15', 'pp.~12--15'],
-    ['xiv', 'p.~xiv'],
+    ['p. xiv', 'p.~xiv'],
+    // Without `p.`, letters are words: `civil` and `mix` are not pages.
+    ['xiv', 'xiv'],
+    ['civil', 'civil'],
+    ['mix', 'mix'],
+    ['pp. iv-x', 'pp.~iv--x'],
     ['chap. 2', 'chap. 2'],
     ['50% & more', '50\\% \\& more'],
     ['', ''],

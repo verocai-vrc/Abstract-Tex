@@ -1156,9 +1156,14 @@ fn find_commands(cleaned: &str, wanted: impl Fn(&str) -> bool) -> Vec<FoundComma
                     };
                     match bytes.get(open_at) {
                         Some(b'[') => {
-                            cursor = matching_close(bytes, open_at, b'[', b']').unwrap_or(bytes.len());
-                            let inner_end = cursor.saturating_sub(1).max(open_at + 1);
+                            // As with `{`, an option that never closes runs to the end of the text. Taking one
+                            // byte off that end would cut into a letter longer than a byte.
+                            let (inner_end, after) = match matching_close(bytes, open_at, b'[', b']') {
+                                Some(after) => (after - 1, after),
+                                None => (bytes.len(), bytes.len()),
+                            };
                             options.push(cleaned[open_at + 1..inner_end].to_string());
+                            cursor = after;
                         }
                         Some(b'{') => {
                             // `None` is an unclosed group: take everything to the end of the
@@ -2290,5 +2295,12 @@ mod tests {
         assert!(affects_index(Path::new("/p/sections/intro.tex")));
         assert!(!affects_index(Path::new("/p/main.pdf")));
         assert!(!affects_index(Path::new("/p/style.sty")));
+    }
+
+    #[test]
+    fn an_unclosed_option_ending_in_a_multibyte_letter_is_read_without_panicking() {
+        // No `]` follows, so the option runs to the end of the text, whose last letter is two bytes long.
+        let found = find_commands("see \\citep[p. 12 é", |name| name.contains("cite"));
+        assert_eq!(found.len(), 1);
     }
 }

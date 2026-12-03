@@ -23,7 +23,7 @@ pub mod scan;
 pub mod settings;
 
 pub use graph::{build_graph, resolve_include_argument, Chapter, IncludeGraph, Node, Unresolved};
-pub use order::{reading_order, Piece, ReadingOrder};
+pub use order::{read_lossily, reading_order, Piece, ReadingOrder};
 pub use page::{read_page, Letters, Margins, Page, Paper, Reading, Spacing};
 pub use page_write::{apply_line_edits, letters_block, plan_page, How, LineEdit, PageChange, PageRefusal};
 pub use scan::{scan_includes, Directive};

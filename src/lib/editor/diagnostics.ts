@@ -32,6 +32,7 @@ import { RangeSet, RangeSetBuilder, StateEffect, StateField } from '@codemirror/
 import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, hoverTooltip, type Tooltip } from '@codemirror/view';
 import type { Diagnostic } from '../ipc';
 import type { EditorDiagnostic } from '../lsp-diagnostics';
+import { REFERENCES_FILE } from '../references/references-file';
 import { positionToOffset } from './positions';
 import { lostLetterRanges } from './lost-letters';
 
@@ -308,7 +309,8 @@ export const setLetterMarks = StateEffect.define<Diagnostic[]>();
 /** A letter lost while TeX read the list of references (`main.bbl`) is in no file the author writes
  * here, so it is underlined nowhere: the warning's sentence says where it comes from. */
 export function lostInReferences(diagnostic: Diagnostic): boolean {
-  return diagnostic.file?.toLowerCase().endsWith('.bbl') ?? false;
+  const file = diagnostic.file?.toLowerCase() ?? '';
+  return file.endsWith('.bbl') || file.endsWith(REFERENCES_FILE);
 }
 
 /** One wavy underline on each place a lost letter is written in `text`. Each place is marked once,

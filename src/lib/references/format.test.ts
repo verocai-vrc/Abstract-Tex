@@ -114,6 +114,15 @@ describe('what the author types', () => {
     expect([...made.citations.values()]).toEqual(['(see Kalnay \\& Cai, 2003, chap.~2)']);
   });
 
+  it("puts the author's text back as typed, whatever dollar signs and quotes it has", () => {
+    // `$'` and `$&` mean something to `String.replace` when the text is given as a replacement string.
+    const made = formatDocument(
+      { style: 'apa', items: apa, cited: [{ form: 'parens', keys: ['kalnay2003'], prefix: "see $\\alpha$'s", suffix: 'at $&' }] },
+      'latex',
+    );
+    expect([...made.citations.values()]).toEqual(["(see $\\alpha$'s Kalnay \\& Cai, 2003, at $&)"]);
+  });
+
   it('reads a page range with two hyphens as a range', () => {
     expect(formatOne('apa', apa, p('kalnay2003', 'pp.~528--529'), 'text')).toBe('(Kalnay & Cai, 2003, pp. 528–529)');
   });

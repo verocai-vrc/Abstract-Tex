@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CitationUse } from '../ipc';
 import type { Formatted } from './format';
-import { referencesFile, writtenFrom } from './references-file';
+import { citedFrom, commandsTheFileLacks, referencesFile, writtenFrom } from './references-file';
 
 function use(command: string, keys: string[], prefix: string | null = null, suffix: string | null = null): CitationUse {
   return { command, keys, prefix, suffix, file: 'main.tex', line: 1, column: 0 };
@@ -121,5 +121,22 @@ describe('the formatter stays in its Worker', () => {
     };
     walk(resolve('src'));
     expect(loading).toEqual([]);
+  });
+});
+
+describe('citedFrom and commandsTheFileLacks', () => {
+  const use = (command: string, keys: string[], suffix: string | null = null): CitationUse =>
+    ({ command, keys, prefix: null, suffix, file: 'main.tex', line: 1, column: 0 }) as CitationUse;
+  const uses = [use('citep', ['a'], 'p.~3'), use('nocite', ['extra']), use('citeauthor', ['b']), use('citealp', ['c']), use('citeauthor', ['d'])];
+
+  it('lists the keys of a \\nocite, in their place, with nothing to print there', () => {
+    expect(citedFrom(uses).map((each) => `${each.form} ${each.keys.join(',')} ${each.suffix}`)).toEqual(['parens a p.~3', 'parens extra null']);
+    // The file defines only what is printed at a place.
+    expect(writtenFrom(uses).map((each) => each.keys.join(','))).toEqual(['a']);
+  });
+
+  it('names each command the file lacks once, as it is written', () => {
+    expect(commandsTheFileLacks(uses)).toEqual(['\\citeauthor', '\\citealp']);
+    expect(commandsTheFileLacks([use('cite', ['a']), use('citet', ['b']), use('nocite', ['c'])])).toEqual([]);
   });
 });

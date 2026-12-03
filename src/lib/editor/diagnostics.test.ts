@@ -300,6 +300,9 @@ describe('lost letters underlined (S20.8)', () => {
     expect(buildLetterMarks([diag(3, 'error')], 'a “b”')).toBe(Decoration.none);
     const inReferences = { ...lost, file: 'main.bbl', openFiles: ['main.tex', 'main.bbl'] };
     expect(buildLetterMarks([inReferences], 'a “b”')).toBe(Decoration.none);
+    // The list the app writes for its own styles is no more the author's than BibTeX's.
+    const inGenerated = { ...lost, file: 'abstract-references.tex', openFiles: ['main.tex', 'abstract-references.tex'] };
+    expect(buildLetterMarks([inGenerated], 'a “b”')).toBe(Decoration.none);
   });
 
   it('marks a place once even when two warnings name the same letter', () => {

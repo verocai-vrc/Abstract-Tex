@@ -250,7 +250,9 @@ function citationItems(keys: string[], written: Written): { items: CitationItem[
 function putBack(text: string, prefix: string | null, suffix: string | null, output: Output): string {
   const shown = (written: string) =>
     output === 'latex' ? written : escapeForScreen(written.replace(/~/g, ' ').replace(/\\,/g, ' '), output);
-  return text.replace(PREFIX_MARK, prefix ? shown(prefix) : '').replace(SUFFIX_MARK, suffix ? shown(suffix) : '');
+  // Replacer functions, not strings: in a replacement string `$&` and `$'` stand for parts of the text, and the
+  // author's LaTeX may well hold them.
+  return text.replace(PREFIX_MARK, () => (prefix ? shown(prefix) : '')).replace(SUFFIX_MARK, () => (suffix ? shown(suffix) : ''));
 }
 
 function escapeForScreen(text: string, output: Output): string {

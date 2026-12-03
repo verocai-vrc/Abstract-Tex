@@ -26,6 +26,27 @@ export function writtenFrom(uses: readonly CitationUse[]): Written[] {
   return written;
 }
 
+/** What the formatter is to list: every citation the file defines, and the keys of each `\nocite`, which cites
+ * nothing at its place but puts the reference in the list (and, in a numbered style, gives it its number there). */
+export function citedFrom(uses: readonly CitationUse[]): Written[] {
+  const cited: Written[] = [];
+  for (const use of uses) {
+    const form = use.command === 'nocite' ? 'parens' : FORM_OF_COMMAND[use.command];
+    if (form === undefined) continue;
+    const printed = use.command !== 'nocite';
+    cited.push({ form, keys: use.keys, prefix: printed ? (use.prefix ?? null) : null, suffix: printed ? (use.suffix ?? null) : null });
+  }
+  return cited;
+}
+
+/** The citation commands the document uses that the file does not define (`\citeauthor`, `\citealp`…), each once, as
+ * written. A document that uses one cannot be given an app style: with `natbib` gone, that command stops the build. */
+export function commandsTheFileLacks(uses: readonly CitationUse[]): string[] {
+  const lacking = new Set<string>();
+  for (const use of uses) if (use.command !== 'nocite' && FORM_OF_COMMAND[use.command] === undefined) lacking.add(`\\${use.command}`);
+  return [...lacking];
+}
+
 const STYLE_NAME: Record<StyleId, string> = { abnt: 'ABNT', apa: 'APA 7', ieee: 'IEEE' };
 const HEADING: Record<StyleId, string> = { abnt: 'Referências', apa: 'References', ieee: 'References' };
 
