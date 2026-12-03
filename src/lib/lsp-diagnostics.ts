@@ -87,6 +87,9 @@ export function titleOf(message: unknown): string {
 export function toEditorDiagnostic(diagnostic: LspDiagnostic): EditorDiagnostic | null {
   const severity = severityOf(diagnostic.severity);
   if (severity === null) return null;
+  // S21.10: a citation key no reference has, or a label nothing gives, is underlined in purple, with a sentence and
+  // what fixes it (`editor/references-marks.ts`). TexLab's own row would draw a second wave under the same word.
+  if (/^Undefined reference\b/i.test(titleOf(diagnostic.message))) return null;
   const start = diagnostic.range?.start;
   const end = diagnostic.range?.end ?? start;
   if (!start || typeof start.line !== 'number') return null;

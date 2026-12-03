@@ -221,6 +221,7 @@ pub fn run() {
             commands::count_words,
             commands::identify_paste,
             commands::paste_cite,
+            commands::add_reference_with_key,
             commands::detect_zotero,
             commands::list_zotero_libraries,
             commands::link_zotero_collection,

@@ -167,22 +167,46 @@ pub fn append_new_entry(
 /// A file of that name that is there already is added to, never replaced, and the new key is not one
 /// of its own: the document does not name it, so the index knows nothing of what it holds.
 pub fn add_to_file_made_for_it(absolute: &std::path::Path, fetched: &Entry) -> Result<String, String> {
-    let current = if absolute.exists() {
-        crate::project::read_text(absolute).map_err(|error| error.to_string())?
+    let current = text_or_nothing(absolute)?;
+    let (key, new_text) = render_new_entry(fetched, &keys_in(&current), &current);
+    crate::project::write_atomically(absolute, &new_text).map_err(|error| error.to_string())?;
+    Ok(key)
+}
+
+/// The text of the `.bib` file at `absolute`, or nothing when it is not there yet.
+fn text_or_nothing(absolute: &std::path::Path) -> Result<String, String> {
+    if absolute.exists() {
+        crate::project::read_text(absolute).map_err(|error| error.to_string())
     } else {
-        String::new()
-    };
-    let keys_in_file: Vec<String> = texbib::parse(&current)
+        Ok(String::new())
+    }
+}
+
+/// Every key the `.bib` text defines.
+fn keys_in(bib_text: &str) -> Vec<String> {
+    texbib::parse(bib_text)
         .items
         .iter()
         .filter_map(|item| match item {
             texbib::Item::Entry(entry) => Some(entry.key.clone()),
             _ => None,
         })
-        .collect();
-    let (key, new_text) = render_new_entry(fetched, &keys_in_file, &current);
-    crate::project::write_atomically(absolute, &new_text).map_err(|error| error.to_string())?;
-    Ok(key)
+        .collect()
+}
+
+/// Add `fetched` to the `.bib` file at `absolute` under `key`, the key a citation already names (S21.10,
+/// *Find by DOI…*): the citation is then right without its text being touched. The file is made when it is
+/// not there. A key the file defines already is refused, never written twice: the reference the citation
+/// wanted has come since the underline was drawn.
+pub fn add_under_key(absolute: &std::path::Path, fetched: &Entry, key: &str) -> Result<(), String> {
+    let current = text_or_nothing(absolute)?;
+    if keys_in(&current).iter().any(|existing| existing == key) {
+        return Err(format!("There is a reference called {key} already."));
+    }
+    let mut keyed = fetched.clone();
+    keyed.key = key.to_string();
+    crate::project::write_atomically(absolute, &texbib::append_entry(&current, &keyed))
+        .map_err(|error| error.to_string())
 }
 
 /// The first existing entry whose DOI, arXiv `eprint`, or ISBN matches the one field `fetched`
@@ -810,5 +834,50 @@ mod tests {
         let entry = fetched_entry(vec![braced_field("title", "T")]);
         assert!(append_new_entry(&missing, &entry, &[]).is_err());
         assert!(!missing.exists());
+    }
+
+    // S21.10: *Find by DOI…* on a citation whose key has no reference adds the one found under that key, so the
+    // citation is right without its text being touched.
+    #[test]
+    fn a_reference_found_for_a_missing_key_is_written_under_that_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let bib = dir.path().join("refs.bib");
+        std::fs::write(&bib, "@book{existing,\n  title = {Already here},\n}\n").unwrap();
+        let entry = fetched_entry(vec![
+            braced_field("author", "Silva, Ana"),
+            braced_field("year", "2019"),
+        ]);
+
+        add_under_key(&bib, &entry, "silva2019").unwrap();
+
+        let text = std::fs::read_to_string(&bib).unwrap();
+        assert!(
+            text.starts_with("@book{existing,\n  title = {Already here},\n}\n"),
+            "{text}"
+        );
+        assert!(text.contains("@online{silva2019,"), "{text}");
+    }
+
+    #[test]
+    fn a_missing_key_is_given_a_file_made_for_it_when_the_document_has_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let bib = dir.path().join(FIRST_BIB_FILE);
+        let entry = fetched_entry(vec![braced_field("title", "T")]);
+        add_under_key(&bib, &entry, "silva2019").unwrap();
+        assert!(std::fs::read_to_string(&bib)
+            .unwrap()
+            .contains("@online{silva2019,"));
+    }
+
+    #[test]
+    fn a_key_that_is_in_the_file_already_is_not_written_twice() {
+        let dir = tempfile::tempdir().unwrap();
+        let bib = dir.path().join("refs.bib");
+        let original = "@book{silva2019,\n  title = {Here},\n}\n";
+        std::fs::write(&bib, original).unwrap();
+        let entry = fetched_entry(vec![braced_field("title", "T")]);
+        let error = add_under_key(&bib, &entry, "silva2019").unwrap_err();
+        assert!(error.contains("silva2019"), "{error}");
+        assert_eq!(std::fs::read_to_string(&bib).unwrap(), original);
     }
 }

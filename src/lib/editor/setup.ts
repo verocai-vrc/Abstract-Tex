@@ -32,6 +32,7 @@ import type { Awareness } from 'y-protocols/awareness';
 import type { OpenDocument } from '../document';
 import { definitionClickHandler, definitionKeymap, type DefinitionRequester } from './definition';
 import { diagnosticGutter } from './diagnostics';
+import { referenceMarkings, type ReferenceActions } from './references-marks';
 import { focusModeExtension } from './focus';
 import { formatKeymap, type FormatRequests } from './format/run';
 import { readingLetters, styled } from './styled';
@@ -242,6 +243,8 @@ export function createEditor(
   pictures?: PictureRequests,
   // S19.11: a range pasted from a spreadsheet becomes a table, where prose is written.
   sheets?: SheetRequests,
+  // S21.10: purple under a citation or a cross-reference that leads nowhere, where prose is written.
+  references?: ReferenceActions,
 ): EditorView {
   const state = EditorState.create({
     // y-codemirror requires the initial CodeMirror document to equal the Y.Text content.
@@ -249,6 +252,7 @@ export function createEditor(
     extensions: [
       lineNumbers(),
       diagnosticGutter(),
+      ...(references ? [referenceMarkings(references)] : []),
       // S11.12: a mark and a quiet highlight on `% FILL IN:` lines, from a template.
       placeholderMarks(onCursorLine),
       ...(onSelection ? [selectionReporter(onSelection)] : []),

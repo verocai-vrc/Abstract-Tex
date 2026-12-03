@@ -69,6 +69,7 @@
       <div class="search">
         <label for="cite-search">{said.search}</label>
         <input id="cite-search" type="search" placeholder={said.searchExample} bind:value={typed} spellcheck="false" autocomplete="off" />
+        {#if citeAsk.replacing}<p class="replacing">{words.references.replacing(citeAsk.replacing.name)}</p>{/if}
       </div>
       <ul class="list" role="listbox" aria-label={said.title}>
         {#each found as entry, index (entry.key)}
@@ -87,6 +88,8 @@
           <li class="none">{all.length === 0 ? said.empty : said.none}</li>
         {/each}
       </ul>
+      <!-- In place of a key, the citation keeps its own form and page: only the key changes. -->
+      {#if !citeAsk.replacing}
       <div class="how">
         {#if offered}
           <div class="forms" role="radiogroup" aria-labelledby="cite-how">
@@ -110,6 +113,7 @@
           <input type="text" bind:value={citeAsk.page} placeholder={said.pageHint} spellcheck="false" autocomplete="off" />
         </label>
       </div>
+      {/if}
     </div>
   </div>
 {/if}
@@ -212,6 +216,10 @@
   }
   .page input {
     width: 8em;
+  }
+  .replacing {
+    margin: 0;
+    color: var(--fg-muted);
   }
   .title {
     color: var(--fg-muted);

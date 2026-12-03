@@ -6,7 +6,7 @@
 import { tick } from 'svelte';
 import type { EditorView } from '@codemirror/view';
 import { registerCommand } from './commands';
-import { jumpToLine, openBehind, openDocument, openFile, saveOpenFiles, showPane, startComment, tell } from './controller.svelte';
+import { jumpToLine, openBehind, openDocument, openFile, saveOpenFiles, showPane, startComment, tell, triggerCompile } from './controller.svelte';
 import type { LineEdit, OpenDocument } from './document';
 import { activeEditor } from './editor/active-view.svelte';
 import { headingChoices, headingFamily, newSlide, setHeading, toggleNumber, type Family, type Heading } from './editor/format/heading';
@@ -25,6 +25,7 @@ import { bibliography } from './bibliography.svelte';
 import { references, withStyle } from './references-controller.svelte';
 import { ipc } from './ipc';
 import { trackPaste } from './editor/paste';
+import type { NameRange } from './editor/references-marks';
 import { pressIn, pressOn, writtenBy, type Press } from './editor/format/run';
 import type { EditorState } from '@codemirror/state';
 import { openSearchPanel } from '@codemirror/search';
@@ -282,6 +283,42 @@ class CiteAsk {
   form = $state<'parens' | 'name'>('parens');
   /** The page, as typed; emptied each time the window opens. */
   page = $state('');
+  /** The key the choice takes the place of, when the window was opened on one with no reference (S21.10). */
+  replacing = $state<Replacing | null>(null);
+}
+
+/** A name underlined in the writing area, and the file it is in: what *Cite* or *Cross-reference* was opened on. */
+export interface Replacing extends NameRange {
+  path: string;
+}
+
+/** `name` in the place of the one `replacing` was opened on, as one step of the history. Not done, and said, when that
+ * file is no longer in front or its name has changed since. `also` runs in the same step. */
+function putInPlaceOf(replacing: Replacing, name: string, also?: () => void): void {
+  const { view } = activeEditor;
+  const doc = app.activeDoc;
+  if (!view || !doc) return;
+  if (app.activePath !== replacing.path || view.state.sliceDoc(replacing.from, replacing.to) !== replacing.name) {
+    app.notice = words.references.marks.moved;
+    return;
+  }
+  doc.undo.stopCapturing();
+  view.dispatch({
+    changes: { from: replacing.from, to: replacing.to, insert: name },
+    selection: { anchor: replacing.from + name.length },
+    scrollIntoView: true,
+    userEvent: 'input.format',
+  });
+  also?.();
+}
+
+/** *Choose another reference…* under a key with no reference (S21.10): *Cite*, whose choice takes the key's place. */
+export function chooseReferenceFor(range: NameRange): void {
+  const path = app.activePath;
+  if (!path) return;
+  citeAsk.page = '';
+  citeAsk.replacing = { ...range, path };
+  citeAsk.open = true;
 }
 
 export const citeAsk = new CiteAsk();
@@ -296,6 +333,7 @@ function askForCite(): void {
     if (refused) app.notice = words.format.reasons[refused];
     else {
       citeAsk.page = '';
+      citeAsk.replacing = null;
       citeAsk.open = true;
     }
   }, rootTexts());
@@ -310,6 +348,7 @@ function rootTexts(): string[] {
 
 export function closeCite(): void {
   citeAsk.open = false;
+  citeAsk.replacing = null;
   activeEditor.view?.focus();
 }
 
@@ -329,7 +368,9 @@ function citeHow(): CiteHow {
 /** A reference from the list, cited where the cursor is. */
 export function citeKey(key: string): void {
   const how = citeHow();
+  const replacing = citeAsk.replacing;
   closeCite();
+  if (replacing) return putInPlaceOf(replacing, key);
   const { view } = activeEditor;
   const doc = app.activeDoc;
   if (!view || !doc) return;
@@ -349,7 +390,9 @@ export async function citeTyped(typed: string, first: string | null): Promise<vo
     return;
   }
   const how = citeHow();
+  const replacing = citeAsk.replacing;
   closeCite();
+  if (replacing) return lookUpInPlaceOf(replacing, typed.trim());
   const { view } = activeEditor;
   if (!view) return;
   const { from, to } = view.state.selection.main;
@@ -369,6 +412,82 @@ export async function citeTyped(typed: string, first: string | null): Promise<vo
     place.release();
   }
 }
+
+/** A DOI, ISBN or arXiv number typed in *Cite* opened on a key with no reference: looked up as a paste is, and the
+ * reference found cited in the key's place. */
+async function lookUpInPlaceOf(replacing: Replacing, typed: string): Promise<void> {
+  tell(words.cite.lookingUp);
+  try {
+    const { key, bibMade } = await ipc.pasteCite(typed, !hasBibliography());
+    if (app.notice === words.cite.lookingUp) app.notice = null;
+    putInPlaceOf(replacing, key);
+    if (bibMade) await addTheList(bibMade);
+  } catch (error) {
+    app.notice = String(error);
+  }
+}
+
+/** *Find by DOI…* (S21.10): the window asking for the identifier of the reference a key names. */
+class FindAsk {
+  open = $state(false);
+  /** What was looked up, and where its key is written. */
+  replacing = $state<Replacing | null>(null);
+  /** A sentence under the field: what was typed is not something that can be looked up. */
+  problem = $state<string | null>(null);
+}
+
+export const findAsk = new FindAsk();
+
+export function findByDoiFor(range: NameRange): void {
+  const path = app.activePath;
+  if (!path) return;
+  findAsk.replacing = { ...range, path };
+  findAsk.problem = null;
+  findAsk.open = true;
+}
+
+export function closeFind(): void {
+  findAsk.open = false;
+  activeEditor.view?.focus();
+}
+
+/**
+ * What *Find* was given: looked up only now that the person asked, and added to the references under the key already
+ * written, so the citation is right without its text being touched. When the references have that one already under
+ * another key, the citation is given that key instead, rather than one paper being in the list twice.
+ */
+export async function findTyped(typed: string): Promise<void> {
+  const replacing = findAsk.replacing;
+  if (!replacing) return;
+  if (typed.trim() === '' || (await ipc.identifyPaste(typed.trim())) === null) {
+    findAsk.problem = words.references.notAnIdentifier;
+    return;
+  }
+  closeFind();
+  const { view } = activeEditor;
+  if (!view) return;
+  // The lookup takes as long as the network does: the key's place is kept through what is typed meanwhile.
+  const place = trackPaste(view, replacing.from, replacing.to);
+  tell(words.cite.lookingUp);
+  try {
+    const { existing, bibMade } = await ipc.addReferenceWithKey(typed.trim(), replacing.name);
+    if (existing !== null) {
+      putInPlaceOf({ ...replacing, ...place.range() }, existing);
+      if (app.notice !== words.references.marks.moved) tell(words.references.hadIt(replacing.name, existing));
+    } else tell(words.references.added(replacing.name));
+    if (bibMade) await addTheList(bibMade);
+    // The text did not change, so nothing else asks for the PDF again. In one of the app's styles the references
+    // file, made again from the new index, asks for it itself.
+    else if (existing === null && !appStyle()) void triggerCompile();
+  } catch (error) {
+    app.notice = String(error);
+  } finally {
+    place.release();
+  }
+}
+
+/** Whether the document is in one of the app's styles (S21.7). */
+const appStyle = (): boolean => references.style === 'abnt' || references.style === 'apa' || references.style === 'ieee';
 
 /** The lines that print the new bibliography, before the root's `\end{document}`, and one sentence. */
 async function addTheList(bibMade: string): Promise<void> {
@@ -398,12 +517,15 @@ class ReferenceAsk {
   unread = $state<string[]>([]);
   /** Every label of the files read, so that a new one is like none of them. */
   taken: ReadonlySet<string> = new Set();
+  /** The label the choice takes the place of, when opened on one nothing has (S21.10). */
+  replacing = $state<Replacing | null>(null);
 }
 
 export const referenceAsk = new ReferenceAsk();
 
 /** Opens the window, then reads the files: each from its tab if it has one, else from the disk. */
-async function askForReference(): Promise<void> {
+async function askForReference(replacing: Replacing | null = null): Promise<void> {
+  referenceAsk.replacing = replacing;
   referenceAsk.open = true;
   referenceAsk.reading = true;
   referenceAsk.found = [];
@@ -429,8 +551,15 @@ async function askForReference(): Promise<void> {
   referenceAsk.reading = false;
 }
 
+/** *Choose a label…* under a cross-reference to a label nothing has (S21.10). */
+export function chooseLabelFor(range: NameRange): void {
+  const path = app.activePath;
+  if (path) void askForReference({ ...range, path });
+}
+
 export function closeReference(): void {
   referenceAsk.open = false;
+  referenceAsk.replacing = null;
   activeEditor.view?.focus();
 }
 
@@ -442,11 +571,13 @@ const NO_SETTINGS = { language: null, loaded: [] } as unknown as Settings;
  * One whose line has changed since the list was read is not touched, and that is said.
  */
 export async function referTo({ file, target }: { file: string; target: Target }): Promise<void> {
+  const replacing = referenceAsk.replacing;
   closeReference();
   const { view } = activeEditor;
   const doc = app.activeDoc;
   if (!view || !doc) return;
   const label = target.label ?? labelFor(target, referenceAsk.taken);
+  if (replacing) return labelInPlaceOf(replacing, file, target, label);
   const written = referenceTo(target, label, documentSettings.current ?? NO_SETTINGS);
   const press: Press = (text, from, to) => insertReference(text, from, to, written);
   const edit = target.labelAt && target.label === null ? labelled({ ...target.labelAt, file }, label) : null;
@@ -459,6 +590,21 @@ export async function referTo({ file, target }: { file: string; target: Target }
     if (edit && there) there.applyLine(edit, there === doc);
   });
   if (reason) app.notice = words.format.reasons[reason];
+}
+
+/** A label chosen in place of one nothing has (S21.10): the target is labelled first, where it has no label yet, as
+ * `referTo` does. */
+async function labelInPlaceOf(replacing: Replacing, file: string, target: Target, label: string): Promise<void> {
+  const doc = app.activeDoc;
+  const edit = target.labelAt && target.label === null ? labelled({ ...target.labelAt, file }, label) : null;
+  const there = edit ? await openBehind(file) : null;
+  if (edit && there?.text().split('\n')[edit.line - 1] !== edit.expected) {
+    app.notice = words.format.referenceWindow.moved;
+    return;
+  }
+  putInPlaceOf(replacing, label, () => {
+    if (edit && there) there.applyLine(edit, there === doc);
+  });
 }
 
 /** The Page window (S18.17): what the whole document's page is, read from the disk once every tab is saved. */

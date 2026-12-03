@@ -50,6 +50,7 @@
       <div class="search">
         <label for="reference-search">{said.search}</label>
         <input id="reference-search" type="search" placeholder={said.searchExample} bind:value={typed} spellcheck="false" autocomplete="off" />
+        {#if referenceAsk.replacing}<p class="replacing">{words.references.replacing(referenceAsk.replacing.name)}</p>{/if}
       </div>
       <ul class="list" role="listbox" aria-label={said.title}>
         {#each found as item, index (`${item.file}:${item.target.line}:${item.target.kind}`)}
@@ -150,6 +151,10 @@
   .file {
     color: var(--fg-muted);
     font-size: 0.9em;
+  }
+  .replacing {
+    margin: 0;
+    color: var(--fg-muted);
   }
   .none,
   .unread {

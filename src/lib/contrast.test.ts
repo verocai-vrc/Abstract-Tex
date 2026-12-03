@@ -52,7 +52,7 @@ function contrast(a: Rgb, b: Rgb): number {
   return (lighter! + 0.05) / (darker! + 0.05);
 }
 
-const TEXT = ['fg', 'fg-muted', 'accent', 'ok', 'warn', 'error', 'syn-command', 'syn-keyword', 'syn-comment', 'syn-math', 'syn-bracket', 'syn-number', 'syn-string', 'markup'];
+const TEXT = ['fg', 'fg-muted', 'accent', 'ok', 'warn', 'error', 'syn-command', 'syn-keyword', 'syn-comment', 'syn-math', 'syn-bracket', 'syn-number', 'syn-string', 'markup', 'references'];
 const SURFACES = ['bg', 'bg-panel', 'bg-editor'];
 /** A line, a hovered or chosen row, the selection. What is written there stays readable, too. */
 const TINTS = ['bg-active-line', 'bg-hover', 'bg-selected'];

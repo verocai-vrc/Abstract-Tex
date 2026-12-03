@@ -10,7 +10,7 @@ import { normalizeUri, pathToUri } from './lsp';
 import type { LspDiagnostic, LspSeverity, PublishDiagnosticsParams } from './lsp-protocol';
 
 /** One wire diagnostic. `line` is 0-based, the way the server sends it. */
-function wire(line: number, severity?: LspSeverity, message = 'Undefined reference.'): LspDiagnostic {
+function wire(line: number, severity?: LspSeverity, message = 'Mismatched environment.'): LspDiagnostic {
   return {
     range: { start: { line, character: 4 }, end: { line, character: 12 } },
     severity,
@@ -72,6 +72,13 @@ describe('titleOf', () => {
 });
 
 describe('toEditorDiagnostic', () => {
+  // S21.10: the purple underline says this, with what fixes it. Two waves and two boxes on one word were seen in the walk.
+  it("drops the server's undefined reference, which the purple underline says with what fixes it", () => {
+    expect(toEditorDiagnostic(wire(3, 1, 'Undefined reference.'))).toBeNull();
+    expect(toEditorDiagnostic(wire(3, 2, 'Undefined reference'))).toBeNull();
+    expect(toEditorDiagnostic(wire(3, 1))).not.toBeNull();
+  });
+
   /** The risk the architect flagged: LSP counts lines from 0, CodeMirror from 1. */
   it('turns a 0-based LSP line into a 1-based CodeMirror line', () => {
     expect(toEditorDiagnostic(wire(0, 1))?.startLine).toBe(1);

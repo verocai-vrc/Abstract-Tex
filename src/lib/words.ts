@@ -96,6 +96,26 @@ export const words = {
     styleSet: (name: string) => `The document now uses the ${name} style. Its settings were changed to print it.`,
     notChanged:
       "The style is kept, but the document's settings could not be changed to print it. Save the document, then choose Cite again.",
+    /** Under a citation or a cross-reference that leads nowhere (S21.10). */
+    marks: {
+      noReference: (key: string) => `No reference called ${key}. Find it by its DOI, or choose one of your references.`,
+      noLabel: (label: string) => `Nothing is labelled ${label}.`,
+      findByDoi: 'Find by DOI…',
+      chooseReference: 'Choose another reference…',
+      chooseLabel: 'Choose a label…',
+      moved: 'That citation has changed since. Point at it again.',
+    },
+    /** *Find by DOI…* (S21.10). */
+    findTitle: (key: string) => `Find ${key} by its DOI`,
+    findField: 'DOI, ISBN or arXiv number',
+    findExample: 'for example 10.1590/S0102-311X2019000100001',
+    findWhy: (key: string) => `Abstract looks it up online when you choose Find, and adds it to your references as ${key}.`,
+    find: 'Find',
+    notAnIdentifier: 'This is not a DOI, an ISBN or an arXiv number.',
+    added: (key: string) => `${key} is now in your references.`,
+    hadIt: (key: string, existing: string) => `Your references have it already, as ${existing}. The citation now names ${existing} instead of ${key}.`,
+    /** *Cite* and *Cross-reference* opened on one that leads nowhere: what the choice will do. */
+    replacing: (name: string) => `Your choice takes the place of ${name}.`,
   },
   /** Pictures coming into a document (S19.3). */
   pictures: {

@@ -19,12 +19,13 @@
   import { look } from '../lib/look.svelte';
   import { startScreen } from '../lib/start.svelte';
   import { factsMayHaveChanged, setActiveView } from '../lib/editor/active-view.svelte';
-  import { dropPictures, format, pastePicture, pasteSheet, pictureFromClipboard, readDocumentLabels, sheetTooBig } from '../lib/format-controller.svelte';
+  import { chooseLabelFor, chooseReferenceFor, dropPictures, findByDoiFor, format, pastePicture, pasteSheet, pictureFromClipboard, readDocumentLabels, sheetTooBig } from '../lib/format-controller.svelte';
   import { ipc } from '../lib/ipc';
   import { dropPlace, picturesChanged, showDropAt } from '../lib/editor/pictures';
   import { picturesAmong } from '../lib/editor/picture-paste';
   import { createEditor, goToLine, setFocusMode, setPicturesShown, setTypewriterMode, setWriting } from '../lib/editor/setup';
   import { applyDiagnostics, applyLspDiagnostics } from '../lib/editor/diagnostics';
+  import { applyMissing, missingFrom } from '../lib/editor/references-marks';
   import { diagnosticsForFile } from '../lib/drawer';
   import { isCitingSource } from '../lib/paths';
   import { citeThenLsp } from '../lib/editor/cite';
@@ -120,6 +121,9 @@
       isCitingSource(path) ? untrack(() => look.writing) : 'typewriter',
       isCitingSource(path) ? { paste: pastePicture, fromClipboard: pictureFromClipboard } : undefined,
       isCitingSource(path) ? { paste: pasteSheet, tooBig: sheetTooBig } : undefined,
+      isCitingSource(path)
+        ? { findByDoi: findByDoiFor, chooseReference: chooseReferenceFor, chooseLabel: chooseLabelFor }
+        : undefined,
     );
     view = created;
     setActiveView(created, path);
@@ -212,6 +216,13 @@
   // existed (S5.6).
   $effect(() => {
     if (view) applyDiagnostics(view, diagnosticsForFile(app.compile.diagnostics, app.activePath, app.project?.rootFile ?? null, app.projectFiles));
+  });
+
+  // S21.10: purple under each key no reference has and each label nothing gives. Keys are the whole document's,
+  // as are the labels a build could not find, so every file is told the same; each finds its own places.
+  $effect(() => {
+    const path = app.activePath;
+    if (view && path && isCitingSource(path)) applyMissing(view, missingFrom(bibliography.index, app.compile.diagnostics));
   });
 
   // Gutter dots from the language server (S3.3b), in a second effect so a publish and a build

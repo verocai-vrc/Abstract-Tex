@@ -842,6 +842,60 @@ pub async fn paste_cite(
     }
 }
 
+/// What *Find by DOI…* did for a citation whose key had no reference (S21.10).
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyedAddition {
+    /// The key of a reference the document has already for what was looked up: nothing was added, and the
+    /// caller puts this key in the citation instead, so that one paper is not in the list twice.
+    pub existing: Option<String>,
+    /// The `.bib` file made for a document that had none, as [`PasteCiteResult::bib_made`].
+    pub bib_made: Option<String>,
+}
+
+/// *Find by DOI…* (S21.10): look `identifier` up, as a paste is, and add what is found under `key`, the key a
+/// citation names already. Typing the identifier and choosing *Find* is the person's request for the lookup,
+/// as pasting one is. A document with no `.bib` gets `references.bib`.
+#[tauri::command]
+pub async fn add_reference_with_key(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    identifier: String,
+    key: String,
+) -> CommandResult<KeyedAddition> {
+    let identified = texbib::acquire::identify(&identifier)
+        .ok_or_else(|| "This is not a DOI, an ISBN or an arXiv number.".to_string())?;
+    let fetched = tauri::async_runtime::spawn_blocking(move || fetch_identified(identified))
+        .await
+        .map_err(to_message)?
+        .map_err(to_message)?;
+    let (root_dir, root_file, extra_bib_files) =
+        project_root(&state)?.ok_or_else(|| "No root .tex file found.".to_string())?;
+    let index = bibliography::build_index(&root_dir, &root_file, &extra_bib_files);
+
+    let (bib_file, bib_made) =
+        match crate::paste::resolve_paste(&fetched, &index, true).map_err(to_message)? {
+            crate::paste::PasteOutcome::Existing { key: existing } => {
+                return Ok(KeyedAddition {
+                    existing: Some(existing),
+                    bib_made: None,
+                })
+            }
+            crate::paste::PasteOutcome::New { bib_file, .. } => (bib_file, None),
+            crate::paste::PasteOutcome::NewFile { bib_file } => (bib_file.clone(), Some(bib_file)),
+        };
+    // Read and written in one hold of the project lock, as `paste_cite` does.
+    with_project(&state, |project| {
+        let absolute = project.resolve_for_write(&bib_file)?;
+        crate::paste::add_under_key(&absolute, &fetched, &key).map_err(anyhow::Error::msg)
+    })?;
+    emit_bibliography(&app);
+    Ok(KeyedAddition {
+        existing: None,
+        bib_made,
+    })
+}
+
 /// The blocking half of [`paste_cite`]: one network request, on whichever source `identified`
 /// names. Kept as a plain function (not a closure inline in `spawn_blocking`) so the "this runs
 /// off the async runtime" boundary is a named, readable line rather than an anonymous block.

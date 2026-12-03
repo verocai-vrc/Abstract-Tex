@@ -909,6 +909,10 @@ export const ipc = {
    * miss — append a new entry to the first `.bib` file the document names. Rejects with a
    * sentence: no network, nothing found for the identifier, or no `.bib` file to append to. */
   pasteCite: (pasted: string, createBib = false) => invoke<PasteCiteResult>('paste_cite', { pasted, createBib }),
+  /** *Find by DOI…* (S21.10): look `identifier` up and add what is found under `key`, the key a citation names
+   * already. `existing` is the key of a reference the document has for it already, which was not added again. */
+  addReferenceWithKey: (identifier: string, key: string) =>
+    invoke<{ existing: string | null; bibMade: string | null }>('add_reference_with_key', { identifier, key }),
 
   /** Probe once for a running Zotero + Better BibTeX (S8.1). Not polled automatically — call
    * this when the author opens whatever UI offers linking a collection (S8.2). */

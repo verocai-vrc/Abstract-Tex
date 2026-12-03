@@ -31,6 +31,7 @@ vi.mock('./controller.svelte', () => ({
   openFile: async (path: string) => void (shown.push(path), (app.activePath = path)),
   jumpToLine: (line: number) => void shown.push(String(line)),
   startComment: () => void calls.push('comment'),
+  triggerCompile: async () => (calls.push('build'), null),
 }));
 vi.mock('@codemirror/search', async (original) => ({
   ...(await original<typeof import('@codemirror/search')>()),
@@ -48,6 +49,10 @@ vi.mock('./ipc', () => ({
     pasteCite: async (typed: string, createBib: boolean) => {
       looked.push([typed, createBib]);
       return { key: 'found2024', created: true, bibMade: createBib ? 'references.bib' : null };
+    },
+    addReferenceWithKey: async (identifier: string, key: string) => {
+      looked.push([`${identifier} as ${key}`, false]);
+      return identifier === '10.1/had' ? { existing: 'eco2016', bibMade: null } : { existing: null, bibMade: null };
     },
     documentPage: async () => {
       calls.push('read the page');
@@ -81,7 +86,7 @@ const { look } = await import('./look.svelte');
 const { documentSettings, forgetSettings, readSettings, settingsMayHaveChanged } = await import('./settings.svelte');
 const { format, goToToolbar, closeSigns, linkAsk, makeLink, nameOf, pressNeeding, putSign, signsAsk, toggleToolbar } = await import('./format-controller.svelte');
 const { SIGNS } = await import('./editor/format/signs');
-const { citeAsk, citeKey, citeTyped } = await import('./format-controller.svelte');
+const { citeAsk, citeKey, citeTyped, chooseReferenceFor, chooseLabelFor, findAsk, findByDoiFor, findTyped } = await import('./format-controller.svelte');
 const { cancelTable, insertTableOf, pasteSheet, readDocumentLabels, tableAsk } = await import('./format-controller.svelte');
 const { bibliography } = await import('./bibliography.svelte');
 const { referenceAsk, referTo, closeReference } = await import('./format-controller.svelte');
@@ -844,6 +849,76 @@ describe('what S18.11 adds', () => {
       expect(app.notice).toBe(words.format.reasons.formula);
       format('cite');
       expect(citeAsk.open).toBe(false);
+    });
+  });
+
+  describe('fixing what is underlined in purple (S21.10)', () => {
+    const CITED = `${MAIN}as \\citep[p.~3]{silva2019}.\n`;
+    /** The underlined key or label in the tab in front, as the editor hands it over. */
+    const underlined = (name: string, kind: 'citation' | 'label' = 'citation') => {
+      const from = activeEditor.view!.state.doc.toString().indexOf(`{${name}}`) + 1;
+      return { from, to: from + name.length, kind, name };
+    };
+
+    it('Choose another reference puts the choice in place of the key, keeping the page', () => {
+      const { doc } = inFront('main.tex', CITED, 'words');
+      chooseReferenceFor(underlined('silva2019'));
+      expect(citeAsk.open).toBe(true);
+      expect(citeAsk.replacing?.name).toBe('silva2019');
+      citeKey('eco2016');
+      expect(doc.text()).toBe(CITED.replace('silva2019', 'eco2016'));
+      expect(citeAsk.replacing).toBeNull();
+    });
+
+    it('a key typed over while the window was open is left alone, and that is said', () => {
+      const { doc } = inFront('main.tex', CITED, 'words');
+      const range = underlined('silva2019');
+      chooseReferenceFor(range);
+      doc.ytext.insert(0, 'x');
+      activeEditor.view!.dispatch({ changes: { from: 0, insert: 'x' } });
+      citeKey('eco2016');
+      expect(doc.text()).toContain('{silva2019}');
+      expect(app.notice).toBe(words.references.marks.moved);
+    });
+
+    it('Find by DOI looks up only what was typed and asked for, and adds it under the key already written', async () => {
+      const { doc } = inFront('main.tex', CITED, 'words');
+      findByDoiFor(underlined('silva2019'));
+      expect(findAsk.open).toBe(true);
+      const before = looked.length;
+      await findTyped('not a number');
+      expect(looked.length).toBe(before); // nothing went out
+      expect(findAsk.problem).toBe(words.references.notAnIdentifier);
+      expect(findAsk.open).toBe(true);
+      await findTyped(' 10.1/new ');
+      expect(looked.at(-1)).toEqual(['10.1/new as silva2019', false]);
+      expect(doc.text()).toBe(CITED); // the text is not touched
+      expect(app.notice).toBe(words.references.added('silva2019'));
+      // Nothing in the text changed, so the PDF is asked for here, where the document keeps its own style.
+      expect(calls).toContain('build');
+    });
+
+    it('Find by DOI cites the reference the document has already, rather than adding it twice', async () => {
+      const { doc } = inFront('main.tex', CITED, 'words');
+      findByDoiFor(underlined('silva2019'));
+      await findTyped('10.1/had');
+      expect(doc.text()).toBe(CITED.replace('silva2019', 'eco2016'));
+      expect(app.notice).toBe(words.references.hadIt('silva2019', 'eco2016'));
+    });
+
+    it('Choose a label puts the label in place of the one nothing has, labelling its target first', async () => {
+      disk.clear();
+      disk.set('ch1.tex', 'Words.\n\\section{Method}\nMore.\n');
+      app.project = { rootDir: '/a', rootFile: 'main.tex', documentFiles: ['main.tex', 'ch1.tex'] } as unknown as ProjectInfo;
+      const text = `${MAIN}see \\ref{sec:gone}.\n`;
+      const { doc } = inFront('main.tex', text, 'words');
+      chooseLabelFor(underlined('sec:gone', 'label'));
+      await settle();
+      expect(referenceAsk.replacing?.name).toBe('sec:gone');
+      await referTo(referenceAsk.found.find(({ file }) => file === 'ch1.tex')!);
+      expect(doc.text()).toBe(text.replace('sec:gone', 'sec:method'));
+      expect(tabs.get('ch1.tex')!.text()).toContain('\\section{Method}\\label{sec:method}');
+      expect(referenceAsk.replacing).toBeNull();
     });
   });
 

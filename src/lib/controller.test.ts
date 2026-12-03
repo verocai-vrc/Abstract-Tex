@@ -2163,7 +2163,7 @@ describe('hover, go-to-definition, document symbols (S3.3c)', () => {
 
 describe('publishDiagnostics reaching the gutter (S3.3b)', () => {
   /** One wire diagnostic, 0-based as the server sends it. */
-  function wire(line: number, severity: 1 | 2 | 3 | 4 | undefined, message = 'Undefined reference.') {
+  function wire(line: number, severity: 1 | 2 | 3 | 4 | undefined, message = 'Mismatched environment.') {
     return {
       range: { start: { line, character: 0 }, end: { line, character: 6 } },
       severity,
@@ -2182,7 +2182,7 @@ describe('publishDiagnostics reaching the gutter (S3.3b)', () => {
 
     const rows = lspDiagnosticsFor('main.tex');
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ startLine: 4, severity: 'error', title: 'Undefined reference.' });
+    expect(rows[0]).toMatchObject({ startLine: 4, severity: 'error', title: 'Mismatched environment.' });
     expect(app.lspDiagnosticsVersion).toBeGreaterThan(0);
   });
 
