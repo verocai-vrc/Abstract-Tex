@@ -27,6 +27,8 @@
   --ok: #2c784b;
   --warn: #9c5b00;
   --error: #b0322a;
+  /* S21.9: references' problems, a kind of their own: purple, with a diamond, never colour alone. */
+  --references: #74399f;
   --error-bg: rgba(176, 50, 42, 0.08);
   --ok-bg: rgba(44, 120, 75, 0.12);
   /* Find and replace (S18.16): every word found, and the one found now. */
@@ -70,6 +72,7 @@
   --ok: #6ccf8e;
   --warn: #e6b45c;
   --error: #ef7a70;
+  --references: #c9a2f2;
   --error-bg: rgba(239, 122, 112, 0.1);
   --ok-bg: rgba(108, 207, 142, 0.14);
   --match: rgba(230, 180, 92, 0.22);
@@ -108,6 +111,7 @@
   --ok: #0b4a24;
   --warn: #5c3300;
   --error: #7d0f0a;
+  --references: #4a1478;
   --error-bg: rgba(125, 15, 10, 0.07);
   --ok-bg: rgba(11, 74, 36, 0.1);
   --match: rgba(255, 205, 0, 0.45);
@@ -145,6 +149,7 @@
   --ok: #8be8a8;
   --warn: #ffd27a;
   --error: #ffb3ac;
+  --references: #e0c8ff;
   --error-bg: rgba(255, 130, 120, 0.12);
   --ok-bg: rgba(108, 207, 142, 0.16);
   --match: rgba(255, 210, 122, 0.25);
@@ -591,6 +596,16 @@ kbd {
 .statusbar .error {
   color: var(--error);
 }
+/* S21.9: the problem counters, a shape and a word as well as a colour. */
+.statusbar .counter.pdf {
+  color: var(--error);
+}
+.statusbar .counter.references {
+  color: var(--references);
+}
+.statusbar .counter.writing {
+  color: var(--warn);
+}
 /* A degraded optional feature — no language server — states itself without colour. Losing
    completion is not an error the author has to act on (DESIGN.md §2, commitment 6). */
 .statusbar .muted {
@@ -721,9 +736,36 @@ kbd {
   color: var(--fg);
   border-color: transparent;
 }
+.drawer .chip.pdf.active {
+  box-shadow: inset 0 -2px 0 var(--error);
+}
+.drawer .chip.references.active {
+  box-shadow: inset 0 -2px 0 var(--references);
+}
 .drawer .body {
   overflow: auto;
   padding: 6px 10px;
+}
+/* LaTeX's minor warnings (S21.9): closed, below the problems that count. */
+.drawer .small-things {
+  margin-top: 6px;
+}
+.drawer .small-things summary {
+  cursor: pointer;
+  color: var(--fg-muted);
+  padding: 4px 0;
+}
+.drawer .diag.finding {
+  grid-template-columns: 1fr;
+  border-left-color: var(--references);
+  background: none;
+}
+.drawer .diag.finding .explanation,
+.drawer .diag.finding .actions {
+  grid-column: 1;
+}
+.drawer .diag.finding.static {
+  cursor: default;
 }
 /* One heading per file (S6.3). The filename is monospace like the `line NN` cell below it; the
    counts beside it are coloured by severity, the only place colour carries meaning here alone,

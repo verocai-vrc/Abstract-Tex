@@ -16,17 +16,23 @@
   import {
     allowShellEscape,
     applyDiagnosticFix,
+    applyFindingFix,
     explainWithAssistant,
     jumpToDiagnostic,
+    jumpToFinding,
     loadComparisonLog,
     retryComparisonWithSimplerMarkup,
     setDrawerFilter,
     showRawLogFor,
     toggleRawLog,
     triggerCompile,
+    unlinkBibFile,
   } from '../lib/controller.svelte';
-  import { diagnosticPlace, diagnosticsForFile, groupDiagnostics, locateInLog, type SeverityFilter } from '../lib/drawer';
-  import type { Diagnostic } from '../lib/ipc';
+  import { diagnosticPlace, groupDiagnostics, locateInLog } from '../lib/drawer';
+  import type { Diagnostic, Finding } from '../lib/ipc';
+  import { COUNTED, countsOf, type Problem } from '../lib/problems';
+  import { currentProblems, problemList } from '../lib/problems.svelte';
+  import { findingsByFile } from '../lib/bibliography.svelte';
   import { words } from '../lib/words';
 
   const summary = $derived.by(() => {
@@ -37,9 +43,10 @@
       if (n === 0) return 'The PDF could not be made.';
       return n === 1 ? '1 error kept the PDF from being made.' : `${n} errors kept the PDF from being made.`;
     }
-    // Errors too: BibTeX's (E3) arrive on a build that succeeded, because the engine ignores them.
-    if (c.phase === 'ok' && app.errorCount + app.warningCount > 0) {
-      const n = app.errorCount + app.warningCount;
+    // Errors too: BibTeX's (E3) arrive on a build that succeeded, because the engine ignores them. Only what the
+    // counter counts (S21.9): the small things are not "to look at".
+    if (c.phase === 'ok' && counts.pdf > 0) {
+      const n = counts.pdf;
       return n === 1 ? 'The PDF is up to date, with 1 thing to look at.' : `The PDF is up to date, with ${n} things to look at.`;
     }
     return 'The PDF is up to date.';
@@ -54,13 +61,30 @@
 
   const rootFile = $derived(app.project?.rootFile ?? null);
   const projectFiles = $derived(app.projectFiles);
-  const groups = $derived(groupDiagnostics(app.compile.diagnostics, app.drawerFilter, app.activePath, rootFile, projectFiles));
-  const shownCount = $derived(groups.reduce((n, g) => n + g.diagnostics.length, 0));
-  const total = $derived(app.compile.diagnostics.length);
-  /** How many of the build's diagnostics are about the active tab at all, before the severity
-   * filter — so "nothing in this file" is only said when it is true, not when the file has
-   * warnings and the author asked for errors. */
-  const inActiveFile = $derived(diagnosticsForFile(app.compile.diagnostics, app.activePath, rootFile, projectFiles).length);
+
+  // S21.9: one list, by kind. The PDF's problems are the build's errors and lost letters, with LaTeX's minor
+  // warnings under *Small things*; the references' are the index's findings and the log's broken cross-references.
+  const problems = $derived(currentProblems());
+  const counts = $derived(countsOf(problems));
+  const kindShown = $derived(problemList.kind ?? (counts.pdf > 0 || counts.references === 0 ? 'pdf' : 'references'));
+  const diagnosticsOf = (kind: Problem['kind']): Diagnostic[] =>
+    problems.filter((problem) => problem.kind === kind && problem.diagnostic).map((problem) => problem.diagnostic!);
+  const everyFile = $derived({ ...app.drawerFilter, severity: 'all' as const });
+  const groups = $derived(groupDiagnostics(diagnosticsOf('pdf'), everyFile, app.activePath, rootFile, projectFiles));
+  const smallGroups = $derived(groupDiagnostics(diagnosticsOf('small'), everyFile, app.activePath, rootFile, projectFiles));
+  const smallCount = $derived(smallGroups.reduce((n, g) => n + g.diagnostics.length, 0));
+  const shownCount = $derived(groups.reduce((n, g) => n + g.diagnostics.length, 0) + smallCount);
+  const total = $derived(diagnosticsOf('pdf').length + diagnosticsOf('small').length);
+  const referenceDiagnostics = $derived(diagnosticsOf('references'));
+  /** The index's findings the list shows, by file, in reading order. */
+  const findingGroups = $derived(
+    findingsByFile(problems.filter((problem) => problem.kind === 'references' && problem.finding).map((problem) => problem.finding!)),
+  );
+  const referencesSummary = $derived(
+    counts.references === 0
+      ? words.problemList.noReferenceProblems
+      : words.problemList.counter(counts.references, words.problemList.kinds.references),
+  );
 
   // The raw view, split around the words the last "Raw log" click asked for (S6.3), so a `<mark>`
   // can wrap them. Three plain strings rather than markup built by hand: the log is untrusted
@@ -87,12 +111,15 @@
     if (showComparisonOutput) void loadComparisonLog();
   }
 
-  const severityKinds: readonly SeverityFilter[] = ['all', 'errors', 'warnings'];
-
-  function severityLabel(kind: SeverityFilter): string {
-    if (kind === 'errors') return app.errorCount === 1 ? '1 error' : `${app.errorCount} errors`;
-    if (kind === 'warnings') return app.warningCount === 1 ? '1 warning' : `${app.warningCount} warnings`;
-    return `All ${total}`;
+  function onFindingKeydown(event: KeyboardEvent, finding: Finding) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    void jumpToFinding(finding);
+  }
+  // As for a diagnostic's fix: the row is itself a "go there" button, so the fix must not jump a second time.
+  function onApplyFindingFix(event: MouseEvent, finding: Finding) {
+    event.stopPropagation();
+    void applyFindingFix(finding);
   }
 
   /** What to call a group: the file as TeX spelled it, or an honest "we do not know". */
@@ -157,29 +184,27 @@
     </div>
   {:else}
   <header>
-    <strong>{summary}</strong>
-    {#if total > 0 && !app.showRawLog}
+    <strong>{kindShown === 'pdf' ? summary : referencesSummary}</strong>
+    {#if !app.showRawLog}
+      <!-- S21.9: the one list, by kind; each kind a click away, with how many it has. -->
       <span class="filters" role="group" aria-label="Show">
-        {#each severityKinds as kind (kind)}
-          <button
-            class="chip"
-            class:active={app.drawerFilter.severity === kind}
-            aria-pressed={app.drawerFilter.severity === kind}
-            onclick={() => setDrawerFilter({ severity: kind })}
-          >
-            {severityLabel(kind)}
+        {#each COUNTED as kind (kind)}
+          <button class="chip {kind}" class:active={kindShown === kind} aria-pressed={kindShown === kind} onclick={() => (problemList.kind = kind)}>
+            {words.problemList.kinds[kind]} · {counts[kind]}
           </button>
         {/each}
-        <button
-          class="chip"
-          class:active={app.drawerFilter.activeFileOnly}
-          aria-pressed={app.drawerFilter.activeFileOnly}
-          disabled={!app.activePath}
-          title={app.activePath ? `Only problems in ${app.activePath}` : 'No file is open'}
-          onclick={() => setDrawerFilter({ activeFileOnly: !app.drawerFilter.activeFileOnly })}
-        >
-          This file
-        </button>
+        {#if kindShown === 'pdf' && total > 0}
+          <button
+            class="chip"
+            class:active={app.drawerFilter.activeFileOnly}
+            aria-pressed={app.drawerFilter.activeFileOnly}
+            disabled={!app.activePath}
+            title={app.activePath ? `Only problems in ${app.activePath}` : 'No file is open'}
+            onclick={() => setDrawerFilter({ activeFileOnly: !app.drawerFilter.activeFileOnly })}
+          >
+            This file
+          </button>
+        {/if}
       </span>
     {/if}
     <span class="spacer"></span>
@@ -191,6 +216,50 @@
   <div class="body">
     {#if app.showRawLog}
       <pre>{rawView.before}{#if rawView.match}<mark bind:this={mark}>{rawView.match}</mark>{/if}{rawView.after}</pre>
+    {:else if kindShown === 'references'}
+      {#if referenceDiagnostics.length === 0 && findingGroups.length === 0}
+        <p class="muted">{words.problemList.noReferenceProblems}</p>
+      {/if}
+      {#if referenceDiagnostics.length > 0}
+        <section class="group">
+          <h3><span class="file">{rootFile ?? ''}</span></h3>
+          {#each referenceDiagnostics as diagnostic, i (i)}
+            {@render card(diagnostic, diagnosticPlace(diagnostic, rootFile, projectFiles).file)}
+          {/each}
+        </section>
+      {/if}
+      {#each findingGroups as { file, findings } (file)}
+        <section class="group">
+          <h3><span class="file">{file}</span></h3>
+          {#each findings as finding, i (i)}
+            {#if finding.jump.kind === 'missingFile'}
+              <!-- Nothing to open for a file that is not on disk (S8.6), so not a button; an export that will never
+                   appear can be unlinked from here (S8.7), which is the one place that works with Zotero closed. -->
+              <div class="diag finding static">
+                <span class="explanation">{finding.message}</span>
+                <span class="actions">
+                  <button class="ghost fix" onclick={() => void unlinkBibFile(finding.jump.file)}>{words.problemList.unlink}</button>
+                </span>
+              </div>
+            {:else}
+              <div
+                class="diag finding"
+                role="button"
+                tabindex="0"
+                onclick={() => void jumpToFinding(finding)}
+                onkeydown={(e) => onFindingKeydown(e, finding)}
+              >
+                <span class="explanation">{finding.message}</span>
+                {#if finding.fix}
+                  <span class="actions">
+                    <button class="ghost fix" onclick={(e) => onApplyFindingFix(e, finding)}>{finding.fix.description}</button>
+                  </span>
+                {/if}
+              </div>
+            {/if}
+          {/each}
+        </section>
+      {/each}
     {:else if app.compile.phase === 'failed'}
       {#if app.compile.reason === 'needsInternetOnce'}
         <p>{words.needsInternetOnce} <button onclick={() => void triggerCompile()}>{words.tryAgain}</button></p>
@@ -200,90 +269,104 @@
     {:else if total === 0 && app.compile.phase === 'error'}
       <p>TeX stopped without reporting a specific error. The raw output may say why.</p>
       {#if app.compile.stderr}<pre>{app.compile.stderr.split('\n').slice(-12).join('\n')}</pre>{/if}
-    {:else if shownCount === 0 && total > 0}
-      <!-- The filter hid everything. Say so, and offer the way back — never a blank pane that
-           looks like "nothing is wrong" when something is (DESIGN.md §6). -->
-      <p class="filtered-out">
-        {#if app.drawerFilter.activeFileOnly && app.activePath && inActiveFile === 0}
-          Nothing reported in {app.activePath}. {total === 1 ? '1 problem is' : `${total} problems are`} in other files.
-        {:else}
-          Nothing matches this filter. {total === 1 ? '1 problem is' : `${total} problems are`} hidden.
-        {/if}
-        <button class="ghost" onclick={() => setDrawerFilter({ severity: 'all', activeFileOnly: false })}>Show all</button>
-      </p>
     {:else}
+      {#if total === 0}
+        <p class="muted">{words.problemList.noPdfProblems}</p>
+      {:else if shownCount === 0}
+        <!-- The filter hid everything. Say so, and offer the way back — never a blank pane that
+             looks like "nothing is wrong" when something is (DESIGN.md §6). -->
+        <p class="filtered-out">
+          Nothing reported in {app.activePath}. {total === 1 ? '1 problem is' : `${total} problems are`} in other files.
+          <button class="ghost" onclick={() => setDrawerFilter({ activeFileOnly: false })}>Show all</button>
+        </p>
+      {/if}
       {#each groups as group (group.file)}
         <section class="group">
           <h3>
             <span class="file" class:unknown={group.file === null}>{groupTitle(group.file)}</span>
-            <span class="counts">
-              {#if group.errorCount > 0}<span class="count error">{group.errorCount === 1 ? '1 error' : `${group.errorCount} errors`}</span>{/if}
-              {#if group.warningCount > 0}<span class="count warning">{group.warningCount === 1 ? '1 warning' : `${group.warningCount} warnings`}</span>{/if}
-            </span>
           </h3>
           {#each group.diagnostics as diagnostic, i (i)}
-            {@const answer = assistant.answers[diagnostic.rawMessage]}
-            <!-- E1: the group's cards already have the line made true for their tab; this is only
-                 for the words, which say so when a package, not the author's file, raised it. -->
-            {@const raisedIn = diagnosticPlace(diagnostic, rootFile, projectFiles).raisedIn}
-            <div
-              class="diag"
-              class:warning={diagnostic.severity === 'warning'}
-              class:unexplained={diagnostic.rule === null}
-              role="button"
-              tabindex="0"
-              title={diagnostic.line
-                ? `Go to line ${diagnostic.line}`
-                : raisedIn
-                  ? `Raised inside ${raisedIn}, not one of your files. Opens ${group.file}.`
-                  : 'TeX did not say which line'}
-              onclick={() => void jumpToDiagnostic(diagnostic)}
-              onkeydown={(e) => onKeydown(e, diagnostic)}
-            >
-              <span class="loc">{diagnostic.line ? `line ${diagnostic.line}` : '—'}</span>
-              <span class="title">
-                <span class="severity">{diagnostic.severity}</span>
-                {diagnostic.title}
-              </span>
-              <span class="explanation">{diagnostic.explanation}</span>
-              <span class="actions">
-                {#if diagnostic.fix}
-                  <button class="ghost fix" onclick={(e) => onApplyFix(e, diagnostic)}>
-                    {diagnostic.fix.description}
-                  </button>
-                {/if}
-                {#if diagnostic.rule === 'shell-escape-required' && !app.shellEscapeAllowed}
-                  <!-- S9.8: not a text fix, a permission; the dialog behind it asks first. -->
-                  <button class="ghost fix" onclick={onAllowShellEscape}>Allow for this folder…</button>
-                {/if}
-                {#if assistant.ready && diagnostic.rule === null && diagnostic.severity === 'error'}
-                  <!-- S13.2: never automatic; this only builds the request and shows it. -->
-                  <button
-                    class="ghost fix"
-                    disabled={assistant.explaining !== null || assistant.asking}
-                    title="Show exactly what would be sent, and send it only if you say so"
-                    onclick={(e) => onExplain(e, diagnostic)}
-                  >
-                    {assistant.explaining === diagnostic.rawMessage ? 'Asking…' : 'Ask the assistant'}
-                  </button>
-                {/if}
-                <button class="ghost raw" title="Show what TeX printed for this" onclick={(e) => onRawLog(e, diagnostic)}>
-                  Raw log
-                </button>
-              </span>
-              {#if answer}
-                <span class="assistant-answer">
-                  {answer.text}
-                  <span class="assistant-note">
-                    From the assistant, so it may be wrong.{#if answer.remembered}{' '}Remembered from earlier on this computer; nothing was sent.{/if}
-                  </span>
-                </span>
-              {/if}
-            </div>
+            {@render card(diagnostic, group.file)}
           {/each}
         </section>
       {/each}
+      {#if smallGroups.length > 0}
+        <!-- LaTeX's minor warnings: not counted, closed, there for whoever wants them. -->
+        <details class="small-things">
+          <summary>{words.problemList.smallThings(smallCount)}</summary>
+          <p class="muted">{words.problemList.smallThingsWhy}</p>
+          {#each smallGroups as group (group.file)}
+            <section class="group">
+              <h3><span class="file" class:unknown={group.file === null}>{groupTitle(group.file)}</span></h3>
+              {#each group.diagnostics as diagnostic, i (i)}
+                {@render card(diagnostic, group.file)}
+              {/each}
+            </section>
+          {/each}
+        </details>
+      {/if}
     {/if}
   </div>
   {/if}
 </div>
+
+{#snippet card(diagnostic: Diagnostic, groupFile: string | null)}
+    {@const answer = assistant.answers[diagnostic.rawMessage]}
+    <!-- E1: the group's cards already have the line made true for their tab; this is only
+         for the words, which say so when a package, not the author's file, raised it. -->
+    {@const raisedIn = diagnosticPlace(diagnostic, rootFile, projectFiles).raisedIn}
+    <div
+      class="diag"
+      class:warning={diagnostic.severity === 'warning'}
+      class:unexplained={diagnostic.rule === null}
+      role="button"
+      tabindex="0"
+      title={diagnostic.line
+        ? `Go to line ${diagnostic.line}`
+        : raisedIn
+          ? `Raised inside ${raisedIn}, not one of your files. Opens ${groupFile}.`
+          : 'TeX did not say which line'}
+      onclick={() => void jumpToDiagnostic(diagnostic)}
+      onkeydown={(e) => onKeydown(e, diagnostic)}
+    >
+      <span class="loc">{diagnostic.line ? `line ${diagnostic.line}` : '—'}</span>
+      <span class="title">
+        <span class="severity">{diagnostic.severity}</span>
+        {diagnostic.title}
+      </span>
+      <span class="explanation">{diagnostic.explanation}</span>
+      <span class="actions">
+        {#if diagnostic.fix}
+          <button class="ghost fix" onclick={(e) => onApplyFix(e, diagnostic)}>
+            {diagnostic.fix.description}
+          </button>
+        {/if}
+        {#if diagnostic.rule === 'shell-escape-required' && !app.shellEscapeAllowed}
+          <!-- S9.8: not a text fix, a permission; the dialog behind it asks first. -->
+          <button class="ghost fix" onclick={onAllowShellEscape}>Allow for this folder…</button>
+        {/if}
+        {#if assistant.ready && diagnostic.rule === null && diagnostic.severity === 'error'}
+          <!-- S13.2: never automatic; this only builds the request and shows it. -->
+          <button
+            class="ghost fix"
+            disabled={assistant.explaining !== null || assistant.asking}
+            title="Show exactly what would be sent, and send it only if you say so"
+            onclick={(e) => onExplain(e, diagnostic)}
+          >
+            {assistant.explaining === diagnostic.rawMessage ? 'Asking…' : 'Ask the assistant'}
+          </button>
+        {/if}
+        <button class="ghost raw" title="Show what TeX printed for this" onclick={(e) => onRawLog(e, diagnostic)}>
+          Raw log
+        </button>
+      </span>
+      {#if answer}
+        <span class="assistant-answer">
+          {answer.text}
+          <span class="assistant-note">
+            From the assistant, so it may be wrong.{#if answer.remembered}{' '}Remembered from earlier on this computer; nothing was sent.{/if}
+          </span>
+        </span>
+      {/if}
+    </div>
+{/snippet}

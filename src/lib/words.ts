@@ -65,6 +65,22 @@ export const words = {
     made: (file: string) => `The first reference is in ${file}, a new file, and the list of references now ends the document.`,
     madeOnly: (file: string) => `The first reference is in ${file}, a new file. Name it in the document with \\bibliography{references}.`,
   },
+  /** The one list of problems and its counters (S21.9). */
+  problemList: {
+    kinds: { pdf: 'PDF', references: 'References', writing: 'Writing' },
+    /** A counter's words for a screen reader: "2 problems with the PDF". */
+    counter: (count: number, kind: string) => `${count} ${count === 1 ? 'problem' : 'problems'}: ${kind}`,
+    all: 'All',
+    smallThings: (count: number) => `Small things (${count})`,
+    smallThingsWhy: 'LaTeX noticed these, but they do not change what the PDF says.',
+    noReferenceProblems: 'Nothing is wrong with the references.',
+    noPdfProblems: 'Nothing is wrong with the PDF.',
+    unlink: 'Unlink',
+    next: 'Go to the next problem',
+    previous: 'Go to the problem before',
+    nothingLeft: 'Nothing left to fix or fill in.',
+    noneOf: (kind: string) => `No problems of this kind: ${kind}.`,
+  },
   /** The document's reference style (S21.7). */
   references: {
     styleTitle: 'Which style does your university or journal ask for?',

@@ -16,7 +16,8 @@ export type Action =
   | 'compile'
   | 'open-folder'
   | 'new-project'
-  | 'next-placeholder'
+  | 'next-problem'
+  | 'previous-problem'
   | 'quick-open'
   | 'command-palette'
   | 'view-files'
@@ -40,8 +41,9 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { action: 'open-folder', keys: 'Mod-O', label: 'Open a document…' },
   // S11.11: the front door for someone with no .tex yet (DESIGN.md §6).
   // S11.12: F8 is "next problem" in VS Code, and a placeholder is the same kind of thing: a place the
-  // document is not finished.
-  { action: 'next-placeholder', keys: 'F8', label: 'Go to next placeholder' },
+  // document is not finished. S21.9: the problems themselves too, and Shift F8 goes back.
+  { action: 'next-problem', keys: 'F8', label: words.problemList.next },
+  { action: 'previous-problem', keys: 'Shift-F8', label: words.problemList.previous },
   { action: 'new-project', keys: 'Mod-Shift-N', label: 'New document…' },
   { action: 'quick-open', keys: 'Mod-P', label: 'Go to file…' },
   { action: 'command-palette', keys: 'Mod-K', label: 'Command palette…' },

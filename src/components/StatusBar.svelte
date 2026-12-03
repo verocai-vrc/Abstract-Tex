@@ -6,10 +6,11 @@
   import { github } from '../lib/github.svelte';
   import { placeholders } from '../lib/placeholders.svelte';
   import { leftToFillIn } from '../lib/editor/placeholders';
-  import { detectZotero, disallowShellEscape, goToNextPlaceholder, leaveAndOfferCommit, showActivityView, showJoinWindow, showShareWindow, toggleDrawer } from '../lib/controller.svelte';
+  import { detectZotero, disallowShellEscape, goToNextPlaceholder, leaveAndOfferCommit, showActivityView, showJoinWindow, showProblems, showShareWindow } from '../lib/controller.svelte';
   import { live } from '../lib/live.svelte';
   import { compileAnnouncement } from '../lib/announce';
-  import { problemCounts } from '../lib/drawer';
+  import { COUNTED, countsOf, type Kind } from '../lib/problems';
+  import { currentProblems } from '../lib/problems.svelte';
   import { words } from '../lib/words';
   import { showWordCount, wordCount } from '../lib/word-count.svelte';
   import { statusLabel } from '../lib/word-count';
@@ -71,7 +72,9 @@
   // S11.12: said only while there is something to say, and never as "0 left".
   const leftText = $derived(leftToFillIn(placeholders.total));
 
-  const bibIssueCount = $derived(bibliography.findings.length);
+  // S21.9: the build's and the references' problems, counted by kind; the drawer lists them.
+  const counts = $derived(countsOf(currentProblems()));
+  const SHAPE: Record<Kind, string> = { pdf: '✖', references: '◆', writing: '▲' };
 
   // S14.2c: the live session on whichever tab is active, if any — `null` the rest of the time,
   // which is every project before this sprint and most sessions even now.
@@ -105,21 +108,26 @@
     {/if}
   {:else if app.compile.phase === 'ok'}
     <span class="ok"><span class="dot"></span>PDF ready in {((app.compile.durationMs ?? 0) / 1000).toFixed(1)}s</span>
-    {#if app.errorCount + app.warningCount > 0}
-      <!-- Errors as well as warnings: a successful build can carry BibTeX's (E3). -->
-      <button class="ghost" class:warn={app.errorCount === 0} class:error={app.errorCount > 0} onclick={() => toggleDrawer()}>
-        {problemCounts(app.errorCount, app.warningCount)}
-      </button>
-    {/if}
-  {:else if app.compile.phase === 'error'}
-    <span class="error"><span class="dot"></span>
-      {app.errorCount === 0 ? 'PDF not made' : app.errorCount === 1 ? '1 error' : `${app.errorCount} errors`}
-    </span>
-  {:else if app.compile.phase === 'failed'}
-    <span class="error"><span class="dot"></span>PDF not made</span>
+  {:else if app.compile.phase === 'error' || app.compile.phase === 'failed'}
+    <!-- A build that stopped with nothing the list can name still opens it: what it says is all there is. -->
+    <button class="ghost error" onclick={() => showProblems('pdf')}><span class="dot"></span>PDF not made</button>
   {:else}
     <span>Ready</span>
   {/if}
+  <!-- S21.9: one counter per kind, only while above zero, each a shape, a colour and a word. -->
+  {#each COUNTED as kind (kind)}
+    {#if counts[kind] > 0}
+      <button
+        class="ghost counter {kind}"
+        aria-label={words.problemList.counter(counts[kind], words.problemList.kinds[kind])}
+        onclick={() => showProblems(kind)}
+      >
+        <span aria-hidden="true">{SHAPE[kind]}</span>
+        {counts[kind]}
+        {words.problemList.kinds[kind]}
+      </button>
+    {/if}
+  {/each}
 
   {#if app.activePath}
     <span>{app.activePath}{app.dirty ? ' •' : ''}</span>
@@ -203,10 +211,5 @@
   <button class={`ghost muted${bibliography.zoteroStatus === 'ready' ? ' ok' : ''}`} onclick={onZoteroClick}>
     {zoteroLabel}
   </button>
-  {#if bibIssueCount > 0}
-    <button class="ghost warn" onclick={() => (app.bibliographyPanelVisible = !app.bibliographyPanelVisible)}>
-      {bibIssueCount === 1 ? '1 bibliography issue' : `${bibIssueCount} bibliography issues`}
-    </button>
-  {/if}
   <span class="hints"><kbd>Ctrl</kbd><kbd>S</kbd> save · <kbd>F5</kbd> update PDF</span>
 </footer>

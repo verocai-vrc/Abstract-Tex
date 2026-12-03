@@ -49,8 +49,10 @@ describe('shortcutFor', () => {
   });
 
   it('jumps to the next placeholder with F8 alone (S11.12)', () => {
-    expect(shortcutFor(press('F8'))).toBe('next-placeholder');
+    expect(shortcutFor(press('F8'))).toBe('next-problem');
     expect(shortcutFor(press('F8', { ctrlKey: true }))).toBeNull();
+    // S21.9: and back with Shift F8.
+    expect(shortcutFor(press('F8', { shiftKey: true }))).toBe('previous-problem');
   });
 
   it('F10 and Alt F10 go to the toolbar, and Ctrl Alt stays the keyboard’s own (AltGr)', () => {

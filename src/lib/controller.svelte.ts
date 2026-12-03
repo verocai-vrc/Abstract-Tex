@@ -50,6 +50,8 @@ import { mergeOutline, scanOutline, type OutlineItem } from './outline';
 import { shouldCompileFor, toRelative } from './paths';
 import { forgetSettings, readSettings, settingsMayHaveChanged } from './settings.svelte';
 import { readReferencesStyle, referencesIndexChanged } from './references-controller.svelte';
+import { currentProblems, problemList, readingOrder } from './problems.svelte';
+import { COUNTED, nextSpot, withPlaceholders, type Kind, type Spot } from './problems';
 import { startScreen } from './start.svelte';
 import { newProject } from './templates.svelte';
 import { words } from './words';
@@ -2984,11 +2986,18 @@ registerCommand({
   run: () => showSnapshots(),
 });
 registerCommand({
-  id: 'next-placeholder',
-  title: 'Go to next placeholder',
+  id: 'next-problem',
+  title: words.problemList.next,
   category: 'action',
   shortcut: 'F8',
-  run: () => void goToNextPlaceholder(),
+  run: () => void goToProblem(1),
+});
+registerCommand({
+  id: 'previous-problem',
+  title: words.problemList.previous,
+  category: 'action',
+  shortcut: 'Shift F8',
+  run: () => void goToProblem(-1),
 });
 registerCommand({
   id: 'clone-repository',
@@ -3141,6 +3150,43 @@ export async function goToNextPlaceholder(fromStart = false): Promise<void> {
   }
   await openFile(target.path);
   if (app.activePath === target.path) jumpToLine(target.line);
+}
+
+/** Open the one list on one kind of problem (a counter was clicked), or on every kind (S21.9). */
+export function showProblems(kind: Kind | null): void {
+  problemList.kind = kind;
+  app.drawerOpen = true;
+  showPane('write');
+}
+
+/**
+ * F8 and Shift F8 (S21.9): the next problem in reading order, or the one before, across files, wrapping round. Within
+ * the kind the open list shows; with no kind chosen, every counted problem and every `% FILL IN:` placeholder
+ * together, as F8 visited placeholders alone before (S11.12). A file that is not there has nowhere to go, so it is
+ * not visited.
+ */
+export async function goToProblem(direction: 1 | -1): Promise<void> {
+  if (!app.project) return;
+  const order = readingOrder();
+  const kind = app.drawerOpen ? problemList.kind : null;
+  const problems = currentProblems().filter(
+    (problem) => (kind === null ? COUNTED.includes(problem.kind as Kind) : problem.kind === kind) && problem.finding?.jump.kind !== 'missingFile',
+  );
+  const spots: Spot[] =
+    kind === null
+      ? withPlaceholders(problems, placeholders.byFile, order)
+      : problems.map((problem) => ({ file: problem.file, line: problem.line, problem }));
+  const from = app.activePath ? { file: app.activePath, line: placeholders.cursorLine } : null;
+  const target = nextSpot(spots, order, from, direction);
+  if (!target) {
+    app.notice = kind === null ? words.problemList.nothingLeft : words.problemList.noneOf(words.problemList.kinds[kind]);
+    return;
+  }
+  if (target.problem?.diagnostic) return jumpToDiagnostic(target.problem.diagnostic);
+  if (target.problem?.finding) return jumpToFinding(target.problem.finding);
+  if (target.file === null) return;
+  await openFile(target.file);
+  if (app.activePath === target.file && target.line !== null) jumpToLine(target.line);
 }
 
 export function jumpToLine(line: number): void {

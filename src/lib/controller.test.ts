@@ -832,6 +832,8 @@ const {
   cloneRepository,
   closeCloneWindow,
   goToNextPlaceholder,
+  goToProblem,
+  showProblems,
   refreshPlaceholders,
   loadCloneList,
   showCloneWindow,
@@ -3894,6 +3896,42 @@ describe('what is left to fill in (S11.12)', () => {
     expect([app.activePath, app.jumpRequest?.line]).toEqual(['main.tex', 2]);
   });
 
+  it('F8 visits problems and placeholders together, Shift F8 goes back, and an open list keeps to its kind (S21.9)', async () => {
+    await openProjectWith(
+      { 'main.tex': 'x\n% FILL IN: a\nz\nw\n', 'sections/a.tex': 'y\ny\n% FILL IN: b\n' },
+      ['main.tex', 'sections/a.tex'],
+    );
+    app.compile = {
+      ...app.compile,
+      diagnostics: [
+        { title: 't', explanation: 'e', line: 4, file: 'main.tex', openFiles: ['main.tex'], severity: 'error', rule: 'x', rawMessage: 'm', fix: null },
+        { title: 't', explanation: 'e', line: 1, file: 'sections/a.tex', openFiles: ['sections/a.tex'], severity: 'warning', rule: 'overfull-hbox', rawMessage: 'm', fix: null },
+      ] as never,
+    };
+    app.activePath = 'main.tex';
+    placeholders.cursorLine = 2;
+    app.drawerOpen = false;
+
+    await goToProblem(1);
+    expect([app.activePath, app.jumpRequest?.line]).toEqual(['main.tex', 4]); // the error, after the placeholder
+    placeholders.cursorLine = 4;
+    await goToProblem(1);
+    expect([app.activePath, app.jumpRequest?.line]).toEqual(['sections/a.tex', 3]); // not the small thing on line 1
+    placeholders.cursorLine = 3;
+    await goToProblem(-1);
+    expect([app.activePath, app.jumpRequest?.line]).toEqual(['main.tex', 4]);
+
+    showProblems('pdf');
+    placeholders.cursorLine = 4;
+    await goToProblem(1);
+    expect([app.activePath, app.jumpRequest?.line]).toEqual(['main.tex', 4]); // the only one of its kind, wrapped to
+    showProblems('references');
+    await goToProblem(1);
+    expect(app.notice).toBe(words.problemList.noneOf('References'));
+    app.drawerOpen = false;
+    app.compile = { ...app.compile, diagnostics: [] };
+  });
+
   it('says so, in a sentence, when there is nothing left', async () => {
     await openProjectWith({ 'main.tex': 'just text' }, ['main.tex']);
     await goToNextPlaceholder();
@@ -3920,9 +3958,9 @@ describe('what is left to fill in (S11.12)', () => {
     expect(placeholders.total).toBe(0);
   });
 
-  it('is in the palette on F8', () => {
-    const command = allCommands().find((c) => c.id === 'next-placeholder');
-    expect(command?.shortcut).toBe('F8');
+  it('is in the palette on F8, and the one before on Shift F8', () => {
+    expect(allCommands().find((c) => c.id === 'next-problem')?.shortcut).toBe('F8');
+    expect(allCommands().find((c) => c.id === 'previous-problem')?.shortcut).toBe('Shift F8');
   });
 });
 

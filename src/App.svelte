@@ -4,7 +4,7 @@
   import {
     saveNow,
     savePdf,
-    goToNextPlaceholder,
+    goToProblem,
     openPdfFind,
     showActivityView,
     showPane,
@@ -52,7 +52,6 @@
   import CommentsView from './components/CommentsView.svelte';
   import SnapshotViewer from './components/SnapshotViewer.svelte';
   import ZoteroLink from './components/ZoteroLink.svelte';
-  import BibliographyHealth from './components/BibliographyHealth.svelte';
 
   onMount(() => {
     void start();
@@ -104,8 +103,11 @@
         // triggerCompile saves every open tab first (S2.3), so nothing extra needs saving here.
         void triggerCompile();
         break;
-      case 'next-placeholder':
-        void goToNextPlaceholder();
+      case 'next-problem':
+        void goToProblem(1);
+        break;
+      case 'previous-problem':
+        void goToProblem(-1);
         break;
       case 'new-project':
         showStart('new', dialogIsUp());
@@ -208,4 +210,3 @@
 <AssistantReview />
 <AssistantPayload />
 <ZoteroLink />
-<BibliographyHealth />

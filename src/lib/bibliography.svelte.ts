@@ -50,7 +50,7 @@ export function lineAtByteOffset(text: string, byteOffset: number): number {
   return line;
 }
 
-/** One file's worth of findings, for `BibliographyHealth.svelte`'s per-file sections. */
+/** One file's worth of findings, for the problem list's references (S21.9; the Bibliography panel's before). */
 export interface FindingGroup {
   file: string;
   findings: Finding[];
@@ -92,11 +92,8 @@ class BibliographyState {
 
   /** The five health checks (S8.3), refreshed alongside `index` (same trigger, separate backend
    * call — `bibliography_health` reparses rather than deriving from the index the frontend
-   * already has, see `ipc.ts`). `[]` before the first project opens or when nothing is wrong —
-   * `findingsGroups` tells those two apart by checking `index` instead. */
+   * already has, see `ipc.ts`). `[]` before the first project opens or when nothing is wrong. */
   findings = $state.raw<Finding[]>([]);
-
-  findingsGroups = $derived(findingsByFile(this.findings));
 
   /** `null` until the author asks (S8.1): detection is a one-shot probe, not a background poll,
    * so there is nothing to show before that first ask. */
