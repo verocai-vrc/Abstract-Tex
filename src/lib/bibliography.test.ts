@@ -18,6 +18,8 @@ const index: BibliographyIndex = {
     { key: 'a', file: 'intro.tex', line: 5 },
   ],
   hasNociteStar: false,
+  uses: [],
+  csl: [],
 };
 
 describe('entriesByKey', () => {
@@ -103,6 +105,8 @@ describe('linkedFiles (S8.7)', () => {
       entries: [],
       citations: [],
       hasNociteStar: false,
+  uses: [],
+  csl: [],
     };
     expect(linkedFiles(index)).toEqual(['zotero/Thesis.bib']);
   });

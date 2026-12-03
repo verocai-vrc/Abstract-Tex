@@ -35,8 +35,9 @@
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 
-use abstract_tex_includes::build_graph;
+use abstract_tex_includes::{build_graph, reading_order};
 use serde::Serialize;
+use texbib::csl::CslItem;
 use texbib::{Bibliography, Entry, Span};
 use texlog::Fix;
 
@@ -52,6 +53,12 @@ pub struct BibliographyIndex {
     pub entries: Vec<EntrySummary>,
     /// Every citation in the document's `.tex` files, in include-graph order then line order.
     pub citations: Vec<Citation>,
+    /// Every citation command as written, in the order a reader meets them (S21.3): what the
+    /// generated references file prints, and the order IEEE numbers references in.
+    pub uses: Vec<CitationUse>,
+    /// Every entry of every existing file as CSL data (S21.3), what the formatter reads. In file
+    /// order; a key defined twice is here twice, as in `entries`.
+    pub csl: Vec<CslItem>,
     /// Whether any `.tex` file has a `\nocite{*}` — BibTeX/Biber's "treat every entry as cited"
     /// command. `scan_citations` already drops the `*` itself rather than turning it into a
     /// `Citation` naming a literal key `"*"`, so this is the one bit of that command's meaning
@@ -667,6 +674,26 @@ pub struct Citation {
     pub line: u32,
 }
 
+/// One citation command as written: `\citep[p.~12]{silva2019}` in `chapters/two.tex` at line 40.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CitationUse {
+    /// The command's name without its backslash: `cite`, `citep`, `citet`, `nocite`, `parencite`.
+    pub command: String,
+    /// Every key in it, in order.
+    pub keys: Vec<String>,
+    /// natbib's first of two optional texts, printed before the citation: "see".
+    pub prefix: Option<String>,
+    /// The optional text after it, most often a page: "p.~12".
+    pub suffix: Option<String>,
+    /// Project-relative path of the `.tex` file.
+    pub file: String,
+    /// 1-based line of the backslash.
+    pub line: u32,
+    /// 0-based column of the backslash, in UTF-16 units (an editor's column).
+    pub column: u32,
+}
+
 /// Whether a change to `path` can change the index: any `.bib`, and any `.tex` (a `.tex` can
 /// add a `\cite` or name a new `.bib`). Everything else — a `.sty`, a PDF — cannot.
 pub fn affects_index(path: &Path) -> bool {
@@ -692,6 +719,7 @@ pub fn build_index(project_dir: &Path, root_file: &Path, extra_bib_files: &[Stri
 
     let mut files: Vec<BibFile> = Vec::new();
     let mut citations: Vec<Citation> = Vec::new();
+    let mut uses_by_file: HashMap<String, Vec<CitationUse>> = HashMap::new();
     let mut has_nocite_star = false;
 
     for node in graph.nodes.iter().filter(|node| node.exists) {
@@ -726,7 +754,16 @@ pub fn build_index(project_dir: &Path, root_file: &Path, extra_bib_files: &[Stri
             });
         }
         has_nocite_star |= scan_has_nocite_star(&text);
+        let uses = scan_citation_uses(&text)
+            .into_iter()
+            .map(|one| CitationUse {
+                file: node.path.clone(),
+                ..one
+            })
+            .collect();
+        uses_by_file.insert(node.path.clone(), uses);
     }
+    let uses = in_reading_order(project_dir, root_file, &graph, uses_by_file);
 
     // Already project-relative (that is what `abstract-tex.toml` stores), so no `resolve_bib_argument`
     // step: a linked collection's export path is not written relative to the root file's folder.
@@ -745,6 +782,7 @@ pub fn build_index(project_dir: &Path, root_file: &Path, extra_bib_files: &[Stri
     }
 
     let mut entries: Vec<EntrySummary> = Vec::new();
+    let mut csl: Vec<CslItem> = Vec::new();
     for file in files.iter_mut().filter(|file| file.exists) {
         let Some(text) = crate::project::read_for_scanning(&project_dir.join(&file.path)) else {
             file.exists = false;
@@ -760,15 +798,63 @@ pub fn build_index(project_dir: &Path, root_file: &Path, extra_bib_files: &[Stri
             })
             .collect();
         entries.extend(summarise_file(&file.path, &bibliography));
+        csl.extend(csl_of_file(&bibliography));
     }
 
     BibliographyIndex {
         files,
         entries,
         citations,
+        uses,
+        csl,
         has_nocite_star,
         base_dir,
     }
+}
+
+/// Each file's citations put in the order a reader meets them (S20.5b's `reading_order`): a file is
+/// read in pieces, the root up to its first `\input`, then the file it inputs, then the root again.
+/// A citation that no piece covers (a file the walk could not follow, or the `\input` line itself)
+/// goes after the others, in the include graph's order, so that none is ever lost.
+fn in_reading_order(
+    project_dir: &Path,
+    root_file: &Path,
+    graph: &abstract_tex_includes::IncludeGraph,
+    mut uses_by_file: HashMap<String, Vec<CitationUse>>,
+) -> Vec<CitationUse> {
+    let mut ordered = Vec::new();
+    for piece in reading_order(project_dir, root_file).pieces {
+        let Some(uses) = uses_by_file.get_mut(&piece.path) else {
+            continue;
+        };
+        let range = piece.first_line as u32..=piece.last_line as u32;
+        // `extract_if` would say this in one call, but it is not stable yet: split the list in two.
+        let (inside, outside): (Vec<_>, Vec<_>) = uses.drain(..).partition(|one| range.contains(&one.line));
+        ordered.extend(inside);
+        *uses = outside;
+    }
+    for node in &graph.nodes {
+        if let Some(left) = uses_by_file.remove(&node.path) {
+            ordered.extend(left);
+        }
+    }
+    ordered
+}
+
+/// Every entry of one parsed file as CSL data, each with its `crossref` parent from the same file.
+fn csl_of_file(bibliography: &Bibliography) -> Vec<CslItem> {
+    bibliography
+        .entries()
+        .map(|entry| {
+            let parent = entry.field("crossref").and_then(|field| {
+                let parent_key = bibliography.resolve(&field.value);
+                bibliography
+                    .entries()
+                    .find(|candidate| candidate.key.eq_ignore_ascii_case(parent_key.trim()))
+            });
+            texbib::csl::to_csl(entry, parent, bibliography)
+        })
+        .collect()
 }
 
 /// One summary per entry of one parsed file, with `crossref` inheritance applied within it.
@@ -899,16 +985,16 @@ const RESOURCE_COMMANDS: &[&str] = &["bibliography", "addbibresource", "addgloba
 pub fn scan_bib_resources(source: &str) -> Vec<(String, u32)> {
     let cleaned = strip_line_comments(source);
     let mut resources = Vec::new();
-    for (command, arguments, line) in find_commands(&cleaned, |name| RESOURCE_COMMANDS.contains(&name)) {
+    for found in find_commands(&cleaned, |name| RESOURCE_COMMANDS.contains(&name)) {
         // Every resource command takes exactly one braced argument; a second `{...}` is prose.
-        let Some(argument) = arguments.first() else {
+        let Some(argument) = found.arguments.first() else {
             continue;
         };
         for part in argument.split(',').map(str::trim).filter(|part| !part.is_empty()) {
-            if command == "bibliography" {
-                resources.push((format!("{part}.bib"), line));
+            if found.name == "bibliography" {
+                resources.push((format!("{part}.bib"), found.line));
             } else {
-                resources.push((part.to_string(), line));
+                resources.push((part.to_string(), found.line));
             }
         }
     }
@@ -926,20 +1012,61 @@ pub fn scan_bib_resources(source: &str) -> Vec<(String, u32)> {
 pub fn scan_citations(source: &str) -> Vec<(String, u32)> {
     let cleaned = strip_line_comments(source);
     let mut citations = Vec::new();
-    for (_command, arguments, line) in find_commands(&cleaned, texbib::is_citation_command) {
-        for argument in arguments {
-            for key in argument
-                .split(',')
-                .map(str::trim)
-                // `#1` is a macro's parameter (`\newcommand{\mycite}[1]{\cite{#1}}`), not a key: BibTeX
-                // keys cannot contain `#` (review finding R8.17).
-                .filter(|key| !key.is_empty() && *key != "*" && !key.contains('#'))
-            {
-                citations.push((key.to_string(), line));
-            }
+    for found in find_commands(&cleaned, texbib::is_citation_command) {
+        for key in keys_of(&found.arguments) {
+            citations.push((key, found.line));
         }
     }
     citations
+}
+
+/// The keys of a citation command's arguments, each a comma list.
+fn keys_of(arguments: &[String]) -> Vec<String> {
+    arguments
+        .iter()
+        .flat_map(|argument| argument.split(','))
+        .map(str::trim)
+        // `#1` is a macro's parameter (`\newcommand{\mycite}[1]{\cite{#1}}`), not a key: BibTeX
+        // keys cannot contain `#` (review finding R8.17).
+        .filter(|key| !key.is_empty() && *key != "*" && !key.contains('#'))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Every citation as it is written (S21.3): its command, its keys together, and natbib's optional
+/// texts — one `[…]` is what follows the citation (`\citep[p.~12]{a}`), two are what comes before
+/// and after it (`\citep[see][chap.~2]{a}`). The generated references file prints exactly what the
+/// formatter made for each such citation, so the index has to carry them whole, not one key at a
+/// time as [`scan_citations`] does. `file` is left empty for the caller to fill.
+pub fn scan_citation_uses(source: &str) -> Vec<CitationUse> {
+    let cleaned = strip_line_comments(source);
+    find_commands(&cleaned, texbib::is_citation_command)
+        .into_iter()
+        .filter_map(|found| {
+            let keys = keys_of(&found.arguments);
+            if keys.is_empty() {
+                return None;
+            }
+            let written = |text: Option<&String>| {
+                text.map(|text| text.trim().to_string())
+                    .filter(|text| !text.is_empty())
+            };
+            let (prefix, suffix) = match found.options.as_slice() {
+                [] => (None, None),
+                [after] => (None, written(Some(after))),
+                [before, after, ..] => (written(Some(before)), written(Some(after))),
+            };
+            Some(CitationUse {
+                command: found.name,
+                keys,
+                prefix,
+                suffix,
+                file: String::new(),
+                line: found.line,
+                column: found.column,
+            })
+        })
+        .collect()
 }
 
 /// Whether the text has a `\nocite{*}` (any spacing, any argument list containing a bare `*`) —
@@ -952,23 +1079,38 @@ fn scan_has_nocite_star(source: &str) -> bool {
     let cleaned = strip_line_comments(source);
     find_commands(&cleaned, texbib::is_citation_command)
         .into_iter()
-        .any(|(_command, arguments, _line)| {
-            arguments
+        .any(|found| {
+            found
+                .arguments
                 .iter()
                 .any(|argument| argument.split(',').any(|key| key.trim() == "*"))
         })
 }
 
+/// One command [`find_commands`] found, with what came after its name.
+struct FoundCommand {
+    name: String,
+    /// The `[…]` groups, in order, without their brackets.
+    options: Vec<String>,
+    /// The `{…}` groups, in order, without their braces.
+    arguments: Vec<String>,
+    /// 1-based line of the backslash.
+    line: u32,
+    /// 0-based column of the backslash, in UTF-16 units.
+    column: u32,
+}
+
 /// Find every `\name` whose letters `wanted` accepts, and read its arguments: `[…]` options
 /// are skipped, `{…}` groups are collected (with nested braces kept balanced), and anything
-/// else ends the command. Returns `(name, braced arguments, 1-based line of the backslash)`.
+/// else ends the command. `[…]` options are kept too, since S21.3: natbib's page and "see" live there.
 ///
 /// Returns a `Vec` rather than an iterator so the two scanners above stay one `for` loop
 /// each; source files are small enough that collecting first costs nothing measurable.
-fn find_commands(cleaned: &str, wanted: impl Fn(&str) -> bool) -> Vec<(String, Vec<String>, u32)> {
+fn find_commands(cleaned: &str, wanted: impl Fn(&str) -> bool) -> Vec<FoundCommand> {
     let bytes = cleaned.as_bytes();
     let mut found = Vec::new();
     let mut line: u32 = 1;
+    let mut line_start = 0;
     let mut i = 0;
 
     while i < bytes.len() {
@@ -976,6 +1118,7 @@ fn find_commands(cleaned: &str, wanted: impl Fn(&str) -> bool) -> Vec<(String, V
             b'\n' => {
                 line += 1;
                 i += 1;
+                line_start = i;
             }
             b'\\' => {
                 let name_start = i + 1;
@@ -997,6 +1140,7 @@ fn find_commands(cleaned: &str, wanted: impl Fn(&str) -> bool) -> Vec<(String, V
                     cursor += 1;
                 }
                 let mut arguments = Vec::new();
+                let mut options = Vec::new();
                 loop {
                     // Spaces are allowed before the first argument (`\cite {a}` is legal TeX) but
                     // not between arguments: `\cites{a}{b}` is written adjacent, and in
@@ -1009,6 +1153,8 @@ fn find_commands(cleaned: &str, wanted: impl Fn(&str) -> bool) -> Vec<(String, V
                     match bytes.get(open_at) {
                         Some(b'[') => {
                             cursor = matching_close(bytes, open_at, b'[', b']').unwrap_or(bytes.len());
+                            let inner_end = cursor.saturating_sub(1).max(open_at + 1);
+                            options.push(cleaned[open_at + 1..inner_end].to_string());
                         }
                         Some(b'{') => {
                             // `None` is an unclosed group: take everything to the end of the
@@ -1023,10 +1169,21 @@ fn find_commands(cleaned: &str, wanted: impl Fn(&str) -> bool) -> Vec<(String, V
                         _ => break,
                     }
                 }
-                found.push((name.to_string(), arguments, line));
+                found.push(FoundCommand {
+                    name: name.to_string(),
+                    options,
+                    arguments,
+                    line,
+                    // The editor counts a line's characters in UTF-16 units, as JavaScript does.
+                    column: cleaned[line_start..i].encode_utf16().count() as u32,
+                });
                 // An argument almost never spans a line break, but nothing stops an author
                 // writing one that does, so keep the line counter honest rather than assume.
-                line += cleaned[i..cursor].matches('\n').count() as u32;
+                let consumed = &cleaned[i..cursor];
+                line += consumed.matches('\n').count() as u32;
+                if let Some(last_break) = consumed.rfind('\n') {
+                    line_start = i + last_break + 1;
+                }
                 i = cursor;
             }
             _ => i += 1,
@@ -1164,6 +1321,81 @@ mod tests {
         "@article{smith2019,\n  author = {Smith, Jane},\n  title = {A Title},\n  year = 2019,\n}\n";
     const MORE: &str =
         "@book{doe2020,\n  editor = {Doe, John},\n  title = {A Book},\n  date = {2020-05-01},\n}\n";
+
+    // S21.3: the citations as written, which the generated references file prints.
+    #[test]
+    fn uses_keep_command_options_and_order() {
+        let uses = scan_citation_uses(
+            "\\citep[p.~12]{silva2019} and \\citep[see][chap.~2]{x}\n\\citet{a, b} % \\cite{gone}\n\\citep[e.g.][]{y} \\nocite{*}",
+        );
+        let shapes: Vec<_> = uses
+            .iter()
+            .map(|one| {
+                (
+                    one.command.as_str(),
+                    one.keys.join(","),
+                    one.prefix.as_deref(),
+                    one.suffix.as_deref(),
+                    one.line,
+                )
+            })
+            .collect();
+        assert_eq!(
+            shapes,
+            vec![
+                ("citep", "silva2019".to_string(), None, Some("p.~12"), 1),
+                ("citep", "x".to_string(), Some("see"), Some("chap.~2"), 1),
+                ("citet", "a,b".to_string(), None, None, 2),
+                ("citep", "y".to_string(), Some("e.g."), None, 3),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_column_counts_what_javascript_counts() {
+        // "é" is two bytes and one UTF-16 unit; "𝑥" is four bytes and two units.
+        let uses = scan_citation_uses("é 𝑥 \\cite{a}\nab\\cite{b}");
+        assert_eq!(uses[0].column, 5);
+        assert_eq!((uses[1].line, uses[1].column), (2, 2));
+    }
+
+    #[test]
+    fn uses_follow_the_order_a_reader_meets_them() {
+        let dir = scaffold(&[
+            (
+                "main.tex",
+                "\\cite{z}\n\\input{ch1}\n\\cite{m}\n\\bibliography{refs}\n",
+            ),
+            ("ch1.tex", "\\cite{a}\n"),
+            ("refs.bib", REFS),
+        ]);
+        let index = build_index(dir.path(), Path::new("main.tex"), &[]);
+        let order: Vec<_> = index
+            .uses
+            .iter()
+            .map(|one| (one.keys[0].as_str(), one.file.as_str()))
+            .collect();
+        assert_eq!(
+            order,
+            vec![("z", "main.tex"), ("a", "ch1.tex"), ("m", "main.tex")]
+        );
+    }
+
+    #[test]
+    fn references_ride_on_the_index_as_csl_data() {
+        let dir = scaffold(&[
+            ("main.tex", "\\bibliography{refs,more}\n"),
+            ("refs.bib", REFS),
+            ("more.bib", MORE),
+        ]);
+        let index = build_index(dir.path(), Path::new("main.tex"), &[]);
+        let ids: Vec<_> = index
+            .csl
+            .iter()
+            .map(|item| (item.id.as_str(), item.item_type))
+            .collect();
+        assert_eq!(ids, vec![("smith2019", "article-journal"), ("doe2020", "book")]);
+    }
 
     // R7.9. A bibliography or a chapter saved as Latin-1 builds fine with BibTeX, but was read with a
     // strict UTF-8 read: the `.bib` was then called "not on disk" and its entries undefined, and the

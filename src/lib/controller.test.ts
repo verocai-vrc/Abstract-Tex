@@ -122,7 +122,7 @@ let lspRequestGate: Promise<void> | null = null;
 /** What `readLog` returns — the `main.log` on the fake disk, for the raw-view tests (S6.3). */
 let logOnDisk = '';
 /** What `bibliographyIndex` answers with — the index Rust would have built from the fake disk. */
-const emptyBibliography: BibliographyIndex = { files: [], entries: [], citations: [], hasNociteStar: false };
+const emptyBibliography: BibliographyIndex = { files: [], entries: [], citations: [], hasNociteStar: false, uses: [], csl: [] };
 let bibliographyOnDisk: BibliographyIndex = emptyBibliography;
 let bibliographyHandler: (index: BibliographyIndex) => void = () => {};
 /** The fake repository the Source Control tests (S10.3a) read and act on. `null` stands for a
@@ -2550,6 +2550,8 @@ describe('the bibliography index (S7.2)', () => {
       entries: [smith],
       citations: [{ key: 'smith2019', file: 'main.tex', line: 3 }],
       hasNociteStar: false,
+  uses: [],
+  csl: [],
     };
     await openFolder('/proj');
     expect(bibliography.entries.get('smith2019')).toEqual(smith);
@@ -2567,6 +2569,8 @@ describe('the bibliography index (S7.2)', () => {
       entries: [smith],
       citations: [],
       hasNociteStar: false,
+  uses: [],
+  csl: [],
     });
     expect(bibliography.entries.get('smith2019')).toEqual(smith);
     expect(bibliography.missingFiles).toEqual(['missing.bib']);

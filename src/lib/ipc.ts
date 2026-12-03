@@ -354,6 +354,33 @@ export interface BibliographyIndex {
    * check reads this on the Rust side; the frontend has no reason to read it itself today, but it
    * rides along since `BibliographyIndex` is sent whole. */
   hasNociteStar: boolean;
+  /** Every citation command as written, in the order a reader meets them (S21.3). */
+  uses: CitationUse[];
+  /** Every entry as CSL data (S21.3, `texbib::csl`), in file order: what the formatter reads. */
+  csl: CslItem[];
+}
+
+/** One citation command as written: `\citep[p.~12]{silva2019}` (`bibliography::CitationUse`). */
+export interface CitationUse {
+  /** Without its backslash: `cite`, `citep`, `citet`, `nocite`, … */
+  command: string;
+  keys: string[];
+  /** natbib's first of two optional texts: "see". */
+  prefix: string | null;
+  /** The optional text after the citation, most often a page: "p.~12". */
+  suffix: string | null;
+  file: string;
+  /** 1-based. */
+  line: number;
+  /** 0-based, in UTF-16 units, as CodeMirror counts. */
+  column: number;
+}
+
+/** A reference in CSL-JSON, as `texbib::csl::CslItem` writes it; read only by `src/lib/references/`. */
+export interface CslItem {
+  id: string;
+  type: string;
+  [variable: string]: unknown;
 }
 
 export interface BibFile {
